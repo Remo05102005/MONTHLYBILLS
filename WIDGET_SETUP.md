@@ -2,7 +2,7 @@
 
 The widget adds expenses without opening the app. Each widget has its own key
 (token), which is connected to one account by signing in once. The key does not expire. It can be
-revoked in **Widgets** in the side menu.
+revoked in **Widgets** in the side menu, one widget at a time or all at once.
 
 | The key can | The key cannot |
 | --- | --- |
@@ -37,7 +37,7 @@ See `android-app/README.md` for the signing key.
 ## 3. Connect
 
 Tap **Connect** in the widget and sign in: the widget is connected by itself. If you are signed in already, tap
-**Continue as ...**. The page then leads back to the Android app.
+**Connect** on the page. The page then leads back to the Android app.
 
 ## Notes
 
@@ -45,6 +45,10 @@ Tap **Connect** in the widget and sign in: the widget is connected by itself. If
   fixed name, so sending it twice cannot add it twice.
 - Expenses are saved to `users/{uid}/transactions/MM_YYYY`, like those from the app, with an extra `widgetToken`
   field that the rules check.
-- Category names are copied to the widget when it is connected and each time the app's Home page is opened.
+- The web app shows new widget expenses when the person comes back to its Home page.
+- After an expense is edited in the web app, it no longer has a `widgetToken`, so the widget cannot write over it. An
+  expense that is deleted, or moved to another month, before the widget had the answer to sending it, can come back once.
+- Category names are copied to the widget when it is connected, when the web app's Home page is opened and when
+  subcategories are changed.
 - Backups leave the widget keys out. After you restore one, delete `widgets` and `widgetOwners` in the database, so
   that no old key goes on working unseen. People then tap **Connect** again.
