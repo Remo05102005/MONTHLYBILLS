@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { 
   Container, 
@@ -23,6 +23,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -31,7 +32,8 @@ export default function Login() {
       setError('');
       setLoading(true);
       await login(email, password);
-      navigate('/');
+      // The phone widget opens "/?add=1". If that needed a sign-in first, carry on to the form.
+      navigate(location.state?.from?.search === '?add=1' ? '/?add=1' : '/');
     } catch (error) {
       setError('Failed to sign in. Please check your credentials.');
     }

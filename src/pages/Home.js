@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchTodos } from '../store/todoSlice';
 import {
   Box,
@@ -121,6 +121,7 @@ const Home = () => {
   const [pdfPreview, setPdfPreview] = useState(null);
   // Progress of the monthly report build: { stage, done, total, label } or null
   const [reportProgress, setReportProgress] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const [searchQuery, setSearchQuery] = useState('');
@@ -157,6 +158,16 @@ const Home = () => {
     }
     // eslint-disable-next-line
   }, [currentUser]);
+
+  // "/?add=1" (the phone widget's Add expense button) opens the add form straight away.
+  // The parameter is then removed, so a page refresh does not open the form again.
+  useEffect(() => {
+    if (searchParams.get('add') === '1') {
+      setEditTransaction(null);
+      setIsAddModalOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Fetch transactions when selected month changes
   useEffect(() => {
