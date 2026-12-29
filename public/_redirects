@@ -1,3 +1,7 @@
+# The phone widget uses the app's own address. Only these two paths are passed on; the database rules decide what is allowed.
+/widget-api/account/:key  https://aadhyayavyaya-default-rtdb.asia-southeast1.firebasedatabase.app/widgets/:key.json  200!
+/widget-api/expense/:uid/:month/:id  https://aadhyayavyaya-default-rtdb.asia-southeast1.firebasedatabase.app/users/:uid/transactions/:month/:id.json  200!
+
 # Netlify redirects for React Router
 # This ensures all routes are handled by the React app
 
