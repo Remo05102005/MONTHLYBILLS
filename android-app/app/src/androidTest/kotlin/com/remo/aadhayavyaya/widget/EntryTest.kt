@@ -125,8 +125,8 @@ class EntryTest : PhoneTest() {
             assertTrue("$name: Done is not in view", wholeInView(form.findViewById(R.id.entry_done)))
             if (draft.ready(store.categories)) assertTrue("$name: Save is not in view", wholeInView(form.findViewById(R.id.entry_save)))
         }
+        if (sideways) turnBack(EntryActivity::class.java)
         closeScreens()
-        if (sideways) turn(landscape = false)
     }
 
     private fun wholeInView(view: View, height: Int = view.height): Boolean {
