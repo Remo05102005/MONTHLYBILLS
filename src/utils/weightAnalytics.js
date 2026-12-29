@@ -63,12 +63,11 @@ export const weeklySlope = (entries) => {
  */
 export const buildTrendMap = (entriesAsc, windowDays = 7) => {
   const map = {};
-  entriesAsc.forEach((entry) => {
+  // The day numbers once, and not again for every pair: a year of entries has more than 100,000 pairs.
+  const days = entriesAsc.map((e) => differenceInCalendarDays(e.date, 0));
+  entriesAsc.forEach((entry, i) => {
     const end = startOfDay(entry.date);
-    const inWindow = entriesAsc.filter((e) => {
-      const d = differenceInCalendarDays(end, startOfDay(e.date));
-      return d >= 0 && d < windowDays;
-    });
+    const inWindow = entriesAsc.filter((e, j) => days[i] - days[j] >= 0 && days[i] - days[j] < windowDays);
     const avg = inWindow.reduce((s, e) => s + e.weight, 0) / inWindow.length;
     map[format(end, 'yyyy-MM-dd')] = round1(avg);
   });
