@@ -3,6 +3,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { syncWidgets } from '../firebase/widget';
 import { fetchTodos } from '../store/todoSlice';
+import useOnReturn from '../hooks/useOnReturn';
 import {
   Box,
   Typography,
@@ -68,7 +69,7 @@ import {
   Share as ShareIcon,
   Close as CloseIcon,
 } from '@mui/icons-material';
-import { addTransactionAsync, setTransactions, deleteTransactionAsync, updateTransactionAsync, fetchTransactionsByMonth } from '../store/transactionSlice';
+import { addTransactionAsync, setTransactions, deleteTransactionAsync, updateTransactionAsync, fetchTransactionsByMonth, refreshTransactionsByMonth } from '../store/transactionSlice';
 import { fetchTransactionsByDateRange, fetchTransactionsForMonth } from '../firebase/transactions';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
 import { auth } from '../firebase/config';
@@ -176,6 +177,11 @@ const Home = () => {
     }
     // eslint-disable-next-line
   }, [selectedMonth, currentUser]);
+
+  // The phone widget adds expenses while this page is in the background.
+  useOnReturn(() => {
+    dispatch(refreshTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
+  });
 
   // Ensure state consistency when transactions change
   useEffect(() => {

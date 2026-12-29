@@ -33,6 +33,7 @@ import { expenseCategories } from '../constants/categories';
 import { categoryHue, categoryIcons } from './categoryVisuals';
 import { useAuth } from '../contexts/AuthContext';
 import { saveCustomSubcategory, getCustomSubcategories, checkSubcategoryExists, deleteCustomSubcategory } from '../firebase/customSubcategories';
+import { syncWidgets } from '../firebase/widget';
 
 const incomeCategories = ['Salary', 'Others'];
 
@@ -543,6 +544,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
       }
 
       await saveCustomSubcategory(currentUser.uid, category, name);
+      syncWidgets(currentUser.uid); // the phone widget offers it too
       // Add the new subcategory to the state immediately
       setCustomSubcategories(prev => [...prev, { name, createdAt: new Date().toISOString() }]);
       setSubCategory(name);
@@ -600,6 +602,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
 
     try {
       await deleteCustomSubcategory(currentUser.uid, category, subcategoryToDelete);
+      syncWidgets(currentUser.uid);
       // Remove from local state
       setCustomSubcategories(prev => prev.filter(subcat => getSubcategoryDisplayName(subcat) !== subcategoryToDelete));
       // Clear selection if deleted subcategory was selected

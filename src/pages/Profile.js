@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { updateData, getData } from '../firebase/database';
+import { syncWidgets } from '../firebase/widget';
 import { shareBackupJson, downloadBackupJson } from '../services/backupService';
 import { ADMIN_UID } from '../constants/admin';
 import { realtimeDb } from '../firebase/config';
@@ -289,7 +290,7 @@ export default function Profile() {
       {/* Manage Subcategories Dialog */}
       <ManageSubcategories
         open={manageSubcategoriesOpen}
-        onClose={() => setManageSubcategoriesOpen(false)}
+        onClose={() => { setManageSubcategoriesOpen(false); syncWidgets(currentUser.uid); }}
       />
     </Container>
   );
