@@ -141,9 +141,13 @@ abstract class PhoneTest {
     /** Looks for it each time: Android makes a new one when the phone is turned or the text size changes. */
     fun <T : Activity> waitForScreen(type: Class<T>, how: String = "", check: (T) -> Boolean = { true }): T {
         var found: T? = null
+        var since = 0L
         waitFor("${type.simpleName} is open $how") {
-            found = screens(Stage.RESUMED).filterIsInstance(type).firstOrNull { it.hasWindowFocus() && check(it) }
-            found != null
+            val now = screens(Stage.RESUMED).filterIsInstance(type).firstOrNull { it.hasWindowFocus() && check(it) }
+            // A late change of the theme or the text size makes a new one, so it has to stay the same for a moment.
+            if (now == null || now !== found) since = SystemClock.uptimeMillis()
+            found = now
+            now != null && SystemClock.uptimeMillis() - since >= 600
         }
         return found!!
     }
