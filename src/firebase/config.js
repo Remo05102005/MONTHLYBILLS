@@ -1,8 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
 import { getDatabase } from 'firebase/database';
-import { getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
 
 // Your web app's Firebase configuration
 const firebaseConfig = {
@@ -19,17 +17,17 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
 export const realtimeDb = getDatabase(app);
 
 // Initialize Analytics (only in supported environments)
-let analytics = null;
-isAnalyticsSupported().then(supported => {
-  if (supported) {
-    analytics = getAnalytics(app);
-  }
-}).catch(() => {});
-export { analytics };
+// Loaded after the app has started, so that it does not hold up the first screen.
+if (process.env.NODE_ENV === 'production') {
+  setTimeout(() => {
+    import('firebase/analytics')
+      .then(async ({ getAnalytics, isSupported }) => { if (await isSupported()) getAnalytics(app); })
+      .catch(() => {});
+  }, 4000);
+}
 
 
 export default app;
