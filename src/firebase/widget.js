@@ -36,7 +36,13 @@ export const connectWidget = async (uid, token) => {
   const config = await loadWidgetConfig(uid);
   // Listed under the account first, so a token can always be found and revoked.
   await set(ref(realtimeDb, `users/${uid}/widgetTokens/${token}`), new Date().toISOString());
-  await set(ref(realtimeDb, `widgetOwners/${token}`), uid);
+  try {
+    await set(ref(realtimeDb, `widgetOwners/${token}`), uid);
+  } catch (error) {
+    // Refused, so nothing is connected: do not leave it in the account's list.
+    await remove(ref(realtimeDb, `users/${uid}/widgetTokens/${token}`)).catch(() => {});
+    throw error;
+  }
   await set(ref(realtimeDb, `widgets/${token}`), config);
 };
 

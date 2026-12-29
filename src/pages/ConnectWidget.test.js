@@ -1,0 +1,104 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+
+// A small stand-in for Firebase: a signed-in user and a database in memory.
+const mockDb = {};
+const mockAuth = { user: null, listener: null };
+let mockRefuse = null;
+
+jest.mock('../firebase/config', () => ({ auth: {}, realtimeDb: {} }));
+jest.mock('react-redux', () => ({ useDispatch: () => () => {} }));
+jest.mock('../store/transactionSlice', () => ({ resetTransactions: () => ({}) }));
+jest.mock('../store/todoSlice', () => ({ resetTodos: () => ({}) }));
+jest.mock('../firebase/customSubcategories', () => ({
+  getCustomSubcategories: async (uid, category) => (category === 'Milk' ? [{ name: 'Curd' }] : []),
+}));
+jest.mock('firebase/auth', () => ({
+  onAuthStateChanged: (auth, listener) => { mockAuth.listener = listener; listener(mockAuth.user); return () => {}; },
+  signInWithEmailAndPassword: async () => { mockAuth.user = { uid: 'u1', email: 'me@example.com' }; mockAuth.listener(mockAuth.user); },
+}));
+jest.mock('firebase/database', () => ({
+  ref: (db, path) => path,
+  set: async (path, value) => { if (mockRefuse && path.startsWith(mockRefuse)) throw new Error('PERMISSION_DENIED: Permission denied'); mockDb[path] = value; },
+  remove: async (path) => { delete mockDb[path]; },
+  get: async (path) => {
+    const inside = Object.keys(mockDb).filter((k) => k.startsWith(`${path}/`));
+    const value = mockDb[path] ?? (inside.length ? Object.fromEntries(inside.map((k) => [k.slice(path.length + 1), mockDb[k]])) : null);
+    return { val: () => value, exists: () => value !== null };
+  },
+}));
+
+const { AuthProvider } = require('../contexts/AuthContext');
+const PrivateRoute = require('../components/auth/PrivateRoute').default;
+const Login = require('../components/auth/Login').default;
+const ConnectWidget = require('./ConnectWidget').default;
+
+const TOKEN = 'ab'.repeat(20);
+let root, box;
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+const open = async (path) => {
+  box = document.body.appendChild(document.createElement('div'));
+  root = createRoot(box);
+  await act(async () => root.render(
+    <AuthProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/" element={<PrivateRoute><p>Home page</p></PrivateRoute>} />
+          <Route path="/connect-widget" element={<PrivateRoute><ConnectWidget /></PrivateRoute>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>
+  ));
+  await settle();
+};
+const button = (word) => [...box.querySelectorAll('button')].find((b) => b.textContent.includes(word));
+const press = async (word) => { await act(async () => button(word).click()); await settle(); };
+const signIn = async () => { await act(async () => box.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))); await settle(); };
+
+beforeAll(() => { global.IS_REACT_ACT_ENVIRONMENT = true; });
+beforeEach(() => { Object.keys(mockDb).forEach((k) => delete mockDb[k]); mockAuth.user = null; mockRefuse = null; jest.spyOn(console, 'error').mockImplementation(() => {}); });
+afterEach(async () => { await act(async () => root.unmount()); box.remove(); jest.restoreAllMocks(); });
+
+test('signing in from the widget connects it, with all categories', async () => {
+  await open(`/connect-widget#${TOKEN}`);
+  expect(box.textContent).toContain('Signing in lets the widget');
+  await signIn();
+  expect(box.textContent).toContain('Connected.');
+  expect(mockDb[`widgetOwners/${TOKEN}`]).toBe('u1');
+  const { uid, categories } = mockDb[`widgets/${TOKEN}`];
+  expect(uid).toBe('u1');
+  expect(categories.map((c) => c.name)).toEqual(['Milk', 'Vegetables', 'Fruits', 'Groceries', 'Chicken', 'Eggs', 'Petrol', 'Bills', 'Others']);
+  expect(categories[0].subs).toEqual(['Curd']);
+  expect(categories[6].subs).toEqual(['Bike', 'Scooty', 'Car']);
+  expect(categories[8].subs).toEqual(['Other']);
+});
+
+test('someone already signed in is asked first, and can revoke', async () => {
+  mockAuth.user = { uid: 'u1', email: 'me@example.com' };
+  await open(`/connect-widget#${TOKEN}`);
+  expect(Object.keys(mockDb)).toHaveLength(0);
+  await press('Continue as me@example.com');
+  expect(mockDb[`widgetOwners/${TOKEN}`]).toBe('u1');
+  await press('Revoke widget');
+  expect(Object.keys(mockDb)).toHaveLength(0);
+});
+
+test('a refusal leaves nothing behind', async () => {
+  mockAuth.user = { uid: 'u1', email: 'me@example.com' };
+  mockRefuse = 'widgetOwners';
+  await open(`/connect-widget#${TOKEN}`);
+  await press('Continue as');
+  expect(box.textContent).toContain('The database refused this');
+  expect(Object.keys(mockDb)).toHaveLength(0);
+});
+
+test('an ordinary sign-in still opens Home', async () => {
+  await open('/');
+  expect(box.textContent).not.toContain('Signing in lets the widget');
+  await signIn();
+  expect(box.textContent).toContain('Home page');
+  expect(Object.keys(mockDb)).toHaveLength(0);
+});
