@@ -34,7 +34,7 @@ class Store private constructor(context: Context) : Login {
             .also { prefs.edit().putString("key", it).commit() }
 
     /** The part after "#" stays in the browser; it is never sent to a web server. */
-    val loginUrl get() = "$APP_URL/connect-widget#$key"
+    val loginUrl get() = "$APP_URL/connect-widget?from=app#$key"
 
     val uid: String? get() = prefs.getString("uid", null)
 

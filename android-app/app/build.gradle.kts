@@ -11,8 +11,8 @@ android {
         applicationId = "com.remo.aadhayavyaya.widget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     // The permanent key comes from the workflow's secrets. Without it, the build signs with a throwaway

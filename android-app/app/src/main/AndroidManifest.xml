@@ -22,6 +22,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The way back from the web page that connects the widget. It only opens the app, which then looks for itself. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="aadhayavyaya" android:host="connected" />
+            </intent-filter>
         </activity>
 
         <!-- The small form over the Home screen. A task of its own, so it does not bring the app forward. -->
