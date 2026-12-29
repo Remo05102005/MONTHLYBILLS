@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   AppBar,
@@ -12,6 +12,7 @@ import {
   Toolbar,
   Typography,
   Avatar,
+  CircularProgress,
 } from '@mui/material';
 import {
   Menu as MenuIcon,
@@ -147,7 +148,10 @@ const Layout = ({ children }) => {
           mt: 8,
         }}
       >
-        {children}
+        {/* While a page loads, the bar and the menu stay where they are */}
+        <Suspense fallback={<Box sx={{ display: 'grid', placeItems: 'center', minHeight: '60vh' }}><CircularProgress /></Box>}>
+          {children}
+        </Suspense>
       </Box>
     </Box>
   );
