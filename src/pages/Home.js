@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { syncWidgets, withTimeLimit } from '../firebase/widget';
 import lazyPage from '../utils/lazyPage';
 import { fetchTodos } from '../store/todoSlice';
+import { sendWaiting, isAnyWaiting } from '../firebase/outbox';
 import useOnReturn from '../hooks/useOnReturn';
 import {
   Box,
@@ -72,6 +73,7 @@ import { auth } from '../firebase/config';
 // isn't worth it.
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfYear, endOfYear, isWithinInterval, eachDayOfInterval, addMonths, parseISO } from 'date-fns';
 import AddTransactionModal from '../components/AddTransactionModal';
+import MonthPlanCard from '../components/MonthPlanCard';
 import ReportProgress from '../components/ReportProgress';
 import { useAuth } from '../contexts/AuthContext';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
@@ -154,6 +156,7 @@ const Home = () => {
     if (currentUser) {
       dispatch(fetchTodos());
       syncWidgets(currentUser.uid);
+      sendWaiting(currentUser.uid).then((sent) => { if (sent) reloadMonth(); });
       // Transaction data for the selected month is loaded by the effect below
       // (it also runs on mount/login since `currentUser` is one of its deps) —
       // dispatching a second, separate "current month" fetch here raced with it.
@@ -343,10 +346,13 @@ const Home = () => {
   };
 
   // Refresh the viewed month, so the table reflects a transaction that moved in or out of it.
-  const reloadMonth = () => dispatch(fetchTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
+  // It can run long after the tap, so it asks which month is shown by then.
+  const shownMonth = useRef(selectedMonth);
+  shownMonth.current = selectedMonth;
+  const reloadMonth = () => dispatch(fetchTransactionsByMonth({ startDate: startOfMonth(shownMonth.current), endDate: endOfMonth(shownMonth.current) }));
 
   /** Without internet the database waits instead of failing. True if it answered, false if it still waits. */
-  const answered = async (work, done, failed) => {
+  const answered = async (work, done, failed, isNew) => {
     try {
       await withTimeLimit(work, 8);
       setSuccess(done);
@@ -354,7 +360,9 @@ const Home = () => {
       return true;
     } catch (err) {
       if (!err.timedOut) throw err;
-      setNotice('No answer yet. Keep the app open: this is sent as soon as there is internet.');
+      setNotice(isNew && isAnyWaiting(currentUser.uid)
+        ? 'No internet. Saved on this phone, and sent when the internet is back.'
+        : 'No answer yet. Keep the app open: this is sent as soon as there is internet.');
       work.then(() => { setNotice(null); setSuccess(done); reloadMonth(); }, () => { setNotice(null); setError(failed); });
       return false;
     }
@@ -378,7 +386,8 @@ const Home = () => {
         await answered(
           dispatch(addTransactionAsync(transaction)).unwrap(),
           'Transaction added successfully!',
-          'The transaction was not saved. Please add it again.'
+          'The transaction was not saved. Please add it again.',
+          true
         );
       }
       return true;
@@ -1302,6 +1311,7 @@ const Home = () => {
           {FinancialSummaryCard()}
         </Grid>
       </Grid>
+      <MonthPlanCard transactions={filteredTransactions} month={selectedMonth} />
 
 
       <Box sx={{ mt: 4, mb: 3 }}>
