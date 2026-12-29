@@ -20,14 +20,14 @@ class DraftTest {
     @Test
     fun `a category without subcategories moves on to the amount`() {
         assertEquals(Box.CATEGORY, Draft().next(all))
-        val d = Draft().pick("Milk")
+        val d = Draft().pick("Milk", all)
         assertEquals(Box.AMOUNT, d.next(all))
         assertTrue(d.type("45").ready(all))
     }
 
     @Test
     fun `a category with subcategories asks for one first`() {
-        val petrol = Draft().type("300").pick("Petrol")
+        val petrol = Draft().type("300").pick("Petrol", all)
         assertTrue(petrol.needsSub(all))
         assertEquals(Box.CATEGORY, petrol.next(all))
         val bike = petrol.pickSub("Bike")
@@ -36,16 +36,52 @@ class DraftTest {
     }
 
     @Test
-    fun `the category box leads back`() {
-        val petrol = Draft().pick("Petrol")
-        assertNull(petrol.openCategory(all).category)
-        assertEquals(petrol, petrol.pickSub("Bike").openCategory(all))
-        assertEquals("Milk", Draft().pick("Milk").openCategory(all).category)
+    fun `the category box leads back to all categories`() {
+        for (d in listOf(Draft().pick("Petrol", all), Draft().pick("Petrol", all).pickSub("Bike"), Draft().pick("Milk", all))) {
+            val back = d.write("45", "a").openCategory()
+            assertEquals(Draft(amount = "45", note = "a"), back)
+            assertFalse(back.showsSubs(all))
+        }
+    }
+
+    @Test
+    fun `subcategories stay in view after the pick`() {
+        val bike = Draft(page = 3).pick("Bills", all).nextPage().pickSub("Fees")
+        assertTrue(bike.showsSubs(all))
+        assertEquals("the page with the picked one stays", 1, bike.page)
+        assertTrue(bike.isPicked("Fees", all))
+        assertFalse(bike.isPicked("Rent", all))
+        assertEquals("Rent", bike.pickSub("Rent").sub)
+    }
+
+    @Test
+    fun `without a choice the categories stay in view`() {
+        assertFalse(Draft().pick("Milk", all).showsSubs(all))
+        val one = listOf(Category("Milk", listOf("Curd")), Category("Others", listOf("Other")))
+        val milk = Draft().pick("Milk", one)
+        assertFalse(milk.showsSubs(one))
+        assertEquals("the only one is taken", "Curd", milk.sub)
+        assertTrue(Draft().pick("Others", one).needsSub(one))
+    }
+
+    @Test
+    fun `the tile of other carries the typed name`() {
+        val own = listOf(Category("Others", listOf("Other", "Gifts")))
+        val gifts = Draft().pick("Others", own).pickSub("Gifts")
+        assertNull(gifts.typedName(own))
+        assertFalse(gifts.isPicked("Other", own))
+        assertEquals("closing the form without a name keeps the pick", "Gifts", gifts.nameOther("", own).sub)
+        val typed = gifts.nameOther("haircut", own)
+        assertEquals("haircut", typed.typedName(own))
+        assertTrue(typed.isPicked("Other", own))
+        assertFalse(typed.isPicked("Gifts", own))
+        assertTrue("also if someone types the word itself", gifts.nameOther("Other", own).isPicked("Other", own))
+        assertNull(typed.nameOther("", own).sub)
     }
 
     @Test
     fun `another category drops the old subcategory and keeps the rest`() {
-        val d = Draft().pick("Petrol").pickSub("Car").write("50", "trip").pick("Eggs")
+        val d = Draft().pick("Petrol", all).pickSub("Car").write("50", "trip").pick("Eggs", all)
         assertNull(d.sub)
         assertEquals("50", d.amount)
         assertEquals("trip", d.note)
@@ -61,7 +97,7 @@ class DraftTest {
 
     @Test
     fun `nothing to save without an amount above zero`() {
-        val milk = Draft().pick("Milk")
+        val milk = Draft().pick("Milk", all)
         for (none in listOf("", ".", "0", "0.00")) assertFalse(none, milk.type(none).ready(all))
         for (some in listOf("7.", ".5", "0.01")) assertTrue(some, milk.type(some).ready(all))
     }
@@ -69,14 +105,14 @@ class DraftTest {
     @Test
     fun `any tap ends the saved line`() {
         val d = Draft(saved = "₹45")
-        for (next in listOf(d.openCategory(all), d.pick("Milk"), d.pickSub("Bike"), d.type("1"), d.nextPage(), d.withoutSaved())) {
+        for (next in listOf(d.openCategory(), d.pick("Milk", all), d.pickSub("Bike"), d.type("1"), d.nextPage(), d.withoutSaved())) {
             assertNull(next.saved)
         }
     }
 
     @Test
     fun `makes the record that the database rules demand`() {
-        val e = Draft().pick("Petrol").pickSub("Bike").write("1250.50", "  oil \n change ").save()
+        val e = Draft().pick("Petrol", all).pickSub("Bike").write("1250.50", "  oil \n change ").save()
         val body = JSONObject(e.body("a".repeat(40)))
         assertEquals("expense", body.getString("type"))
         assertEquals("Petrol", body.getString("category"))
@@ -92,7 +128,7 @@ class DraftTest {
 
     @Test
     fun `leaves out what is empty and writes round amounts in full`() {
-        val body = Draft().pick("Milk").type("100").save().body("k")
+        val body = Draft().pick("Milk", all).type("100").save().body("k")
         assertFalse(JSONObject(body).has("subCategory"))
         assertFalse(JSONObject(body).has("description"))
         assertTrue(body, body.contains("\"amount\":100,") || body.contains("\"amount\":100}"))
@@ -100,38 +136,38 @@ class DraftTest {
 
     @Test
     fun `other under others asks for a name that is used once`() {
-        val others = Draft().pick("Others").type("60")
+        val others = Draft().pick("Others", all).type("60")
         assertTrue("its only subcategory is not picked by itself", others.needsSub(all))
         assertTrue(others.asksForName("Other"))
         assertEquals("a tap alone does not pick it", others, others.pickSub("Other"))
-        val named = others.nameOther("  hair \n cut ").write("60", "with tip")
+        val named = others.nameOther("  hair \n cut ", all).write("60", "with tip")
         assertEquals("Others, hair cut", named.categoryText)
         assertTrue(named.ready(all))
         val e = named.save()
         assertEquals("hair cut", e.sub)
         assertEquals("the note stays apart", "with tip", e.description)
         assertEquals("₹60 hair cut", e.label)
-        assertTrue("it can be picked again", named.openCategory(all).needsSub(all))
+        assertTrue("its tile is lit", named.isPicked("Other", all))
     }
 
     @Test
     fun `without a name other is not picked`() {
-        val others = Draft().pick("Others").type("60")
-        assertNull(others.nameOther("  ").sub)
-        assertFalse(others.nameOther("x").nameOther("").ready(all))
-        assertEquals(100, others.nameOther("n".repeat(150)).sub!!.length)
+        val others = Draft().pick("Others", all).type("60")
+        assertNull(others.nameOther("  ", all).sub)
+        assertFalse(others.nameOther("x", all).nameOther("", all).ready(all))
+        assertEquals(100, others.nameOther("n".repeat(150), all).sub!!.length)
         val own = listOf(Category("Others", listOf("Other", "Gifts")))
         assertEquals("Gifts", others.pickSub("Gifts").sub)
         assertTrue(others.pickSub("Gifts").ready(own))
-        assertFalse("only under Others", Draft().pick("Petrol").asksForName("Other"))
-        assertNull(Draft().pick("Petrol").nameOther("x").sub)
+        assertFalse("only under Others", Draft().pick("Petrol", all).asksForName("Other"))
+        assertNull(Draft().pick("Petrol", all).nameOther("x", all).sub)
     }
 
     @Test
     fun `cuts long texts to 100 characters and never inside an emoji`() {
         assertEquals(100, Draft().write("", "x".repeat(300)).note.length)
         assertEquals("x".repeat(99), Draft.cut("x".repeat(99) + "\uD83C\uDF4E"))
-        assertEquals(100, Draft().pick("Milk").pickSub("s".repeat(150)).type("1").save().sub!!.length)
+        assertEquals(100, Draft().pick("Milk", all).pickSub("s".repeat(150)).type("1").save().sub!!.length)
     }
 
     @Test

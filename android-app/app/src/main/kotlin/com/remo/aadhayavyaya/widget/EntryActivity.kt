@@ -43,6 +43,7 @@ class EntryActivity : Activity() {
         if (savedInstanceState == null) {
             amount.setText(draft.amount)
             note.setText(draft.note)
+            other.setText(draft.typedName(Store.get(this).categories))
             val first = when (intent.action) {
                 OTHER -> other
                 NOTE -> note
@@ -80,7 +81,7 @@ class EntryActivity : Activity() {
     /** The form in the widget with what is typed here. */
     private fun filled(): Draft {
         val draft = Store.get(this).draft.write(amount.text.toString(), note.text.toString())
-        return if (intent.action == OTHER) draft.nameOther(other.text.toString()) else draft
+        return if (intent.action == OTHER) draft.nameOther(other.text.toString(), Store.get(this).categories) else draft
     }
 
     /** Save is there only if nothing is missing; else Done leads back to the widget. */
