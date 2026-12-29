@@ -9,7 +9,14 @@
     <string name="amount">Amount</string>
     <string name="note">Note</string>
     <string name="save">Save</string>
-    <string name="log_in">Log in</string>
+    <string name="connect">Connect</string>
+    <string name="widget_title">Add expenses</string>
+    <string name="connect_line">Log in once to start</string>
+    <!-- On the connect screen: how many expenses are kept -->
+    <plurals name="waiting_to_send">
+        <item quantity="one">%1$d waiting to send</item>
+        <item quantity="other">%1$d waiting to send</item>
+    </plurals>
     <string name="more">More</string>
     <!-- What was saved, such as: Saved ₹45 -->
     <string name="saved">Saved %1$s</string>

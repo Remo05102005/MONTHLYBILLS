@@ -60,9 +60,9 @@
             android:textColor="@color/outline" />
 
         <Button
-            android:id="@+id/log_in"
+            android:id="@+id/connect"
             style="@style/ScreenButton.Main"
-            android:text="@string/log_in" />
+            android:text="@string/connect" />
 
         <Button
             android:id="@+id/add_widget"
