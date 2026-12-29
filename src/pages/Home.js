@@ -1,11 +1,13 @@
-import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import React, { Suspense, useMemo, useState, useEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { syncWidgets } from '../firebase/widget';
+import { syncWidgets, withTimeLimit } from '../firebase/widget';
+import lazyPage from '../utils/lazyPage';
 import { fetchTodos } from '../store/todoSlice';
 import useOnReturn from '../hooks/useOnReturn';
 import {
   Box,
+  Backdrop,
   Typography,
   Grid,
   Card,
@@ -49,16 +51,6 @@ import {
   InputAdornment,
 } from '@mui/material';
 import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip as RechartsTooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-} from 'recharts';
-import {
   Add as AddIcon,
   CalendarToday as CalendarIcon,
   Insights as InsightsIcon,
@@ -78,13 +70,9 @@ import { auth } from '../firebase/config';
 // when the user actually shares/downloads something, and are heavy enough
 // (~150KB+ combined) that shipping them in the main bundle on every page load
 // isn't worth it.
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfYear, endOfYear, isWithinInterval, eachDayOfInterval } from 'date-fns';
+import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfYear, endOfYear, isWithinInterval, eachDayOfInterval, addMonths, parseISO } from 'date-fns';
 import AddTransactionModal from '../components/AddTransactionModal';
-import PdfPreviewDialog from '../components/PdfPreviewDialog';
 import ReportProgress from '../components/ReportProgress';
-import SubbaraoChat from '../components/AIAssistant';
-import AITestButton from '../components/AITestButton';
-import GenAITest from '../components/GenAITest';
 import { useAuth } from '../contexts/AuthContext';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -94,6 +82,18 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
+
+// Large, and not needed for the first screen: the chat, the chart library and the PDF viewer.
+const loadChat = () => import('../components/AIAssistant');
+const loadChart = () => import('../components/ExpenditureChart');
+const SubbaraoChat = lazyPage(loadChat);
+const ExpenditureChart = lazyPage(loadChart);
+const PdfPreviewDialog = lazyPage(() => import('../components/PdfPreviewDialog'));
+
+// 'yyyy-MM-dd' as a day here, and not as midnight in London.
+const toDay = (date) => (typeof date === 'string' ? parseISO(date) : date);
+
+const isMonth = (date) => !!date && !isNaN(date);
 
 // getMonthYearPath throws on a missing/invalid date. Callers here only use the
 // result as an optimization hint (the backend has its own fallback for a
@@ -115,10 +115,13 @@ const Home = () => {
   const dispatch = useDispatch();
   const { currentUser } = useAuth();
   const transactions = useSelector(state => state.transactions.transactions);
+  const listLoading = useSelector(state => state.transactions.loading);
   const todos = useSelector(state => state.todos.todos);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [chatWanted, setChatWanted] = useState(false);
   // Generated report waiting in the preview: { doc, fileName, title, text }
   const [pdfPreview, setPdfPreview] = useState(null);
   // Progress of the monthly report build: { stage, done, total, label } or null
@@ -143,7 +146,6 @@ const Home = () => {
   const [dayModalOpen, setDayModalOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState(null);
   const [subbaraoOpen, setSubbaraoOpen] = useState(false);
-  const [graphType, setGraphType] = useState('bar');
   const [graphModalOpen, setGraphModalOpen] = useState(false);
   const shareRef = useRef();
   const dayShareRef = useRef();
@@ -183,13 +185,18 @@ const Home = () => {
     dispatch(refreshTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
   });
 
-  // Ensure state consistency when transactions change
+  // Once this page is there, get the chat and the chart ready, so that they open at once.
   useEffect(() => {
-    // This effect ensures that the filteredTransactions and dailyTransactions
-    // are recalculated when the transactions state changes
-    // The useMemo hooks will automatically handle the recalculation
-    console.log('Transactions state updated, recalculating derived data');
-  }, [transactions]);
+    const timer = setTimeout(() => {
+      loadChat().catch(() => {});
+      loadChart().catch(() => {});
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (subbaraoOpen) setChatWanted(true);
+  }, [subbaraoOpen]);
 
   const filteredTransactions = useMemo(() => {
     const startDate = startOfMonth(selectedMonth);
@@ -310,47 +317,6 @@ const Home = () => {
     }));
   }, [dailyTransactions]);
 
-  // Custom tooltip for expenditure graph with improved styling
-  const ExpenditureTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <Box sx={{
-          bgcolor: 'background.paper',
-          p: 2,
-          border: '1px solid',
-          borderColor: 'divider',
-          borderRadius: 2,
-          boxShadow: 4,
-          minWidth: 200
-        }}>
-          <Typography variant="subtitle2" sx={{ fontWeight: 'bold', color: 'primary.main', mb: 1 }}>
-            {data.fullDate}
-          </Typography>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-            <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: 'error.main' }} />
-            <Typography variant="body2" color="error.main" sx={{ fontWeight: 600 }}>
-              Expense: ₹{Math.round(data.expense).toLocaleString('en-IN')}
-            </Typography>
-          </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-            <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: 'success.main' }} />
-            <Typography variant="body2" color="success.main" sx={{ fontWeight: 600 }}>
-              Income: ₹{Math.round(data.income).toLocaleString('en-IN')}
-            </Typography>
-          </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: 'text.secondary' }} />
-            <Typography variant="body2" color="text.secondary">
-              Transactions: {data.transactions}
-            </Typography>
-          </Box>
-        </Box>
-      );
-    }
-    return null;
-  };
-
   // Task statistics
   const taskStatistics = useMemo(() => {
     if (!todos || todos.length === 0) {
@@ -365,9 +331,6 @@ const Home = () => {
       }
     });
 
-    console.log('Task Statistics:', { pendingCount });
-    console.log('Todos:', todos);
-
     return { pendingCount };
   }, [todos]);
 
@@ -375,57 +338,54 @@ const Home = () => {
     setOpenReportMonthDialog(true);
   };
 
-  // Custom back button handler to prevent leaving home page
-  const handleBackButton = useCallback((event) => {
-    // Check if we're on the home page and prevent navigation
-    if (window.location.pathname === '/') {
-      event.preventDefault();
-      // Stay on the same page by not navigating
-      return;
-    }
-  }, []);
-
-  // Set up back button listener when component mounts
-  useEffect(() => {
-    // Listen for popstate events (back button)
-    window.addEventListener('popstate', handleBackButton);
-    
-    // Clean up the event listener when component unmounts
-    return () => {
-      window.removeEventListener('popstate', handleBackButton);
-    };
-  }, [handleBackButton]);
-
   const handleGenerateExpenditureList = () => {
     setOpenExpenditureMonthDialog(true);
   };
 
+  // Refresh the viewed month, so the table reflects a transaction that moved in or out of it.
+  const reloadMonth = () => dispatch(fetchTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
+
+  /** Without internet the database waits instead of failing. True if it answered, false if it still waits. */
+  const answered = async (work, done, failed) => {
+    try {
+      await withTimeLimit(work, 8);
+      setSuccess(done);
+      reloadMonth();
+      return true;
+    } catch (err) {
+      if (!err.timedOut) throw err;
+      setNotice('No answer yet. Keep the app open: this is sent as soon as there is internet.');
+      work.then(() => { setNotice(null); setSuccess(done); reloadMonth(); }, () => { setNotice(null); setError(failed); });
+      return false;
+    }
+  };
+
+  /** False if it was not saved: then the form stays open with everything that was typed. */
   const handleSaveTransaction = async (transaction) => {
     try {
-      const wasEditing = !!(editTransaction && editTransaction.id);
-      if (wasEditing) {
+      if (editTransaction && editTransaction.id) {
         // Pass the month bucket the record currently lives under so the DB layer
         // can move it (and clean up the old bucket) if the date was changed.
         const previousMonthYearPath = safeGetMonthYearPath(editTransaction.date);
         // .unwrap() rethrows on a rejected thunk so a backend failure is caught
         // below instead of silently showing a false "success" message.
-        await dispatch(updateTransactionAsync({ id: editTransaction.id, transaction, previousMonthYearPath })).unwrap();
-        setSuccess('Transaction updated successfully!');
+        await answered(
+          dispatch(updateTransactionAsync({ id: editTransaction.id, transaction, previousMonthYearPath })).unwrap(),
+          'Transaction updated successfully!',
+          'The change was not saved. Please make it again.'
+        );
       } else {
-        await dispatch(addTransactionAsync(transaction)).unwrap();
-        setSuccess('Transaction added successfully!');
+        await answered(
+          dispatch(addTransactionAsync(transaction)).unwrap(),
+          'Transaction added successfully!',
+          'The transaction was not saved. Please add it again.'
+        );
       }
-      setIsAddModalOpen(false);
-      setEditTransaction(null);
-
-      // Refresh the currently viewed month so the table reflects any move
-      // in/out of it (e.g. the transaction's date was changed to another month).
-      const startDate = startOfMonth(selectedMonth);
-      const endDate = endOfMonth(selectedMonth);
-      dispatch(fetchTransactionsByMonth({ startDate, endDate }));
+      return true;
     } catch (err) {
       console.error('Error saving transaction:', err);
-      setError('Failed to save transaction. Please try again.');
+      setError('Not saved. Check your internet and tap Save again.');
+      return false;
     }
   };
 
@@ -442,6 +402,7 @@ const Home = () => {
   const handleCloseSnackbar = () => {
     setError(null);
     setSuccess(null);
+    setNotice(null);
   };
 
   const FinancialSummaryCard = () => (
@@ -856,7 +817,7 @@ const Home = () => {
             minDate={new Date('2000-01-01')}
             maxDate={new Date('2100-12-31')}
             value={selectedReportMonth}
-            onChange={setSelectedReportMonth}
+            onChange={(month) => { if (isMonth(month)) setSelectedReportMonth(month); }}
             renderInput={(params) => (
               <TextField
                 {...params}
@@ -884,24 +845,25 @@ const Home = () => {
               // chunk imports them, and most page visits never generate a report.
               const modulePromise = import('../utils/reportGenerator');
 
-              // Data is stored per month, so the last 12 months are read one
-              // month at a time (oldest first) while the progress bar fills.
-              let txs = [];
-              const history = [];
-              for (let i = 0; i < MONTHS; i++) {
-                const monthStart = new Date(selectedStart.getFullYear(), selectedStart.getMonth() - (MONTHS - 1 - i), 1);
-                setReportProgress({ stage: 'fetch', done: i, total: MONTHS, label: format(monthStart, 'MMMM yyyy') });
-                const isSelected = i === MONTHS - 1;
+              // Data is stored per month. All 12 months are asked for at once, and the bar fills as they arrive.
+              const monthStarts = Array.from({ length: MONTHS }, (_, i) => addMonths(selectedStart, i - (MONTHS - 1)));
+              let arrived = 0;
+              setReportProgress({ stage: 'fetch', done: 0, total: MONTHS, label: format(selectedStart, 'MMMM yyyy') });
+              const lists = await Promise.all(monthStarts.map(async (monthStart, i) => {
                 try {
-                  const data = await fetchTransactionsByDateRange(auth.currentUser.uid, monthStart, endOfMonth(monthStart));
-                  const list = toList(data);
-                  if (isSelected) txs = list; else history.push(...list);
+                  return toList(await fetchTransactionsByDateRange(auth.currentUser.uid, monthStart, endOfMonth(monthStart)));
                 } catch (monthErr) {
                   // Older months are a bonus; only the selected month must load.
-                  if (isSelected) throw monthErr;
+                  if (i === MONTHS - 1) throw monthErr;
                   console.warn(`Could not load ${format(monthStart, 'MMM yyyy')} for the report:`, monthErr);
+                  return [];
+                } finally {
+                  arrived += 1;
+                  setReportProgress({ stage: 'fetch', done: arrived, total: MONTHS, label: format(monthStart, 'MMMM yyyy') });
                 }
-              }
+              }));
+              const txs = lists[MONTHS - 1];
+              const history = lists.slice(0, -1).flat();
               setReportTransactions(txs);
 
               setReportProgress({ stage: 'build', done: MONTHS, total: MONTHS, label: '' });
@@ -949,7 +911,7 @@ const Home = () => {
             minDate={new Date('2000-01-01')}
             maxDate={new Date('2100-12-31')}
             value={selectedExpenditureMonth}
-            onChange={setSelectedExpenditureMonth}
+            onChange={(month) => { if (isMonth(month)) setSelectedExpenditureMonth(month); }}
             renderInput={(params) => (
               <TextField
                 {...params}
@@ -1073,7 +1035,7 @@ const Home = () => {
       doc.setFontSize(20);
       doc.setTextColor(15, 23, 42); // Deep navy
       doc.setFont('helvetica', 'bold');
-      const dateStr = selectedDay.date ? format(new Date(selectedDay.date), 'dd MMM yyyy') : 'Unknown Date';
+      const dateStr = selectedDay.date ? format(toDay(selectedDay.date), 'dd MMM yyyy') : 'Unknown Date';
       doc.text(`Daily Transaction Summary`, pageWidth / 2, currentY, { align: 'center' });
       currentY += 8;
       doc.setFontSize(14);
@@ -1221,7 +1183,7 @@ const Home = () => {
       }
       
       // Show the summary in the preview; download/share happens from there
-      const fileName = `day-summary-${selectedDay.date ? format(new Date(selectedDay.date), 'yyyy-MM-dd') : 'unknown'}.pdf`;
+      const fileName = `day-summary-${selectedDay.date ? format(toDay(selectedDay.date), 'yyyy-MM-dd') : 'unknown'}.pdf`;
       setSuccess(null);
       setPdfPreview({
         doc,
@@ -1336,7 +1298,8 @@ const Home = () => {
     <Box sx={{ p: isMobile ? 2 : 3, pb: isMobile ? 10 : 3 }}>
       <Grid container spacing={3}>
         <Grid item xs={12}>
-          <FinancialSummaryCard />
+          {/* Called and not rendered as a component: declared in Home, it would be built anew each time */}
+          {FinancialSummaryCard()}
         </Grid>
       </Grid>
 
@@ -1597,7 +1560,7 @@ const Home = () => {
                         color: 'text.primary', 
                         fontSize: 18
                       }}>
-                        {format(new Date(date), 'dd MMM yyyy')}
+                        {format(toDay(date), 'dd MMM yyyy')}
                       </Typography>
                       <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12 }}>
                         {transactions.length} transaction{transactions.length !== 1 ? 's' : ''}
@@ -1887,7 +1850,10 @@ const Home = () => {
             ))}
             
             {/* No transactions overall */}
-            {displayedGroupedTransactions.length === 0 && (
+            {listLoading && displayedGroupedTransactions.length === 0 && (
+              <Box role="status" aria-label="Loading" sx={{ textAlign: 'center', py: 6 }}><CircularProgress /></Box>
+            )}
+            {!listLoading && displayedGroupedTransactions.length === 0 && (
               <Box sx={{ 
                 textAlign: 'center', 
                 py: 6, 
@@ -1913,7 +1879,7 @@ const Home = () => {
                   No transactions found
                 </Typography>
                 <Typography variant="body1" sx={{ opacity: 0.8 }}>
-                  Add your first transaction to get started
+                  {searchQuery.trim() ? 'Try another word' : 'Add your first transaction to get started'}
                 </Typography>
                 <Box sx={{ 
                   mt: 3,
@@ -1959,7 +1925,7 @@ const Home = () => {
                       <TableCell rowSpan={transactions.length}>
                         <Box>
                           <Typography variant="subtitle2">
-                            {format(new Date(date), 'dd MMM yyyy')}
+                            {format(toDay(date), 'dd MMM yyyy')}
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
                             <Box component="span" sx={{ color: 'success.main', fontWeight: 600 }}>Income: ₹{dayIncome.toLocaleString('en-IN')}</Box> |
@@ -2086,12 +2052,16 @@ const Home = () => {
       </Box>
 
       {/* AI Assistant */}
-        <SubbaraoChat
-          transactions={transactions}
-          selectedMonth={selectedMonth}
-          isOpen={subbaraoOpen}
-          onClose={() => setSubbaraoOpen(!subbaraoOpen)}
-        />
+      {chatWanted && (
+        <Suspense fallback={<Backdrop open sx={{ zIndex: 1300 }}><CircularProgress color="inherit" /></Backdrop>}>
+          <SubbaraoChat
+            transactions={transactions}
+            selectedMonth={selectedMonth}
+            isOpen={subbaraoOpen}
+            onClose={() => setSubbaraoOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <AddTransactionModal
         open={isAddModalOpen}
@@ -2103,17 +2073,17 @@ const Home = () => {
       />
 
       <Snackbar
-        open={!!error || !!success}
-        autoHideDuration={6000}
+        open={!!error || !!notice || !!success}
+        autoHideDuration={notice && !error ? null : 6000}
         onClose={handleCloseSnackbar}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       >
         <Alert
           onClose={handleCloseSnackbar}
-          severity={error ? 'error' : 'success'}
+          severity={error ? 'error' : notice ? 'info' : 'success'}
           sx={{ width: '100%' }}
         >
-          {error || success}
+          {error || notice || success}
         </Alert>
       </Snackbar>
 
@@ -2137,9 +2107,12 @@ const Home = () => {
                 // so deleteTransactionFromDB falls back to its 12-month scan instead of
                 // blocking the delete entirely.
                 const monthYearPath = safeGetMonthYearPath(transactionToDelete.date);
-                await dispatch(deleteTransactionAsync({ id: transactionToDelete.id, monthYearPath })).unwrap();
-                dispatch(fetchTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
-                setSuccess('Transaction deleted successfully!');
+                setDeleteDialogOpen(false); // at once, so that a second tap finds nothing to delete
+                await answered(
+                  dispatch(deleteTransactionAsync({ id: transactionToDelete.id, monthYearPath })).unwrap(),
+                  'Transaction deleted successfully!',
+                  'The transaction was not deleted. Please try again.'
+                );
               } catch (err) {
                 console.error('Error deleting transaction:', err);
                 setError('Failed to delete transaction. Please try again.');
@@ -2162,6 +2135,8 @@ const Home = () => {
       })}
 
       {/* Preview any generated PDF before it is downloaded or shared */}
+      {pdfPreview && (
+      <Suspense fallback={<Backdrop open sx={{ zIndex: 1300 }}><CircularProgress color="inherit" /></Backdrop>}>
       <PdfPreviewDialog
         doc={pdfPreview?.doc}
         fileName={pdfPreview?.fileName}
@@ -2171,12 +2146,14 @@ const Home = () => {
         onDone={(msg) => setSuccess(msg)}
         onError={(msg) => setError(msg)}
       />
+      </Suspense>
+      )}
 
       {/* Add the ExpenditureMonthDialog to the JSX */}
-      <ExpenditureMonthDialog
-        open={openExpenditureMonthDialog}
-        onClose={() => setOpenExpenditureMonthDialog(false)}
-      />
+      {ExpenditureMonthDialog({
+        open: openExpenditureMonthDialog,
+        onClose: () => setOpenExpenditureMonthDialog(false),
+      })}
 
       {/* Add the MonthDialog to the JSX */}
       <Dialog 
@@ -2203,7 +2180,8 @@ const Home = () => {
               maxDate={new Date('2100-12-31')}
               value={selectedMonth}
               onChange={(newDate) => {
-                setSelectedMonth(newDate);
+                // Empty or half typed: keep the month that is shown
+                if (isMonth(newDate)) setSelectedMonth(newDate);
               }}
               renderInput={(params) => (
                 <TextField
@@ -2231,9 +2209,8 @@ const Home = () => {
             <Button
               variant="outlined"
               onClick={() => {
-                const prevMonth = new Date(selectedMonth);
-                prevMonth.setMonth(prevMonth.getMonth() - 1);
-                setSelectedMonth(prevMonth);
+                // addMonths, because from the 31st setMonth skips the shorter months
+                setSelectedMonth(addMonths(startOfMonth(selectedMonth), -1));
               }}
               sx={{
                 minWidth: 40,
@@ -2250,9 +2227,7 @@ const Home = () => {
             <Button
               variant="outlined"
               onClick={() => {
-                const nextMonth = new Date(selectedMonth);
-                nextMonth.setMonth(nextMonth.getMonth() + 1);
-                setSelectedMonth(nextMonth);
+                setSelectedMonth(addMonths(startOfMonth(selectedMonth), 1));
               }}
               sx={{
                 minWidth: 40,
@@ -2459,73 +2434,9 @@ const Home = () => {
             width: '100%',
             mb: 2
           }}>
-            <ResponsiveContainer width="100%" height="100%">
-              {graphType === 'bar' ? (
-                <LineChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                  <XAxis 
-                    dataKey="date" 
-                    stroke="#6b7280"
-                    fontSize={isMobile ? 10 : 12}
-                    tickMargin={10}
-                    axisLine={{ stroke: '#9ca3af' }}
-                    tickLine={{ stroke: '#9ca3af' }}
-                  />
-                  <YAxis 
-                    stroke="#6b7280"
-                    fontSize={isMobile ? 10 : 12}
-                    tickMargin={10}
-                    axisLine={{ stroke: '#9ca3af' }}
-                    tickLine={{ stroke: '#9ca3af' }}
-                    tickFormatter={(value) => `₹${value.toLocaleString('en-IN')}`}
-                  />
-                  <RechartsTooltip content={<ExpenditureTooltip />} />
-                  <Line 
-                    type="monotone" 
-                    dataKey="expense" 
-                    stroke="#ef4444" 
-                    strokeWidth={3}
-                    dot={{ fill: '#ef4444', stroke: '#ef4444', strokeWidth: 2, r: 4 }}
-                    activeDot={{ fill: '#ef4444', stroke: '#ef4444', strokeWidth: 3, r: 6 }}
-                    isAnimationActive={true}
-                    animationDuration={500}
-                  />
-                  <ReferenceLine y={0} stroke="#9ca3af" strokeDasharray="3 3" />
-                </LineChart>
-              ) : (
-                <LineChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                  <XAxis 
-                    dataKey="date" 
-                    stroke="#6b7280"
-                    fontSize={isMobile ? 10 : 12}
-                    tickMargin={10}
-                    axisLine={{ stroke: '#9ca3af' }}
-                    tickLine={{ stroke: '#9ca3af' }}
-                  />
-                  <YAxis 
-                    stroke="#6b7280"
-                    fontSize={isMobile ? 10 : 12}
-                    tickMargin={10}
-                    axisLine={{ stroke: '#9ca3af' }}
-                    tickLine={{ stroke: '#9ca3af' }}
-                    tickFormatter={(value) => `₹${value.toLocaleString('en-IN')}`}
-                  />
-                  <RechartsTooltip content={<ExpenditureTooltip />} />
-                  <Line 
-                    type="monotone" 
-                    dataKey="expense" 
-                    stroke="#ef4444" 
-                    strokeWidth={3}
-                    dot={{ fill: '#ef4444', stroke: '#ef4444', strokeWidth: 2, r: 4 }}
-                    activeDot={{ fill: '#ef4444', stroke: '#ef4444', strokeWidth: 3, r: 6 }}
-                    isAnimationActive={true}
-                    animationDuration={500}
-                  />
-                  <ReferenceLine y={0} stroke="#9ca3af" strokeDasharray="3 3" />
-                </LineChart>
-              )}
-            </ResponsiveContainer>
+            <Suspense fallback={<Box sx={{ height: '100%', display: 'grid', placeItems: 'center' }}><CircularProgress /></Box>}>
+              <ExpenditureChart data={chartData} isMobile={isMobile} />
+            </Suspense>
           </Box>
 
           {/* Graph Stats */}
@@ -2651,7 +2562,7 @@ const Home = () => {
             <Typography variant="h6" sx={{ fontWeight: 'bold', fontSize: isMobile ? '18px' : '20px' }}>
               {selectedDay && selectedDay.date && (() => {
                 try {
-                  return format(new Date(selectedDay.date), 'dd MMM yyyy');
+                  return format(toDay(selectedDay.date), 'dd MMM yyyy');
                 } catch (e) {
                   return 'Invalid Date';
                 }
@@ -2695,7 +2606,7 @@ const Home = () => {
               }}>
                 {selectedDay && selectedDay.date && (() => {
                   try {
-                    return format(new Date(selectedDay.date), 'dd MMM yyyy');
+                    return format(toDay(selectedDay.date), 'dd MMM yyyy');
                   } catch (e) {
                     return 'Invalid Date';
                   }
