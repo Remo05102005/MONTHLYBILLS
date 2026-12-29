@@ -22,7 +22,7 @@ import {
 } from '@mui/material';
 import { Close as CloseIcon, Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Save as SaveIcon, Cancel as CancelIcon } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
-import { saveCustomSubcategory, getCustomSubcategories, deleteCustomSubcategory, checkSubcategoryExists } from '../firebase/customSubcategories';
+import { saveCustomSubcategory, getCustomSubcategories, deleteCustomSubcategory, renameCustomSubcategory, checkSubcategoryExists } from '../firebase/customSubcategories';
 
 const expenseCategories = [
   'Milk',
@@ -170,11 +170,8 @@ const ManageSubcategories = ({ open, onClose }) => {
         return;
       }
 
-      // Delete the old subcategory
-      await deleteCustomSubcategory(currentUser.uid, selectedCategory, oldName);
-      
-      // Save the new subcategory
-      await saveCustomSubcategory(currentUser.uid, selectedCategory, newName.trim());
+      const old = customSubcategories.find((subcat) => subcat.name === oldName) || { name: oldName };
+      await renameCustomSubcategory(currentUser.uid, selectedCategory, old, newName.trim());
       
       // Update local state
       setCustomSubcategories(prev => 

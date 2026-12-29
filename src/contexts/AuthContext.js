@@ -10,7 +10,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { resetTransactions } from '../store/transactionSlice';
-import { resetTodos } from '../store/todoSlice';
+import { resetTodos, cleanupSubscription } from '../store/todoSlice';
 
 const AuthContext = createContext();
 
@@ -52,6 +52,7 @@ export function AuthProvider({ children }) {
         // screen (or be briefly shown) if another account logs in next
         // within the same session, before that account's own data loads.
         dispatch(resetTransactions());
+        dispatch(cleanupSubscription());
         dispatch(resetTodos());
       }
     });
@@ -70,7 +71,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children}
+      {loading ? <div className="app-start" role="status" aria-label="Loading" /> : children}
     </AuthContext.Provider>
   );
 } 

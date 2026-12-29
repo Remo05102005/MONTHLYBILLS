@@ -1,5 +1,5 @@
 import { fetchTransactionsByDateRange } from '../firebase/transactions';
-import { format } from 'date-fns';
+import { endOfDay, format, startOfDay } from 'date-fns';
 
 // Helper to compute date ranges for known timeline keywords
 function getDateRangeForTimeline(timeline, customStart, customEnd) {
@@ -67,7 +67,7 @@ export async function getUserContextData(uid, options = {}) {
   const transactions = transactionsObj
     ? Object.values(transactionsObj).filter(t => {
         const d = new Date(t.date);
-        return d >= start && d <= end;
+        return d >= startOfDay(start) && d <= endOfDay(end); // the last day counts in full
       })
     : [];
 

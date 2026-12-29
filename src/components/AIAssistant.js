@@ -46,7 +46,7 @@ import {
 } from '@mui/icons-material';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { format } from 'date-fns';
+import { endOfDay, format as formatDate, startOfDay } from 'date-fns';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import genaiService from '../services/genaiService';
 import { getUserContextData } from '../services/contextService';
@@ -58,6 +58,9 @@ import {
   getChatSession,
   deleteChatSession,
 } from '../firebase/sessions';
+
+// A message or an expense without a proper date must not break the whole chat.
+const format = (date, pattern) => (date && !isNaN(new Date(date)) ? formatDate(new Date(date), pattern) : '');
 
 const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
   const theme = useTheme();
@@ -117,10 +120,8 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
     if (!currentUser) return;
     
     try {
-      console.log('Creating new session...');
-      const sessionId = await createChatSession(currentUser.uid);
-      console.log('Session created with ID:', sessionId);
-      setCurrentSessionId(sessionId);
+      // The session is made with the first message. Before, every look at this page left an empty one in the database.
+      setCurrentSessionId(null);
       setMessages([]);
       setActiveTab(0);
       await loadChatSessions();
@@ -142,7 +143,6 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
   // Initialize chat session when dialog opens
   useEffect(() => {
     if (isOpen && currentUser) {
-      console.log('Dialog opened, initializing chat...');
       initializeChat();
     }
   }, [isOpen, currentUser, initializeChat]);
@@ -175,9 +175,7 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
     if (!currentUser) return;
     
     try {
-      console.log('Loading chat sessions...');
       const sessions = await getChatSessions(currentUser.uid);
-      console.log('Sessions loaded:', sessions);
       setChatSessions(sessions || []);
     } catch (error) {
       console.error('Error loading chat sessions:', error);
@@ -187,9 +185,7 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
   // Load specific session
   const loadSession = async (sessionId) => {
     try {
-      console.log('Loading session:', sessionId);
       const session = await getChatSession(currentUser.uid, sessionId);
-      console.log('Session loaded:', session);
       
       if (session && session.conversations) {
         // Convert conversations to messages format
@@ -211,7 +207,6 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
           });
         });
         
-        console.log('Messages loaded:', messagesArray.length);
         setMessages(messagesArray);
         setCurrentSessionId(sessionId);
         setActiveTab(0); // Switch to chat tab
@@ -295,20 +290,13 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
 
     return safeTransactions.filter(transaction => {
       const transactionDate = new Date(transaction.date);
-      return transactionDate >= startDate && transactionDate <= endDate;
+      return transactionDate >= startOfDay(startDate) && transactionDate <= endOfDay(endDate);
     });
   };
 
   // Send message
   const sendMessage = async () => {
-    if (!inputMessage.trim() || isLoading || !currentUser || !currentSessionId || isProcessing) {
-      console.log('Cannot send message:', { 
-        hasMessage: !!inputMessage.trim(), 
-        isLoading,
-        isProcessing,
-        hasUser: !!currentUser,
-        hasSession: !!currentSessionId
-      });
+    if (!inputMessage.trim() || isLoading || !currentUser || isProcessing) {
       return;
     }
     setIsProcessing(true);
@@ -320,7 +308,6 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
       timestamp: new Date(),
     };
 
-    console.log('Sending message:', messageContent);
     setMessages(prev => [...prev, userMessage]);
     setInputMessage('');
     setIsLoading(true);
@@ -335,11 +322,8 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
         userName: currentUser.displayName || currentUser.email || ''
       });
 
-      console.log('Context transactions count:', context.transactions.length);
-      console.log('Selected timeline:', selectedTimeline, 'Context dates:', context.start, context.end);
 
       // Generate AI response with structured XML context injection
-      console.log('Calling genaiService.generateFinancialInsight with XML context...');
       // Build a short-term memory buffer from recent messages (last 10)
       const recentMessages = messages.slice(-10).map(m => ({
         type: m.type,
@@ -359,7 +343,6 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
         }
       );
 
-      console.log('AI Response received:', aiResponse);
 
       const aiMessage = {
         type: 'ai',
@@ -370,13 +353,16 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
       setMessages(prev => [...prev, aiMessage]);
       
       // Save conversation to Firebase with timeline data
-      console.log('Saving conversation to Firebase...');
-      await saveConversation(currentUser.uid, currentSessionId, messageContent, aiResponse, {
+      let sessionId = currentSessionId;
+      if (!sessionId) {
+        sessionId = await createChatSession(currentUser.uid);
+        setCurrentSessionId(sessionId);
+      }
+      await saveConversation(currentUser.uid, sessionId, messageContent, aiResponse, {
         timeline: selectedTimeline,
         customStartDate: customStartDate ? customStartDate.toISOString() : null,
         customEndDate: customEndDate ? customEndDate.toISOString() : null
       });
-      console.log('Conversation saved successfully');
       
       // Reload sessions to update the list
       await loadChatSessions();
@@ -394,6 +380,7 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
       setMessages(prev => [...prev, errorMessage]);
     } finally {
       setIsLoading(false);
+      setIsProcessing(false); // else no second message could be sent
     }
   };
 
@@ -422,7 +409,6 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
 
   // Create new chat
   const createNewChat = async () => {
-    console.log('Creating new chat...');
     await initializeChat();
     setSnackbarMessage('New chat started');
     setSnackbarOpen(true);
@@ -786,7 +772,7 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
     // Filter transactions for this session's date range
     const sessionTransactions = safeTransactions.filter(t => {
       const transactionDate = new Date(t.date);
-      return transactionDate >= startDate && transactionDate <= endDate;
+      return transactionDate >= startOfDay(startDate) && transactionDate <= endOfDay(endDate);
     });
     
     const expenses = sessionTransactions.filter(t => t.type === 'expense');
@@ -797,8 +783,8 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
       income: income.sort((a, b) => new Date(a.date) - new Date(b.date)),
       startDate: sessionTransactions.length ? new Date(Math.min(...sessionTransactions.map(t => new Date(t.date)))) : null,
       endDate: sessionTransactions.length ? new Date(Math.max(...sessionTransactions.map(t => new Date(t.date)))) : null,
-      totalExpenses: expenses.reduce((sum, t) => sum + t.amount, 0),
-      totalIncome: income.reduce((sum, t) => sum + t.amount, 0)
+      totalExpenses: expenses.reduce((sum, t) => sum + (Number(t.amount) || 0), 0),
+      totalIncome: income.reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
     };
   };
 
@@ -1501,7 +1487,7 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
                           </Typography>
                         </Box>
                         <Typography variant="h5" sx={{ fontWeight: 700, mb: 0.5 }}>
-                          ₹{getFilteredTransactions().filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0).toLocaleString()}
+                          ₹{getFilteredTransactions().filter(t => t.type === 'income').reduce((sum, t) => sum + (Number(t.amount) || 0), 0).toLocaleString()}
                         </Typography>
                         <Typography variant="caption" sx={{ opacity: 0.9 }}>
                           {getFilteredTransactions().filter(t => t.type === 'income').length} transactions
@@ -1524,7 +1510,7 @@ const SubbaraoChat = ({ transactions, selectedMonth, isOpen, onClose }) => {
                           </Typography>
                         </Box>
                         <Typography variant="h5" sx={{ fontWeight: 700, mb: 0.5 }}>
-                          ₹{getFilteredTransactions().filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0).toLocaleString()}
+                          ₹{getFilteredTransactions().filter(t => t.type === 'expense').reduce((sum, t) => sum + (Number(t.amount) || 0), 0).toLocaleString()}
                         </Typography>
                         <Typography variant="caption" sx={{ opacity: 0.9 }}>
                           {getFilteredTransactions().filter(t => t.type === 'expense').length} transactions

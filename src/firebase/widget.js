@@ -33,7 +33,7 @@ const loadWidgetConfig = async (uid) => {
 export const withTimeLimit = (work, seconds = 20) => {
   let timer;
   const limit = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('No answer from the database in time')), seconds * 1000);
+    timer = setTimeout(() => reject(Object.assign(new Error('No answer from the database in time'), { timedOut: true })), seconds * 1000);
   });
   return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 };
