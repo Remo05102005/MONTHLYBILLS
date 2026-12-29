@@ -13,70 +13,80 @@ const initialState = {
 // no newer request has been issued since — otherwise a slow/out-of-order response
 // (e.g. from rapidly navigating between months) could overwrite fresher data.
 let latestReplaceRequestId = 0;
+let openLoads = 0;
+let refreshing = false;
+
+// The key comes last: a record can hold an old `id` of its own.
+const toList = (records) => Object.entries(records || {}).map(([id, t]) => ({ ...t, id }));
+
+const replaceTransactions = async (dispatch, load) => {
+  const uid = auth.currentUser.uid;
+  const requestId = ++latestReplaceRequestId;
+  openLoads += 1;
+  try {
+    const txs = toList(await load(uid));
+    // Also not after a logout: the reply belongs to the account that asked.
+    if (requestId === latestReplaceRequestId && auth.currentUser?.uid === uid) {
+      dispatch(setTransactions(txs));
+    }
+    return txs;
+  } catch (error) {
+    console.error('Error fetching transactions:', error);
+    throw error;
+  } finally {
+    openLoads -= 1;
+  }
+};
 
 export const fetchTransactions = createAsyncThunk(
   'transactions/fetchTransactions',
-  async (_, { dispatch }) => {
-    const uid = auth.currentUser.uid;
-    const requestId = ++latestReplaceRequestId;
-    try {
-      // Fetch all transactions using the new structure
-      const transactions = await fetchAllTransactions(uid);
-      const txs = transactions ? Object.entries(transactions).map(([id, t]) => ({ id, ...t })) : [];
-      if (requestId === latestReplaceRequestId) {
-        dispatch(setTransactions(txs));
-      }
-      return txs;
-    } catch (error) {
-      console.error('Error fetching transactions:', error);
-      throw error;
-    }
-  }
+  (_, { dispatch }) => replaceTransactions(dispatch, fetchAllTransactions)
 );
 
 export const fetchTransactionsForCurrentMonth = createAsyncThunk(
   'transactions/fetchTransactionsForCurrentMonth',
-  async (_, { dispatch }) => {
-    const uid = auth.currentUser.uid;
-    const requestId = ++latestReplaceRequestId;
-    try {
-      // Get current month range
-      const now = new Date();
-      const startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-      const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-
-      // Fetch transactions for current month
-      const transactions = await fetchTransactionsByDateRange(uid, startDate, endDate);
-      const txs = transactions ? Object.entries(transactions).map(([id, t]) => ({ id, ...t })) : [];
-      if (requestId === latestReplaceRequestId) {
-        dispatch(setTransactions(txs));
-      }
-      return txs;
-    } catch (error) {
-      console.error('Error fetching transactions for current month:', error);
-      throw error;
-    }
+  (_, { dispatch }) => {
+    const now = new Date();
+    const startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return replaceTransactions(dispatch, (uid) => fetchTransactionsByDateRange(uid, startDate, endDate));
   }
 );
 
 export const fetchTransactionsByMonth = createAsyncThunk(
   'transactions/fetchTransactionsByMonth',
-  async ({ startDate, endDate }, { dispatch }) => {
-    const uid = auth.currentUser.uid;
-    const requestId = ++latestReplaceRequestId;
-    try {
-      const transactions = await fetchTransactionsByDateRange(uid, startDate, endDate);
-      const txs = transactions ? Object.entries(transactions).map(([id, t]) => ({ id, ...t })) : [];
-      if (requestId === latestReplaceRequestId) {
-        dispatch(setTransactions(txs));
-      }
-      return txs;
-    } catch (error) {
-      console.error('Error fetching transactions by date range:', error);
-      throw error;
-    }
-  }
+  ({ startDate, endDate }, { dispatch }) =>
+    replaceTransactions(dispatch, (uid) => fetchTransactionsByDateRange(uid, startDate, endDate))
 );
+
+/**
+ * Looks quietly for changes made elsewhere, such as expenses from the phone widget.
+ * It gives way to everything else: a load that is open or starts meanwhile, and any
+ * change to the list. The list is only replaced when something is really different.
+ */
+export const refreshTransactionsByMonth = ({ startDate, endDate }) => async (dispatch, getState) => {
+  const uid = auth.currentUser?.uid;
+  if (!uid || openLoads > 0 || refreshing) return;
+  refreshing = true;
+  const requestId = latestReplaceRequestId;
+  const before = getState().transactions.transactions;
+  try {
+    const txs = toList(await fetchTransactionsByDateRange(uid, startDate, endDate));
+    if (
+      requestId === latestReplaceRequestId &&
+      auth.currentUser?.uid === uid &&
+      getState().transactions.transactions === before &&
+      JSON.stringify(txs) !== JSON.stringify(before)
+    ) {
+      dispatch(setTransactions(txs));
+    }
+  } catch (error) {
+    // Nobody asked for this, so what is on the screen simply stays.
+    console.error('Error refreshing transactions:', error);
+  } finally {
+    refreshing = false;
+  }
+};
 
 export const addTransactionAsync = createAsyncThunk(
   'transactions/addTransactionAsync',
@@ -163,7 +173,8 @@ const transactionSlice = createSlice({
         // Update the transaction in the state
         const index = state.transactions.findIndex(txn => txn.id === action.payload.id);
         if (index !== -1) {
-          state.transactions[index] = { ...state.transactions[index], ...action.payload.transaction };
+          // Replaced, as in the database: a note that was emptied must not stay.
+          state.transactions[index] = { ...action.payload.transaction, id: action.payload.id };
         }
       })
       .addCase(updateTransactionAsync.rejected, (state, action) => {
