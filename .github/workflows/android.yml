@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A newer push takes over: two builds at once would both write the app file.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
