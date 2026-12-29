@@ -1,5 +1,6 @@
 package com.remo.aadhayavyaya.widget
 
+import android.accessibilityservice.AccessibilityService
 import android.graphics.PointF
 import android.os.Build
 import android.os.SystemClock
@@ -96,7 +97,8 @@ class AppTest : PhoneTest() {
         waitFor("the list of apps is there") { !screen.hasWindowFocus() }
         screen.waitForJs("document.title === 'shared'")
         picture("page-4-share", screen(1500))
-        pressBack()
+        // The list belongs to Android, and a test may not send keys to other apps.
+        assertTrue(instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
         waitFor("the list is closed") { screen.hasWindowFocus() }
         screen.js("copy()")
         screen.waitForJs("document.title === 'copied'")
