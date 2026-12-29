@@ -66,7 +66,7 @@ test('signing in from the widget connects it, with all categories', async () => 
   await open(`/connect-widget#${TOKEN}`);
   expect(box.textContent).toContain('Signing in lets the widget');
   await signIn();
-  expect(box.textContent).toContain('Connected. Go to your Home screen and tap any category on the widget.');
+  expect(box.textContent).toContain('Connected. Go back to your Home screen. If the widget still says Connect, tap ↻ on it.');
   expect(mockDb[`widgetOwners/${TOKEN}`]).toBe('u1');
   const { uid, categories } = mockDb[`widgets/${TOKEN}`];
   expect(uid).toBe('u1');
