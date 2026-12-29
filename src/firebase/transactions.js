@@ -1,5 +1,6 @@
 import { removeUndefined } from '../utils/cleanObject';
 import { ref, get, getDatabase, push, set, remove, update } from 'firebase/database';
+import { saveSafely } from './outbox';
 import { getMonthYearPath, getMonthPathsInRange } from '../utils/transactionPathUtils';
 
 /**
@@ -19,9 +20,8 @@ export const addTransactionToDB = async (uid, transaction) => {
     const newTransactionRef = push(newRef);
     
     // Set the transaction with the generated ID
-    await set(newTransactionRef, cleaned);
-    
-    
+    await saveSafely(uid, `${monthYearPath}/${newTransactionRef.key}`, cleaned, () => set(newTransactionRef, cleaned));
+
     return newTransactionRef.key;
   } catch (error) {
     console.error('Error adding transaction:', error);
@@ -69,6 +69,8 @@ export const updateTransactionInDB = async (uid, id, transaction, previousMonthY
  */
 export const deleteTransactionFromDB = async (uid, id, monthYearPath) => {
   try {
+    // Without an id the path would be the whole month.
+    if (!id) throw new Error('No transaction to delete');
     const db = getDatabase();
     
     if (monthYearPath) {
