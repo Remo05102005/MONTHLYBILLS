@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { isWidgetToken } from '../../firebase/widget';
 import { 
   Container, 
   Paper, 
@@ -23,7 +24,8 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
+  const from = useLocation().state?.from;
+  const forWidget = from?.pathname === '/connect-widget' && isWidgetToken(from.hash?.slice(1));
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -32,9 +34,9 @@ export default function Login() {
       setError('');
       setLoading(true);
       await login(email, password);
-      // Connecting the phone widget may need a sign-in first: carry on to that page.
-      const from = location.state?.from;
-      navigate(from?.pathname === '/connect-widget' ? from : '/');
+      // Coming from the phone widget: go back to its page, which connects it by itself.
+      if (forWidget) navigate({ pathname: from.pathname, hash: from.hash }, { replace: true, state: { justSignedIn: true } });
+      else navigate('/');
     } catch (error) {
       setError('Failed to sign in. Please check your credentials.');
     }
@@ -55,6 +57,11 @@ export default function Login() {
               Sign In
             </Typography>
           </Box>
+          {forWidget && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Signing in lets the widget on your Home screen add expenses to your account. If you did not just tap Log in in your own widget, close this page.
+            </Alert>
+          )}
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <Box component="form" onSubmit={handleSubmit}>
             <TextField

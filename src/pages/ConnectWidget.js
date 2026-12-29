@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Box, Button, CircularProgress, Container, Paper, Typography } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
@@ -8,7 +8,10 @@ export default function ConnectWidget() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   // The token is in the part after "#", which browsers never send to the web server.
-  const token = useLocation().hash.slice(1);
+  const location = useLocation();
+  const token = location.hash.slice(1);
+  const justSignedIn = location.state?.justSignedIn === true;
+  const started = useRef(false);
   const [tokens, setTokens] = useState(null);
   const [handled, setHandled] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -23,7 +26,7 @@ export default function ConnectWidget() {
       });
   }, [currentUser]);
 
-  const run = async (work, done) => {
+  const run = useCallback(async (work, done) => {
     setBusy(true);
     setMessage(null);
     try {
@@ -43,7 +46,21 @@ export default function ConnectWidget() {
     // Read back what is really connected, also after a failure half way.
     await getWidgetTokens(currentUser.uid).then(setTokens).catch(() => {});
     setBusy(false);
-  };
+  }, [currentUser]);
+
+  const connect = useCallback(
+    () => run(() => connectWidget(currentUser.uid, token), 'Connected. Go back to your Home screen and tap Refresh in the widget.'),
+    [run, currentUser, token]
+  );
+
+  // The login page said what signing in would do, so there is nothing left to ask.
+  // Someone who was signed in already has not seen that, and confirms with one tap.
+  useEffect(() => {
+    if (justSignedIn && isWidgetToken(token) && !started.current) {
+      started.current = true;
+      connect();
+    }
+  }, [justSignedIn, token, connect]);
 
   if (!tokens) {
     return <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8 }}><CircularProgress /></Box>;
@@ -61,18 +78,18 @@ export default function ConnectWidget() {
               It can add expenses and see your category names. It cannot see, change or delete your transactions. You can revoke it here at any time.
             </Typography>
             <Alert severity="warning" sx={{ mb: 2 }}>
-              Only allow this if you just tapped Connect in your own widget. If someone sent you this link, close this page.
+              Only continue if you just tapped Log in in your own widget. If someone sent you this link, close this page.
             </Alert>
             <Button fullWidth size="large" variant="contained" disabled={busy}
-              onClick={() => run(() => connectWidget(currentUser.uid, token), 'Connected. Go back to your Home screen and tap Refresh in the widget.')}>
-              {busy ? 'Connecting...' : 'Allow'}
+              onClick={connect}>
+              {busy ? 'Connecting...' : `Continue as ${currentUser.email}`}
             </Button>
           </>
         ) : (
           <Typography color="text.secondary">
             {tokens.length
               ? 'A widget is connected and can add expenses to your account.'
-              : 'No widget is connected. Tap Connect in the widget on your Home screen to start.'}
+              : 'No widget is connected. Tap Log in in the widget on your Home screen to start.'}
           </Typography>
         )}
         {tokens.length > 0 && (
