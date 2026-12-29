@@ -26,6 +26,7 @@ const SharedConversation = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [conversationData, setConversationData] = useState(null);
+  const [fromLink, setFromLink] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -91,6 +92,7 @@ const SharedConversation = () => {
           return;
         }
 
+        setFromLink(true);
         setConversationData(decodedData);
         setLoading(false);
       } catch (err) {
@@ -245,6 +247,13 @@ const SharedConversation = () => {
           </Typography>
         </CardContent>
       </Card>
+
+      {/* The text is in the link itself, so whoever made the link could have written anything. */}
+      {fromLink && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          This text comes from the link you opened. The app cannot check that it is real.
+        </Alert>
+      )}
 
       {/* Conversation Messages */}
       <Paper sx={{ p: isMobile ? 1 : 2, minHeight: '400px' }}>
