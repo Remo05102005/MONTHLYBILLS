@@ -86,52 +86,130 @@
                 android:text="@string/note" />
         </LinearLayout>
         <LinearLayout
-            android:id="@+id/save"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1.1"
+            android:layout_weight="1.15"
             android:layout_marginTop="6dp"
-            android:background="@drawable/button_off"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp"
-            android:orientation="vertical">
-            <TextView
-                style="@style/Widget.ButtonText"
-                android:id="@+id/save_text"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="3"
-                android:text="@string/save" />
-            <TextView
-                style="@style/Widget.SavedText"
-                android:id="@+id/saved_text"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="3"
-                android:visibility="gone" />
-            <TextView
-                style="@style/Widget.WaitingText"
-                android:id="@+id/waiting_text"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="2"
-                android:visibility="gone" />
+            android:orientation="horizontal">
+            <FrameLayout
+                android:id="@+id/status"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/box"
+                android:contentDescription="@string/status_online_long">
+                <ProgressBar
+                    style="@style/Widget.Pulse"
+                    android:id="@+id/status_online"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_margin="3dp"
+                    android:indeterminateDrawable="@drawable/pulse_online" />
+                <ProgressBar
+                    style="@style/Widget.Pulse"
+                    android:id="@+id/status_waiting"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_margin="3dp"
+                    android:indeterminateDrawable="@drawable/pulse_waiting"
+                    android:visibility="gone" />
+                <ProgressBar
+                    style="@style/Widget.Pulse"
+                    android:id="@+id/status_offline"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_margin="3dp"
+                    android:indeterminateDrawable="@drawable/pulse_offline"
+                    android:visibility="gone" />
+                <ProgressBar
+                    style="@style/Widget.Pulse"
+                    android:id="@+id/status_server"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_margin="3dp"
+                    android:indeterminateDrawable="@drawable/pulse_server"
+                    android:visibility="gone" />
+                <ProgressBar
+                    style="@style/Widget.Pulse"
+                    android:id="@+id/status_checking"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_margin="3dp"
+                    android:indeterminateDrawable="@drawable/status_checking"
+                    android:visibility="gone" />
+            </FrameLayout>
+            <LinearLayout
+                android:id="@+id/save"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="5dp"
+                android:background="@drawable/button_off"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:orientation="vertical">
+                <TextView
+                    style="@style/Widget.ButtonText"
+                    android:id="@+id/save_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginStart="3dp"
+                    android:layout_marginEnd="3dp"
+                    android:layout_weight="3"
+                    android:text="@string/save" />
+                <TextView
+                    style="@style/Widget.StatusText"
+                    android:id="@+id/status_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginStart="3dp"
+                    android:layout_marginEnd="3dp"
+                    android:layout_weight="3"
+                    android:visibility="gone" />
+                <LinearLayout
+                    android:id="@+id/saved_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginStart="3dp"
+                    android:layout_marginEnd="3dp"
+                    android:layout_weight="3"
+                    android:visibility="gone"
+                    android:orientation="horizontal">
+                    <ProgressBar
+                        style="@style/Widget.Pulse"
+                        android:id="@+id/saved_check"
+                        android:layout_width="18dp"
+                        android:layout_height="match_parent"
+                        android:indeterminateDrawable="@drawable/saved_check" />
+                    <TextView
+                        style="@style/Widget.SavedText"
+                        android:id="@+id/saved_text"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:layout_marginStart="3dp"
+                        android:visibility="gone" />
+                </LinearLayout>
+                <TextView
+                    style="@style/Widget.WaitingText"
+                    android:id="@+id/waiting_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginStart="3dp"
+                    android:layout_marginEnd="3dp"
+                    android:layout_weight="2"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
     <LinearLayout
         android:id="@+id/cats"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.35"
+        android:layout_weight="1.2"
         android:layout_marginStart="10dp"
         android:orientation="vertical">
         <LinearLayout
+            android:id="@+id/cat_row_0"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -203,6 +281,7 @@
             </LinearLayout>
         </LinearLayout>
         <LinearLayout
+            android:id="@+id/cat_row_1"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -275,6 +354,7 @@
             </LinearLayout>
         </LinearLayout>
         <LinearLayout
+            android:id="@+id/cat_row_2"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -351,11 +431,12 @@
         android:id="@+id/subs"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.35"
+        android:layout_weight="1.2"
         android:layout_marginStart="10dp"
         android:visibility="gone"
         android:orientation="vertical">
         <LinearLayout
+            android:id="@+id/sub_row_0"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -382,6 +463,7 @@
                 android:layout_marginStart="5dp" />
         </LinearLayout>
         <LinearLayout
+            android:id="@+id/sub_row_1"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -409,6 +491,7 @@
                 android:layout_marginStart="5dp" />
         </LinearLayout>
         <LinearLayout
+            android:id="@+id/sub_row_2"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -436,6 +519,7 @@
                 android:layout_marginStart="5dp" />
         </LinearLayout>
         <LinearLayout
+            android:id="@+id/sub_row_3"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"

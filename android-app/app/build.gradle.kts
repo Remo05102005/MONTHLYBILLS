@@ -13,6 +13,11 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "1.1"
+        testInstrumentationRunner = "com.remo.aadhayavyaya.widget.PhoneTestRunner"
+        buildConfigField("String", "APP_URL", "\"https://aadhayavyaya.netlify.app\"")
+    }
+    buildFeatures {
+        buildConfig = true
     }
 
     // The permanent key comes from the workflow's secrets. Without it, the build signs with a throwaway
@@ -27,6 +32,10 @@ android {
         }
     }
     buildTypes {
+        // Only for the tests on an emulator (src/androidTest/run.sh): they never talk to the real server.
+        debug {
+            providers.gradleProperty("testServer").orNull?.let { buildConfigField("String", "APP_URL", "\"$it\"") }
+        }
         release { signingConfig = signingConfigs.getByName(if (keyFile.isNotEmpty()) "own" else "debug") }
     }
     compileOptions {
@@ -44,4 +53,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // The phone has org.json built in; the unit tests run on the computer and need their own copy.
     testImplementation("org.json:json:20240303")
+
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("junit:junit:4.13.2")
 }

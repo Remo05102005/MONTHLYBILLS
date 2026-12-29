@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The disc jumps up a little, and the check mark is drawn over it. Once, in under half a second. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <objectAnimator
+        android:duration="260"
+        android:interpolator="@android:anim/overshoot_interpolator"
+        android:propertyName="scaleX"
+        android:valueFrom="0.3"
+        android:valueTo="1"
+        android:valueType="floatType" />
+    <objectAnimator
+        android:duration="260"
+        android:interpolator="@android:anim/overshoot_interpolator"
+        android:propertyName="scaleY"
+        android:valueFrom="0.3"
+        android:valueTo="1"
+        android:valueType="floatType" />
+</set>
