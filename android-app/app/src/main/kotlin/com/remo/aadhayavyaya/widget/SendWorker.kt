@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.remo.aadhayavyaya.widget.core.Sender
+import com.remo.aadhayavyaya.widget.core.isDue
 import java.util.concurrent.TimeUnit
 
 /**
@@ -21,8 +22,7 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
     override fun doWork(): Result {
         val store = Store.get(applicationContext)
         val login = inputData.getBoolean(LOGIN, false)
-        val old = System.currentTimeMillis() - store.checkedAt > CHECK_EVERY
-        val outcome = store.sender.run(check = login || old, stopped = { isStopped })
+        val outcome = store.sender.run(check = login || checkIsDue(store), stopped = { isStopped })
         WidgetViews.updateAll(applicationContext)
         return when (outcome) {
             Sender.Outcome.DONE -> Result.success()
@@ -35,6 +35,8 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
     companion object {
         private const val LOGIN = "login"
         private val CHECK_EVERY = TimeUnit.HOURS.toMillis(6)
+
+        private fun checkIsDue(store: Store) = isDue(store.checkedAt, System.currentTimeMillis(), CHECK_EVERY)
 
         /** Right after a new expense: try now, also if an older attempt is in a pause. */
         fun sendNow(context: Context) = enqueue(context, "send", ExistingWorkPolicy.REPLACE, false)
@@ -50,8 +52,7 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
         fun ensure(context: Context) {
             val store = Store.get(context)
             val uid = store.uid ?: return
-            val old = System.currentTimeMillis() - store.checkedAt > CHECK_EVERY
-            if (old || store.queue.waiting(uid).isNotEmpty()) enqueue(context, "send", ExistingWorkPolicy.KEEP, false)
+            if (checkIsDue(store) || store.queue.waiting(uid).isNotEmpty()) enqueue(context, "send", ExistingWorkPolicy.KEEP, false)
         }
 
         private fun enqueue(context: Context, name: String, policy: ExistingWorkPolicy, login: Boolean) {
