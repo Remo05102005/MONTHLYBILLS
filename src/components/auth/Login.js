@@ -38,7 +38,10 @@ export default function Login() {
       if (forWidget) navigate({ pathname: from.pathname, search: from.search, hash: from.hash }, { replace: true, state: { justSignedIn: true } });
       else navigate('/');
     } catch (error) {
-      setError('Failed to sign in. Please check your credentials.');
+      setError({
+        'auth/network-request-failed': 'No internet. Check your connection and try again.',
+        'auth/too-many-requests': 'Too many tries. Wait a few minutes, or reset your password.',
+      }[error.code] || 'Failed to sign in. Please check your credentials.');
     }
     setLoading(false);
   }

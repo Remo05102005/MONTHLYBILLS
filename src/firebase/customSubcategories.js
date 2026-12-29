@@ -1,5 +1,5 @@
 import { addData, updateData, deleteData, getData, queryData } from './database';
-import { set, ref } from 'firebase/database';
+import { set, ref, update } from 'firebase/database';
 import { realtimeDb } from './config';
 
 // Firebase Realtime Database keys can't contain '.', '#', '$', '[', ']', and
@@ -131,6 +131,21 @@ export const deleteCustomSubcategory = async (uid, category, subcategory) => {
     console.error('Error deleting custom subcategory:', error);
     throw error;
   }
+};
+
+/**
+ * Rename in one step, so that a lost connection cannot leave the old name deleted and the new one not saved.
+ * Expenses keep the name that they were saved with.
+ */
+export const renameCustomSubcategory = async (uid, category, { name: oldName, createdAt }, newName) => {
+  const newKey = sanitizeSubcategoryKey(newName);
+  const changes = {};
+  for (const key of [sanitizeSubcategoryKey(oldName), oldName.trim()]) {
+    // The second is where old versions saved it. A name with other signs in it was never saved that way.
+    if (key && !/[.#$/[\]]/.test(key)) changes[key] = null;
+  }
+  changes[newKey] = { name: newName.trim(), createdAt: createdAt || new Date().toISOString() };
+  await update(ref(realtimeDb, `users/${uid}/customSubcategories/${category}`), changes);
 };
 
 // Check if a subcategory already exists (custom or default)

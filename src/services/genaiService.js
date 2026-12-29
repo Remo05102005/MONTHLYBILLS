@@ -17,7 +17,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
       */
      async getResponse(userQuery, transactions, options = {}) {
        const startTime = Date.now();
-       const cacheKey = this.hashQuery(userQuery, transactions.length);
+       const cacheKey = this.hashQuery(userQuery, JSON.stringify([options.timeline, options.conversationContext, transactions]));
        
        // Check cache
        if (this.cache.has(cacheKey) && !options.skipCache) {
@@ -32,9 +32,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
        this.abortController = new AbortController();
        
        try {
-         // Smart context pruning
-         const relevantTxns = this.pruneContext(userQuery, transactions);
-         const financialData = this.summarizeTransactions(relevantTxns);
+         const financialData = this.summarizeTransactions(transactions);
          
          // Try streaming first, fallback to regular
          let response;
@@ -147,16 +145,26 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
    - End with a thoughtful follow-up question
    
    FINANCIAL SUMMARY:
-   - Income: ₹${data.totalIncome.toLocaleString()}
-   - Expenses: ₹${data.totalExpenses.toLocaleString()}
-   - Savings: ₹${data.savings.toLocaleString()}
+   - Income: ₹${data.totalIncome.toLocaleString('en-IN')}
+   - Expenses: ₹${data.totalExpenses.toLocaleString('en-IN')}
+   - Savings: ₹${data.savings.toLocaleString('en-IN')}
    - Rate: ${data.savingsRate}%
    
-   TOP CATEGORIES:
-   ${data.topCategories.map(c => `- ${c.category}: ₹${c.amount.toLocaleString()}`).join('\n')}
+   - Transactions: ${data.totalTransactions}
+
+   BY MONTH:
+   ${data.months.map(m => `- ${m.month}: income ₹${m.income.toLocaleString('en-IN')}, expenses ₹${m.expenses.toLocaleString('en-IN')}`).join('\n')}
+   
+   EXPENSES BY CATEGORY:
+   ${data.topCategories.map(c => `- ${c.category}: ₹${c.amount.toLocaleString('en-IN')}`).join('\n')}
+   
+   LARGEST EXPENSES:
+   ${data.largest.map(t => `- ${t.date}: ₹${t.amount} ${t.category}${t.note ? ` (${t.note})` : ''}`).join('\n')}
    
    RECENT:
-   ${data.recentTransactions.slice(0, 5).map(t => `- ${t.date}: ${t.type} ₹${t.amount}`).join('\n')}
+   ${data.recentTransactions.map(t => `- ${t.date}: ${t.type} ₹${t.amount} ${t.category}${t.note ? ` (${t.note})` : ''}`).join('\n')}
+   
+   ${options.conversationContext || ''}
    
    QUESTION: "${query}"`;
    
@@ -182,75 +190,58 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
      }
    
      /**
-      * Smart context pruning based on query intent
-      */
-     pruneContext(query, transactions) {
-       const q = query.toLowerCase();
-       
-       // Intent-based filtering
-       if (q.includes('food') || q.includes('grocery')) {
-         return transactions.filter(t => 
-           (t.category || '').toLowerCase().includes('food') ||
-           (t.description || '').toLowerCase().includes('food')
-         );
-       }
-       
-       if (q.includes('big') || q.includes('large') || q.includes('highest')) {
-         return transactions
-           .filter(t => Number(t.amount) > 1000)
-           .sort((a, b) => Number(b.amount) - Number(a.amount));
-       }
-       
-       if (q.includes('recent') || q.includes('last') || q.includes('this week')) {
-         const cutoff = new Date();
-         cutoff.setDate(cutoff.getDate() - 7);
-         return transactions.filter(t => new Date(t.date) >= cutoff);
-       }
-       
-       // Default: return all but limit to prevent bloat
-       return transactions.slice(0, 100);
-     }
-   
-     /**
-      * Summarize transaction data
+      * Every number in the prompt comes from all transactions of the chosen period.
+      * Sending only a part of them made the totals wrong.
       */
      summarizeTransactions(transactions) {
-       const income = transactions
-         .filter(t => t.type === 'income')
-         .reduce((sum, t) => sum + Number(t.amount), 0);
-       
-       const expenses = transactions
-         .filter(t => t.type === 'expense')
-         .reduce((sum, t) => sum + Number(t.amount), 0);
-       
-       const categoryMap = {};
-       transactions.forEach(t => {
-         const cat = t.category || 'Other';
-         categoryMap[cat] = (categoryMap[cat] || 0) + Number(t.amount);
+       const amountOf = (t) => Number(t.amount) || 0;
+       const sum = (list) => list.reduce((total, t) => total + amountOf(t), 0);
+       const nameOf = (t) => (t.subCategory ? `${t.category || 'Other'} - ${t.subCategory}` : t.category || 'Other');
+       const line = (t) => ({
+         date: new Date(t.date).toLocaleDateString('en-IN'),
+         type: t.type,
+         amount: amountOf(t).toLocaleString('en-IN'),
+         category: nameOf(t),
+         note: String(t.description || '').slice(0, 80)
        });
-   
+       const incomes = transactions.filter(t => t.type === 'income');
+       const spent = transactions.filter(t => t.type !== 'income');
+       const income = sum(incomes);
+       const expenses = sum(spent);
+
+       const categories = {};
+       spent.forEach(t => {
+         const name = nameOf(t);
+         categories[name] = (categories[name] || 0) + amountOf(t);
+       });
+       const months = {};
+       transactions.forEach(t => {
+         const day = new Date(t.date);
+         if (isNaN(day)) return;
+         const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}`;
+         months[key] = months[key] || { month: key, income: 0, expenses: 0 };
+         months[key][t.type === 'income' ? 'income' : 'expenses'] += amountOf(t);
+       });
+
        return {
          totalIncome: income,
          totalExpenses: expenses,
          savings: income - expenses,
          savingsRate: income > 0 ? (((income - expenses) / income) * 100).toFixed(1) : 0,
          totalTransactions: transactions.length,
-         topCategories: Object.entries(categoryMap)
-           .map(([cat, amt]) => ({ category: cat, amount: amt }))
-           .sort((a, b) => b.amount - a.amount)
-           .slice(0, 5),
-         recentTransactions: transactions
-           .sort((a, b) => new Date(b.date) - new Date(a.date))
-           .slice(0, 10)
-           .map(t => ({
-             date: new Date(t.date).toLocaleDateString('en-IN'),
-             type: t.type,
-             amount: Number(t.amount).toLocaleString(),
-             category: t.category || 'Other'
-           }))
+         topCategories: Object.entries(categories)
+           .map(([category, amount]) => ({ category, amount }))
+           .sort((x, y) => y.amount - x.amount)
+           .slice(0, 25),
+         months: Object.values(months).sort((x, y) => x.month.localeCompare(y.month)),
+         largest: [...spent].sort((x, y) => amountOf(y) - amountOf(x)).slice(0, 10).map(line),
+         recentTransactions: [...transactions]
+           .sort((x, y) => new Date(y.date) - new Date(x.date))
+           .slice(0, 15)
+           .map(line)
        };
      }
-   
+
      /**
       * Parse structured JSON response
       */
@@ -272,10 +263,10 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
      /**
       * Generate cache key
       */
-     hashQuery(query, txnCount) {
+     hashQuery(query, context) {
        // Simple hash for cache key
        let hash = 0;
-       const str = query + txnCount;
+       const str = query + context;
        for (let i = 0; i < str.length; i++) {
          const char = str.charCodeAt(i);
          hash = ((hash << 5) - hash) + char;
@@ -303,7 +294,6 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
          this.metrics.shift();
        }
        
-       console.log('[AI Metric]', metric);
      }
    
      /**
