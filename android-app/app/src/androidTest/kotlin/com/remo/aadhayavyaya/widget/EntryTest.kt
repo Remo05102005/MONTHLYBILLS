@@ -111,8 +111,10 @@ class EntryTest : PhoneTest() {
         fill(draft)
         if (sideways) {
             // The form turns only if the screen behind it does. Many launchers stay upright, and then the form does too.
+            // It is turned while it is open: Android 15 can forget a turn that comes before.
+            open<WidgetHostActivity>(theme, font = font)
             turn(landscape = true)
-            open<WidgetHostActivity>(theme, font = font, sideways = true)
+            waitForScreen(WidgetHostActivity::class.java, "sideways") { isSideways(it) }
         }
         val form = open<EntryActivity>(theme, field, font, sideways)
         waitForKeyboard()
@@ -124,6 +126,7 @@ class EntryTest : PhoneTest() {
             if (draft.ready(store.categories)) assertTrue("$name: Save is not in view", wholeInView(form.findViewById(R.id.entry_save)))
         }
         closeScreens()
+        if (sideways) turn(landscape = false)
     }
 
     private fun wholeInView(view: View, height: Int = view.height): Boolean {

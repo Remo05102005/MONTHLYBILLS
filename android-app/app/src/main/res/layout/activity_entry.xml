@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:importantForAutofill="noExcludeDescendants"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="@dimen/entry_padding">
 
     <ScrollView
         android:layout_width="match_parent"
@@ -46,10 +46,10 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="@dimen/entry_gap"
                 android:addStatesFromChildren="true"
                 android:background="@drawable/entry_field"
-                android:minHeight="68dp"
+                android:minHeight="@dimen/entry_amount_height"
                 android:orientation="horizontal"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp">
@@ -61,7 +61,7 @@
                     android:importantForAccessibility="no"
                     android:text="@string/rupee"
                     android:textColor="@color/soft"
-                    android:textSize="32sp" />
+                    android:textSize="@dimen/entry_amount_text" />
 
                 <EditText
                     android:id="@+id/entry_amount"
@@ -75,12 +75,12 @@
                     android:importantForAutofill="no"
                     android:inputType="numberDecimal"
                     android:maxLines="1"
-                    android:minHeight="68dp"
+                    android:minHeight="@dimen/entry_amount_height"
                     android:paddingStart="8dp"
                     android:paddingEnd="0dp"
                     android:textColor="@color/ink"
                     android:textColorHint="@color/soft"
-                    android:textSize="32sp" />
+                    android:textSize="@dimen/entry_amount_text" />
             </LinearLayout>
 
             <EditText
