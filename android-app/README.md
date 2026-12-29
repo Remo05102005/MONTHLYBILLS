@@ -1,6 +1,6 @@
-# Aadhayavyaya widget for Android
+# Aadhayavyaya for Android
 
-A small app with one Home screen widget. It adds expenses to Aadhayavyaya, also without internet.
+The web app as an Android app, with a Home screen widget that adds expenses, also without internet.
 It needs Android 8 or newer and no other app.
 
 ## Build
@@ -20,8 +20,8 @@ The app is then in `app/build/outputs/apk/debug/app-debug.apk`.
 ## Install
 
 1. Copy the APK to the phone and open it. Allow the installation when Android asks.
-2. Open the app and tap **Connect**. The browser opens; log in and come back.
-3. Tap **Add widget to Home screen**. Hold the widget to resize it: 2x2, 4x2, 2x4 and 4x4 each have a layout.
+2. Open the app and log in.
+3. In the menu, open **Widgets** and tap **Add widget to Home screen**. Tap **Connect** on the widget. Hold the widget to resize it: 2x2, 4x2, 2x4 and 4x4 each have a layout.
 
 ## Release
 
@@ -40,6 +40,13 @@ that also removes expenses that still wait to be sent.
 
 ## How it works
 
+- `AppActivity` shows the website itself, so a change to the web app is in the Android app at once, without an update. Only
+  changes in `android-app/` need one. The website sees `AadhayavyayaApp/<version>` in the user agent.
+- `assets/page.js` runs in the web app before its own code and hands the app what a WebView cannot do: save a file, share,
+  copy a picture. `PageBridge` takes it, from pages of the website only. It also lets Back close an open dialog.
+- `Updater` updates the app without a browser, started from the line in the app, the blue arrow in the widget, or **Widget
+  settings**. Android asks the person once to allow it ("Allow from this source"). From Android 12 on it installs without
+  another question, before that Android asks each time. Android takes only a version with the same signature.
 - `core/` is plain Kotlin with unit tests: the form, the queue, and the sending.
 - An expense goes into a file on the phone first and leaves it only when the database has confirmed it.
   WorkManager sends it when there is internet, also after a restart. Its id never changes, so it cannot be added twice.
@@ -49,5 +56,5 @@ that also removes expenses that still wait to be sent.
 - The moving sign beside Save is the status. A tap checks the server and the key in the widget itself (`StatusJob`,
   `core/StatusCheck.kt`): check mark = online, cross = no internet, exclamation mark = server problem, arrow = expenses
   wait, and the tap also sends them. The launcher draws the movement; the app does not run for it.
-- When the app is opened it reads `download/version.json` of the website, at most every 6 hours, and shows a line if there
-  is a newer version. The line opens the **Widgets** page; the app never installs anything itself.
+- `download/version.json` of the website says which version is the newest. The app and the widget's background work read it, at
+  most every 6 hours.

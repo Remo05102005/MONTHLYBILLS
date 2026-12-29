@@ -1,0 +1,197 @@
+package com.remo.aadhayavyaya.widget
+
+import android.os.Build
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.widget.TextView
+import androidx.webkit.WebViewFeature
+import com.remo.aadhayavyaya.widget.core.Draft
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** The app that shows the web app, with a small page in its place (FakeServer), and the window that updates it. */
+class AppTest : PhoneTest() {
+    /** The emulators with an old Android also have the web view of that time, and no Play Store to renew it. */
+    private val fits = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+
+    private fun AppActivity.web() = findViewById<ViewGroup>(R.id.page).getChildAt(0) as WebView?
+
+    private fun AppActivity.waitForPage(path: String) = waitFor("$path is open") { !shows(R.id.cover) && web()?.url == APP_URL + path }
+
+    private fun AppActivity.js(code: String): String {
+        val done = CountDownLatch(1)
+        var answer = ""
+        onMain { web()!!.evaluateJavascript(code) { answer = it; done.countDown() } }
+        assertTrue("the page answers", done.await(20, TimeUnit.SECONDS))
+        return answer
+    }
+
+    private fun AppActivity.waitForJs(code: String) {
+        val end = SystemClock.uptimeMillis() + 20_000
+        while (js(code) != "true") {
+            if (SystemClock.uptimeMillis() > end) throw AssertionError("Waited: $code, title ${js("document.title")}")
+            SystemClock.sleep(100)
+        }
+    }
+
+    private fun pressBack() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+
+    @Test
+    fun tooOldWebViewIsSaidAndNothingCrashes() {
+        assumeTrue(!fits)
+        startServer()
+        val screen = open<AppActivity>()
+        waitFor("it says so") { screen.shows(R.id.problem) && screen.text(R.id.problem_title) == app.getString(R.string.old_web_view) }
+        picture("page-1-old-web-view", screen())
+        screen.tap(R.id.problem_widget)
+        waitForScreen(MainActivity::class.java)
+    }
+
+    @Test
+    fun opens() {
+        assumeTrue(fits)
+        startServer()
+        for (theme in themes) {
+            val screen = open<AppActivity>(theme)
+            screen.waitForPage("/")
+            assertEquals("true", screen.js("navigator.userAgent.includes('AadhayavyayaApp/')"))
+            picture("page-2-open-$theme", screen())
+            closeScreens()
+        }
+    }
+
+    @Test
+    fun filesOfThePage() {
+        assumeTrue(fits)
+        startServer()
+        val screen = open<AppActivity>()
+        screen.waitForPage("/")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            screen.js("save()")
+            waitFor("it is saved") { screen.shows(R.id.notice) && screen.text(R.id.notice_text) == app.getString(R.string.file_saved, "Report.csv") }
+            picture("page-3-saved", screen())
+        }
+        screen.js("share()")
+        waitFor("the list of apps is there") { !screen.hasWindowFocus() }
+        screen.waitForJs("document.title === 'shared'")
+        picture("page-4-share", screen(1500))
+        pressBack()
+        waitFor("the list is closed") { screen.hasWindowFocus() }
+        screen.js("copy()")
+        screen.waitForJs("document.title === 'copied'")
+    }
+
+    @Test
+    fun backClosesWhatIsOpenThenGoesBack() {
+        assumeTrue(fits)
+        startServer()
+        val screen = open<AppActivity>()
+        screen.waitForPage("/")
+        screen.js("location.href = '/second'")
+        screen.waitForPage("/second")
+        screen.js("openDialog()")
+        pressBack()
+        screen.waitForJs("document.title === 'closed'")
+        assertEquals("$APP_URL/second", onMain { screen.web()!!.url })
+        pressBack()
+        screen.waitForPage("/")
+        pressBack()
+        waitFor("the app goes behind the Home screen") { !screen.hasWindowFocus() }
+        assertFalse(screen.isFinishing)
+    }
+
+    @Test
+    fun withoutAServerItSaysSoAndTriesAgain() {
+        assumeTrue(fits)
+        val screen = open<AppActivity>()
+        onMain { screen.web()!!.clearCache(true) }
+        waitFor("it says so", 40) { screen.shows(R.id.problem) && screen.text(R.id.problem_title) == app.getString(R.string.no_page) }
+        picture("page-5-no-server", screen())
+        startServer()
+        screen.tap(R.id.problem_action)
+        screen.waitForPage("/")
+    }
+
+    @Test
+    fun aCrashOfThePageDoesNotEndTheApp() {
+        assumeTrue(fits)
+        startServer()
+        val screen = open<AppActivity>()
+        screen.waitForPage("/")
+        val old = onMain { screen.web() }
+        onMain { screen.web()!!.loadUrl("chrome://crash") }
+        waitFor("there is a new page", 40) { screen.web() != null && screen.web() != old && !screen.shows(R.id.cover) }
+        assertEquals("$APP_URL/", onMain { screen.web()!!.url })
+    }
+
+    @Test
+    fun connectOpensTheLoginInTheApp() {
+        assumeTrue(fits)
+        val server = startServer(connected = false)
+        val screen = open<AppActivity>(action = AppActivity.CONNECT)
+        waitFor("the login is open") { !screen.shows(R.id.cover) && screen.web()?.url == store.loginUrl }
+        server.connected = true
+        screen.js("location.href = 'intent://connected#Intent;scheme=aadhayavyaya;package=com.remo.aadhayavyaya.widget;end'")
+        screen.waitForPage("/")
+        waitFor("the widget is connected") { store.uid == FakeServer.UID }
+    }
+
+    @Test
+    fun linksOfTheWidgetsPage() {
+        assumeTrue(fits)
+        startServer()
+        val screen = open<AppActivity>()
+        screen.waitForPage("/")
+        screen.js("location.href = 'aadhayavyaya://widget'")
+        waitForScreen(MainActivity::class.java)
+    }
+
+    /** The real installation is in update.sh, because it ends the app and with it the test. */
+    @Test
+    fun update() {
+        val server = startServer().apply { newest = 9_999 }
+        connect()
+        val screen = open<AppActivity>()
+        waitFor("it tells of the new version") { screen.shows(R.id.notice) && screen.text(R.id.notice_text) == app.getString(R.string.new_version, "9.9") }
+        picture("update-1-notice", screen())
+        screen.tap(R.id.notice_action)
+        val window = waitForScreen(UpdateActivity::class.java)
+        waitFor("it offers it") { window.shows(R.id.update_go) && window.text(R.id.update_title) == app.getString(R.string.new_version, "9.9") }
+        assertEquals("not allowed yet", app.getString(R.string.update_allow), onMain { window.text(R.id.update_text) })
+        picture("update-2-allow", screen())
+        shell("appops set ${app.packageName} REQUEST_INSTALL_PACKAGES allow")
+        // The server has no app file.
+        waitFor("it is allowed") { app.packageManager.canRequestPackageInstalls() }
+        window.tap(R.id.update_go)
+        waitFor("it says what went wrong") { window.text(R.id.update_text) == app.getString(R.string.update_no_answer) && window.shows(R.id.update_go) }
+        picture("update-3-failed", screen())
+        server.newest = 1
+        closeScreens()
+        val newest = open<UpdateActivity>()
+        waitFor("nothing newer") { newest.text(R.id.update_title) == app.getString(R.string.up_to_date) }
+        shell("appops set ${app.packageName} REQUEST_INSTALL_PACKAGES default")
+    }
+
+    @Test
+    fun laterHidesTheLine() {
+        startServer().newest = 9_999
+        val screen = open<AppActivity>()
+        waitFor("it tells of the new version") { screen.shows(R.id.notice) }
+        screen.tap(R.id.notice_close)
+        waitFor("it is gone") { !screen.shows(R.id.notice) }
+        closeScreens()
+        val again = open<AppActivity>()
+        SystemClock.sleep(1500)
+        assertFalse(onMain { again.shows(R.id.notice) })
+        assertEquals("9.9", store.newVersion?.name) // the widget still has it
+        onMain { store.draft = Draft() }
+    }
+}

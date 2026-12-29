@@ -76,6 +76,23 @@ class WidgetTest : PhoneTest() {
         }
     }
 
+    @Test
+    fun picturesOfANewVersion() {
+        connect()
+        val server = startServer().apply { newest = 9_999 }
+        store.askForUpdate()
+        server.close()
+        for (theme in themes) {
+            fill(Draft("Milk", null, "45"))
+            val widget = widget(WidgetSize.SMALL, theme)
+            sheet("widget-8-new-version-$theme", widget) { widget.shows(R.id.new_version) && widget.shows(R.id.status) && widget.shows(R.id.save_text) }
+            widget.remove()
+        }
+        val widget = widget(WidgetSize.WIDE)
+        widget.tap(R.id.new_version)
+        waitForScreen(UpdateActivity::class.java)
+    }
+
     private fun sheet(name: String, widget: HostedWidget, ready: () -> Boolean) {
         val pictures = WidgetSize.entries.associateWith { size ->
             widget.resize(size)
