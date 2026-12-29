@@ -36,7 +36,7 @@ See `android-app/README.md` for the signing key.
 
 ## 3. Connect
 
-Tap **Connect** in the widget and sign in: the widget is connected by itself. If you are signed in already, tap
+Tap **Connect** in the widget; the Android app opens. Sign in: the widget is connected by itself. If you are signed in already, tap
 **Connect** on the page. The page then leads back to the Android app.
 
 ## Notes
