@@ -28,6 +28,8 @@ const Profile = lazyPage(() => import('./pages/Profile'));
 const SharedConversation = lazyPage(() => import('./pages/SharedConversation'));
 const SubbaraoTimeline = lazyPage(() => import('./pages/SubbaraoTimeline'));
 const TodoList = lazyPage(() => import('./pages/TodoList'));
+const Plan = lazyPage(() => import('./pages/Plan'));
+const Search = lazyPage(() => import('./pages/Search'));
 const Weight = lazyPage(() => import('./pages/Weight'));
 const Widgets = lazyPage(() => import('./pages/Widgets'));
 const ConnectWidget = lazyPage(() => import('./pages/ConnectWidget'));
@@ -155,6 +157,26 @@ function AppContent() {
                 <PrivateRoute>
                   <Layout>
                     <Profile />
+                  </Layout>
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/plan"
+              element={
+                <PrivateRoute>
+                  <Layout>
+                    <Plan />
+                  </Layout>
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/search"
+              element={
+                <PrivateRoute>
+                  <Layout>
+                    <Search />
                   </Layout>
                 </PrivateRoute>
               }
