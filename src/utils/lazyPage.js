@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import React, { lazy, useState } from 'react';
 
 const KEY = 'reloadedForUpdate';
 const AGAIN_AFTER = 60 * 1000;
@@ -28,6 +28,19 @@ export const loadOrReload = (load, reload) =>
       throw error;
     });
 
+/**
+ * A page or part that is loaded when it is first shown. With preload() it is fetched before that. Then it opens at
+ * once: with React.lazy alone a spinner would still show for half a second, although everything is there.
+ */
 export default function lazyPage(load) {
-  return lazy(() => loadOrReload(load));
+  let Loaded = null;
+  const fetchPage = () => load().then((module) => { Loaded = module.default; return module; });
+  const Lazy = lazy(() => loadOrReload(fetchPage));
+  function LazyPage(props) {
+    const [Page] = useState(() => Loaded || Lazy);
+    return <Page {...props} />;
+  }
+  /** Never fails: if it does not work now, opening the page tries again. */
+  LazyPage.preload = () => fetchPage().catch(() => {});
+  return LazyPage;
 }

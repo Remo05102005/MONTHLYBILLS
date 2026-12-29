@@ -79,10 +79,8 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 
 // Large, and not needed for the first screen: the chat, the chart library and the PDF viewer.
-const loadChat = () => import('../components/AIAssistant');
-const loadChart = () => import('../components/ExpenditureChart');
-const SubbaraoChat = lazyPage(loadChat);
-const ExpenditureChart = lazyPage(loadChart);
+const SubbaraoChat = lazyPage(() => import('../components/AIAssistant'));
+const ExpenditureChart = lazyPage(() => import('../components/ExpenditureChart'));
 const PdfPreviewDialog = lazyPage(() => import('../components/PdfPreviewDialog'));
 
 // 'yyyy-MM-dd' as a day here, and not as midnight in London.
@@ -180,14 +178,13 @@ const Home = () => {
     dispatch(refreshTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
   });
 
-  // Once this page is there, get the to-do page, the chat and the chart ready, so that they open at once.
+  // Once this page is there, get the chat and the chart ready, so that they open at once.
   useEffect(() => {
-    const todoTimer = setTimeout(() => { import('./TodoList').catch(() => {}); }, 1500);
     const timer = setTimeout(() => {
-      loadChat().catch(() => {});
-      loadChart().catch(() => {});
+      SubbaraoChat.preload();
+      ExpenditureChart.preload();
     }, 5000);
-    return () => { clearTimeout(todoTimer); clearTimeout(timer); };
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
