@@ -38,6 +38,9 @@ tap **Refresh** in the widget.
 
 ## Notes
 
+- With weak or no internet, an expense waits on the phone (up to 100) and is sent with
+  the next tap once the internet is back. Each one has a fixed name, so sending it
+  twice cannot add it twice.
 - Expenses are saved to `users/{uid}/transactions/MM_YYYY`, like those from the app,
   with an extra `widgetToken` field that the rules check.
 - Category names are copied to the widget when it is connected and each time the
