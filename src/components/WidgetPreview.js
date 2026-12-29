@@ -1,5 +1,5 @@
 import React from 'react';
-import { useTheme } from '@mui/material/styles';
+import { keyframes, styled, useTheme } from '@mui/material/styles';
 import { expenseCategories } from '../constants/categories';
 import { categoryHue, categoryIcons } from './categoryVisuals';
 
@@ -13,8 +13,8 @@ export const widgetSizes = {
 
 // The widget's own colors, which follow the phone's light or dark mode.
 const palettes = {
-  light: { wallpaper: '#b9c7de', app: 'rgba(255,255,255,0.38)', ground: '#FFFFFF', box: '#E4EAF5', ink: '#152033', soft: '#4C5A72', accent: '#1C5FD4' },
-  dark: { wallpaper: '#2b3850', app: 'rgba(255,255,255,0.10)', ground: '#10151F', box: '#28303F', ink: '#F2F5FA', soft: '#B4BED0', accent: '#2F6FE4' },
+  light: { wallpaper: '#b9c7de', app: 'rgba(255,255,255,0.38)', ground: '#FFFFFF', box: '#E4EAF5', ink: '#152033', soft: '#4C5A72', accent: '#1C5FD4', good: '#13703A' },
+  dark: { wallpaper: '#2b3850', app: 'rgba(255,255,255,0.10)', ground: '#10151F', box: '#28303F', ink: '#F2F5FA', soft: '#B4BED0', accent: '#2F6FE4', good: '#6FDD9A' },
 };
 
 // All measures are in the phone's own units; the drawing scales to the space it gets.
@@ -65,6 +65,31 @@ const Grid = ({ items, columns, x, y, w, h, gap, children }) => {
   ));
 };
 
+// The status, online: a green mark with a ring that grows and fades. It stands still for those who want less motion.
+const wave = keyframes`
+  0% { transform: scale(0.85); opacity: 0.8; }
+  75%, 100% { transform: scale(1.4); opacity: 0; }
+`;
+const Ring = styled('circle')`
+  transform-origin: 12px 12px;
+  opacity: 0;
+  animation: ${wave} 2.4s ease-out infinite;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+`;
+const Status = ({ box, colors }) => {
+  const size = Math.min(box.w, box.h) - 10;
+  return (
+    <>
+      <Plate {...box} fill={colors.box} />
+      <Glyph x={box.x + box.w / 2} y={box.y + box.h / 2} size={size} color={colors.ground} width={1.8}>
+        <Ring cx={12} cy={12} r={8} stroke={colors.good} strokeWidth={1.4} />
+        <circle cx={12} cy={12} r={7} fill={colors.good} stroke="none" />
+        <path d="M8.9 12.2l2.1 2.1l4.1 -4.4" />
+      </Glyph>
+    </>
+  );
+};
+
 const Widget = ({ size, colors, dark }) => {
   const { columns, rows } = widgetSizes[size];
   const W = span(columns, CELL_W);
@@ -100,12 +125,18 @@ const Widget = ({ size, colors, dark }) => {
     </Grid>
   );
 
-  const save = (box) => (
-    <>
-      <Plate {...box} fill={colors.accent} />
-      <Label x={box.x + box.w / 2} y={box.y + box.h / 2} fontSize={16} fill="#fff">Save</Label>
-    </>
-  );
+  // The last row: the status, then Save.
+  const save = ({ x, y, w, h }) => {
+    const [statusW, gap] = { small: [40, 4], wide: [40, 5], tall: [44, 6], large: [52, 8] }[size];
+    const box = { x: x + statusW + gap, y, w: w - statusW - gap, h };
+    return (
+      <>
+        <Status box={{ x, y, w: statusW, h }} colors={colors} />
+        <Plate {...box} fill={colors.accent} />
+        <Label x={box.x + box.w / 2} y={box.y + box.h / 2} fontSize={16} fill="#fff">Save</Label>
+      </>
+    );
+  };
 
   return (
     <>

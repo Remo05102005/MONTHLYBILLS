@@ -1,115 +1,182 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Alert, Box, Button, CircularProgress, Container, Paper, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
+import { alpha } from '@mui/material/styles';
+import { CheckRounded, PriorityHighRounded, WidgetsRounded } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
-import { connectWidget, getWidgetTokens, isWidgetToken, revokeAllWidgets } from '../firebase/widget';
+import { connectWidget, isWidgetConnected, isWidgetToken, withTimeLimit } from '../firebase/widget';
 
 // Opens the Android app again, which then sees that it is connected.
 const BACK_TO_APP = 'intent://connected#Intent;scheme=aadhayavyaya;package=com.remo.aadhayavyaya.widget;end';
 
-export default function ConnectWidget() {
-  const { currentUser } = useAuth();
+const marks = {
+  ask: [WidgetsRounded, 'primary'],
+  connecting: [WidgetsRounded, 'primary'],
+  connected: [CheckRounded, 'success'],
+  failed: [PriorityHighRounded, 'warning'],
+  nothing: [WidgetsRounded, 'primary'],
+};
+
+const Mark = ({ step }) => {
+  const [Icon, color] = marks[step];
+  return (
+    <Box
+      aria-hidden
+      sx={(theme) => ({
+        position: 'relative', width: 72, height: 72, mx: 'auto', mb: 2, borderRadius: '50%', display: 'grid', placeItems: 'center',
+        color: theme.palette[color][theme.palette.mode === 'dark' ? 'light' : 'main'],
+        bgcolor: alpha(theme.palette[color].main, theme.palette.mode === 'dark' ? 0.22 : 0.12),
+      })}
+    >
+      <Icon sx={{ fontSize: 36 }} />
+      {step === 'connecting' && <CircularProgress size={72} thickness={2} sx={{ position: 'absolute', inset: 0 }} />}
+    </Box>
+  );
+};
+
+const Text = (props) => <Typography color="text.secondary" sx={{ mt: 1 }} {...props} />;
+const Main = (props) => <Button fullWidth size="large" variant="contained" sx={{ mt: 3, py: 1.25 }} {...props} />;
+const Quiet = (props) => (
+  <Button fullWidth sx={(theme) => ({ mt: 1, color: theme.palette.mode === 'dark' ? 'primary.light' : 'primary.main' })} {...props} />
+);
+
+function Connect({ token, fromApp, justSignedIn }) {
+  const { currentUser, logout } = useAuth();
+  const { uid, email } = currentUser;
   const navigate = useNavigate();
-  // The token is in the part after "#", which browsers never send to the web server.
   const location = useLocation();
-  const token = location.hash.slice(1);
-  // The Android app says so in its address. Other widgets have no app to go back to.
-  const fromApp = new URLSearchParams(location.search).get('from') === 'app';
-  const justSignedIn = location.state?.justSignedIn === true;
+  const valid = isWidgetToken(token);
+  const [step, setStep] = useState(() => (!valid ? 'nothing' : justSignedIn ? 'connecting' : 'loading'));
+  const [refused, setRefused] = useState(false);
   const started = useRef(false);
-  const [tokens, setTokens] = useState(null);
-  const [connectedToken, setConnectedToken] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState(null);
+  const attempt = useRef(0);
 
-  useEffect(() => {
-    getWidgetTokens(currentUser.uid)
-      .then(setTokens)
-      .catch(() => {
-        setTokens([]);
-        setMessage({ severity: 'error', text: 'Could not load your widgets. Check your connection and try again.' });
-      });
-  }, [currentUser]);
-
-  const run = useCallback(async (work, done, nowConnected) => {
-    setBusy(true);
-    setMessage(null);
+  const connect = useCallback(async () => {
+    const mine = ++attempt.current;
+    setStep('connecting');
+    const work = connectWidget(uid, token);
+    // Without internet this can still succeed long after the time limit: then say so.
+    work.then(() => mine === attempt.current && setStep('connected')).catch(() => {});
     try {
-      await work();
-      setConnectedToken(nowConnected);
-      setMessage({ severity: 'success', text: done });
+      await withTimeLimit(work);
     } catch (error) {
       console.error('Widget connection error:', error);
-      const denied = /permission/i.test(`${error.code} ${error.message}`);
-      setMessage({
-        severity: 'error',
-        text: denied
-          ? 'This widget could not be connected. It may belong to another account: disconnect it there first.'
-          : 'That did not work. Check your connection and try again.',
-      });
+      if (mine !== attempt.current) return;
+      setRefused(/permission/i.test(`${error.code} ${error.message}`));
+      setStep('failed');
     }
-    // Read back what is really connected, also after a failure half way.
-    await getWidgetTokens(currentUser.uid).then(setTokens).catch(() => {});
-    setBusy(false);
-  }, [currentUser]);
-
-  const connect = useCallback(
-    () => run(() => connectWidget(currentUser.uid, token), fromApp
-      ? 'Connected. Your widget is ready.'
-      : 'Connected. Go back to your Home screen. If the widget still says Connect, tap ↻ on it.', token),
-    [run, currentUser, token, fromApp]
-  );
+  }, [uid, token]);
 
   // The login page said what signing in would do, so there is nothing left to ask.
   // Someone who was signed in already has not seen that, and confirms with one tap.
   useEffect(() => {
-    if (justSignedIn && isWidgetToken(token) && !started.current) {
-      started.current = true;
+    if (!valid || started.current) return;
+    started.current = true;
+    if (justSignedIn) {
+      // Used once. The browser keeps it for this page, and coming back later must not connect
+      // a widget again that was disconnected meanwhile.
+      navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null });
       connect();
+      return;
     }
-  }, [justSignedIn, token, connect]);
+    withTimeLimit(isWidgetConnected(uid, token), 8)
+      .then((connected) => setStep(connected ? 'connected' : 'ask'))
+      .catch(() => setStep('ask')); // connecting will tell what is wrong
+  }, [valid, justSignedIn, connect, navigate, location, uid, token]);
 
-  if (!tokens) {
-    return <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8 }}><CircularProgress /></Box>;
+  // Signing in there comes back here, and the login page says what it does.
+  const switchAccount = () => logout().catch((error) => console.error('Error signing out:', error));
+  const otherAccount = <Quiet onClick={switchAccount}>Use another account</Quiet>;
+  const toExpenses = (label) => <Quiet onClick={() => navigate('/')}>{label}</Quiet>;
+
+  if (step === 'loading') {
+    return <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 280 }}><CircularProgress aria-label="Loading" /></Box>;
   }
 
+  const title = {
+    ask: 'Connect your widget',
+    connecting: 'Connecting...',
+    connected: 'Connected',
+    failed: 'Not connected yet',
+    nothing: 'Connect your widget',
+  }[step];
+
   return (
-    <Container maxWidth="sm" sx={{ py: 3 }}>
-      <Paper sx={{ p: { xs: 2, sm: 4 }, borderRadius: 4 }}>
-        <Typography variant="h5" gutterBottom>Phone widget</Typography>
-        {message && <Alert severity={message.severity} sx={{ mb: 2 }}>{message.text}</Alert>}
-        {isWidgetToken(token) && connectedToken !== token ? (
-          <>
-            <Typography sx={{ mb: 1 }}>Let the widget on your Home screen add expenses to {currentUser.email}?</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              It can add expenses and see your category names. It cannot see, change or delete your transactions. You can disconnect it at any time.
+    <>
+      <Mark step={step} />
+      <Box role="status">
+        <Typography variant="h5" component="h1">{title}</Typography>
+        {step === 'connecting' && <Text>This takes a few seconds.</Text>}
+        {step === 'connected' && (
+          <Text>
+            {fromApp
+              ? 'Your widget is ready.'
+              : 'Go back to your Home screen. If the widget still says Connect, tap ↻ on it.'}
+          </Text>
+        )}
+        {step === 'failed' && (
+          <Text>
+            {refused
+              ? 'This widget may belong to another account. Use that account, or disconnect the widget there first.'
+              : 'There was no answer. Check your internet and try again.'}
+          </Text>
+        )}
+        {step === 'nothing' && <Text>Tap Connect on the widget on your Home screen. It opens this page for you.</Text>}
+      </Box>
+
+      {step === 'ask' && (
+        <>
+          <Text>Expenses from your Home screen will be saved to</Text>
+          <Typography sx={{ mt: 0.5, fontWeight: 600, overflowWrap: 'anywhere' }}>{email}</Typography>
+          <Text variant="body2" sx={{ mt: 2 }}>
+            The widget can add expenses and see your category names. It cannot see, change or delete your expenses.
+          </Text>
+          <Box
+            role="note"
+            sx={(theme) => ({
+              mt: 2, p: 1.5, borderRadius: 3, textAlign: 'left',
+              bgcolor: alpha(theme.palette.warning.main, theme.palette.mode === 'dark' ? 0.18 : 0.12),
+            })}
+          >
+            <Typography variant="body2">
+              <strong>Did someone send you this link? Close this page.</strong> Only connect if you just tapped Connect on your own widget.
             </Typography>
-            <Alert severity="warning" sx={{ mb: 2 }}>
-              Only continue if you just tapped Connect in your own widget. If someone sent you this link, close this page.
-            </Alert>
-            <Button fullWidth size="large" variant="contained" disabled={busy}
-              onClick={connect}>
-              {busy ? 'Connecting...' : `Continue as ${currentUser.email}`}
-            </Button>
-          </>
-        ) : (
-          <Typography color="text.secondary">
-            {tokens.length
-              ? 'A widget is connected and can add expenses to your account.'
-              : 'No widget is connected. Tap Connect in the widget on your Home screen to start.'}
-          </Typography>
-        )}
-        {fromApp && connectedToken === token && (
-          <Button fullWidth size="large" variant="contained" href={BACK_TO_APP} sx={{ mt: 2 }}>Back to the widget app</Button>
-        )}
-        {tokens.length > 0 && (
-          <Button fullWidth color="error" sx={{ mt: 2 }} disabled={busy}
-            onClick={() => run(() => revokeAllWidgets(currentUser.uid), 'Disconnected. The widget can no longer add expenses.', null)}>
-            {tokens.length > 1 ? `Disconnect all ${tokens.length} widgets` : 'Disconnect widget'}
-          </Button>
-        )}
-        <Button fullWidth sx={{ mt: 1 }} onClick={() => navigate('/')}>Back to expenses</Button>
-      </Paper>
-    </Container>
+          </Box>
+          <Main onClick={connect}>Connect</Main>
+          {otherAccount}
+        </>
+      )}
+      {step === 'connected' && (
+        <>
+          {fromApp && <Main href={BACK_TO_APP}>Back to the widget app</Main>}
+          {toExpenses('See my expenses')}
+        </>
+      )}
+      {step === 'failed' && (
+        <>
+          <Main onClick={connect}>Try again</Main>
+          {refused ? otherAccount : toExpenses('Not now')}
+        </>
+      )}
+      {step === 'nothing' && <Main onClick={() => navigate('/widgets')}>See how it works</Main>}
+    </>
+  );
+}
+
+export default function ConnectWidget() {
+  // The token is in the part after "#", which browsers never send to the web server.
+  const { hash, search, state } = useLocation();
+  const token = hash.slice(1);
+  return (
+    <Paper sx={{ maxWidth: 420, mx: 'auto', mt: { xs: 0, sm: 4 }, px: { xs: 2.5, sm: 4 }, py: 4, borderRadius: 4, textAlign: 'center' }}>
+      {/* Another link is another question: nothing may carry over from the last one. */}
+      <Connect
+        key={token}
+        token={token}
+        // The Android app says so in its address. Other widgets have no app to go back to.
+        fromApp={new URLSearchParams(search).get('from') === 'app'}
+        justSignedIn={state?.justSignedIn === true}
+      />
+    </Paper>
   );
 }
