@@ -97,7 +97,7 @@ class WidgetTest : PhoneTest() {
             val y = if (size == WidgetSize.TALL || size == WidgetSize.LARGE) top else gap
             canvas.drawBitmap(picture, x.toFloat(), y.toFloat(), null)
         }
-        picture(name, sheet, 0.6f)
+        picture(name, sheet, 0.5f)
     }
 
     // Taps
@@ -213,7 +213,8 @@ class WidgetTest : PhoneTest() {
         instrumentation.addMonitor(browser)
         try {
             val widget = widget()
-            widget.tap(R.id.connect_button.takeIf { onMain { widget.taps(it) } } ?: android.R.id.background)
+            widget.waitForText(R.id.connect_button, app.getString(R.string.connect))
+            widget.tap(android.R.id.background) // the whole widget, so also the button
             waitFor("the browser is asked for the login") { browser.hits == 1 }
         } finally {
             instrumentation.removeMonitor(browser)
