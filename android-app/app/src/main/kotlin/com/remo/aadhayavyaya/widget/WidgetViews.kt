@@ -144,14 +144,14 @@ object WidgetViews {
         outline(R.id.box_amount, next == Box.AMOUNT)
         text(R.id.amount_text, amount, R.string.amount)
         views.setContentDescription(R.id.box_amount, describe(context, R.string.amount, amount))
-        views.setOnClickPendingIntent(R.id.box_amount, entry(context, note = false))
+        views.setOnClickPendingIntent(R.id.box_amount, entry(context, EntryActivity.AMOUNT, 1))
 
         val note = draft.note.takeIf { it.isNotEmpty() }
         outline(R.id.box_note, false)
         views.setImageViewResource(R.id.note_icon, if (note == null) R.drawable.ic_note else R.drawable.ic_note_on)
         text(R.id.note_text, note, R.string.note)
         views.setContentDescription(R.id.box_note, describe(context, R.string.note, note))
-        views.setOnClickPendingIntent(R.id.box_note, entry(context, note = true))
+        views.setOnClickPendingIntent(R.id.box_note, entry(context, EntryActivity.NOTE, 2))
     }
 
     private fun drawTiles(context: Context, views: RemoteViews, state: State) {
@@ -182,7 +182,17 @@ object WidgetViews {
             views.setViewVisibility(SUBS[i], if (name != null || more) View.VISIBLE else View.INVISIBLE)
             if (name == null && !more) continue
             views.setTextViewText(SUBS[i], name ?: context.getString(R.string.more))
-            views.setOnClickPendingIntent(SUBS[i], if (name != null) tap(context, TapReceiver.PICK_SUB, name) else tap(context, TapReceiver.MORE))
+            // "Other" asks for a name in the small form; the pencil says so.
+            val typed = name != null && draft.asksForName(name)
+            views.setTextViewCompoundDrawablesRelative(SUBS[i], 0, 0, if (typed) R.drawable.ic_pencil else 0, 0)
+            views.setOnClickPendingIntent(
+                SUBS[i],
+                when {
+                    name == null -> tap(context, TapReceiver.MORE)
+                    typed -> entry(context, EntryActivity.OTHER, 4)
+                    else -> tap(context, TapReceiver.PICK_SUB, name)
+                },
+            )
         }
     }
 
@@ -222,11 +232,11 @@ object WidgetViews {
         return PendingIntent.getBroadcast(context, address.hashCode(), intent, FLAGS)
     }
 
-    private fun entry(context: Context, note: Boolean): PendingIntent {
+    private fun entry(context: Context, field: String, code: Int): PendingIntent {
         val intent = Intent(context, EntryActivity::class.java)
-            .setAction(if (note) EntryActivity.NOTE else EntryActivity.AMOUNT)
+            .setAction(field)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        return PendingIntent.getActivity(context, if (note) 2 else 1, intent, FLAGS)
+        return PendingIntent.getActivity(context, code, intent, FLAGS)
     }
 
     private fun connect(context: Context): PendingIntent {

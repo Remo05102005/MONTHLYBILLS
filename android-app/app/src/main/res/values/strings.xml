@@ -39,6 +39,7 @@
 
     <!-- Small form -->
     <string name="entry_title">New expense</string>
+    <string name="other_hint">What was it for?</string>
     <string name="done">Done</string>
 
     <!-- Main screen -->
