@@ -1,5 +1,5 @@
 import { removeUndefined } from '../utils/cleanObject';
-import { ref, get, getDatabase, push, set, remove } from 'firebase/database';
+import { ref, get, getDatabase, push, set, remove, update } from 'firebase/database';
 import { getMonthYearPath, getMonthPathsInRange } from '../utils/transactionPathUtils';
 
 /**
@@ -44,17 +44,16 @@ export const updateTransactionInDB = async (uid, id, transaction, previousMonthY
     const monthYearPath = getMonthYearPath(cleaned.date);
     const db = getDatabase();
 
-    // Write to the (possibly new) month/year path derived from the transaction's date
-    const transactionRef = ref(db, `users/${uid}/transactions/${monthYearPath}/${id}`);
-    await set(transactionRef, cleaned);
+    // The record is replaced, so one that came from the phone widget loses its `widgetToken` here. That is
+    // meant: the database rules then refuse the widget if it sends its first version once more.
+    const changes = { [`${monthYearPath}/${id}`]: cleaned };
 
-    // If the date moved the record into a different month bucket, remove the stale
-    // copy left behind at the old path so it doesn't linger as an orphaned duplicate.
+    // If the date moved the record into a different month bucket, the old copy goes in the
+    // same step, so that a lost connection cannot leave it twice or not at all.
     if (previousMonthYearPath && previousMonthYearPath !== monthYearPath) {
-      const oldRef = ref(db, `users/${uid}/transactions/${previousMonthYearPath}/${id}`);
-      await remove(oldRef);
+      changes[`${previousMonthYearPath}/${id}`] = null;
     }
-
+    await update(ref(db, `users/${uid}/transactions`), changes);
   } catch (error) {
     console.error('Error updating transaction:', error);
     throw error;
