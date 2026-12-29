@@ -4,12 +4,17 @@ import { Alert, Box, Button, CircularProgress, Container, Paper, Typography } fr
 import { useAuth } from '../contexts/AuthContext';
 import { connectWidget, getWidgetTokens, isWidgetToken, revokeAllWidgets } from '../firebase/widget';
 
+// Opens the Android app again, which then sees that it is connected.
+const BACK_TO_APP = 'intent://connected#Intent;scheme=aadhayavyaya;package=com.remo.aadhayavyaya.widget;end';
+
 export default function ConnectWidget() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   // The token is in the part after "#", which browsers never send to the web server.
   const location = useLocation();
   const token = location.hash.slice(1);
+  // The Android app says so in its address. Other widgets have no app to go back to.
+  const fromApp = new URLSearchParams(location.search).get('from') === 'app';
   const justSignedIn = location.state?.justSignedIn === true;
   const started = useRef(false);
   const [tokens, setTokens] = useState(null);
@@ -39,7 +44,7 @@ export default function ConnectWidget() {
       setMessage({
         severity: 'error',
         text: denied
-          ? 'The database refused this. Publish the rules from WIDGET_SETUP.md in the Firebase console, then try again.'
+          ? 'This widget could not be connected. It may belong to another account: disconnect it there first.'
           : 'That did not work. Check your connection and try again.',
       });
     }
@@ -49,8 +54,10 @@ export default function ConnectWidget() {
   }, [currentUser]);
 
   const connect = useCallback(
-    () => run(() => connectWidget(currentUser.uid, token), 'Connected. Go back to your Home screen. If the widget still says Connect, tap ↻ on it.', token),
-    [run, currentUser, token]
+    () => run(() => connectWidget(currentUser.uid, token), fromApp
+      ? 'Connected. Your widget is ready.'
+      : 'Connected. Go back to your Home screen. If the widget still says Connect, tap ↻ on it.', token),
+    [run, currentUser, token, fromApp]
   );
 
   // The login page said what signing in would do, so there is nothing left to ask.
@@ -75,10 +82,10 @@ export default function ConnectWidget() {
           <>
             <Typography sx={{ mb: 1 }}>Let the widget on your Home screen add expenses to {currentUser.email}?</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              It can add expenses and see your category names. It cannot see, change or delete your transactions. You can revoke it here at any time.
+              It can add expenses and see your category names. It cannot see, change or delete your transactions. You can disconnect it at any time.
             </Typography>
             <Alert severity="warning" sx={{ mb: 2 }}>
-              Only continue if you just tapped Log in in your own widget. If someone sent you this link, close this page.
+              Only continue if you just tapped Connect in your own widget. If someone sent you this link, close this page.
             </Alert>
             <Button fullWidth size="large" variant="contained" disabled={busy}
               onClick={connect}>
@@ -89,13 +96,16 @@ export default function ConnectWidget() {
           <Typography color="text.secondary">
             {tokens.length
               ? 'A widget is connected and can add expenses to your account.'
-              : 'No widget is connected. Tap Log in in the widget on your Home screen to start.'}
+              : 'No widget is connected. Tap Connect in the widget on your Home screen to start.'}
           </Typography>
+        )}
+        {fromApp && connectedToken === token && (
+          <Button fullWidth size="large" variant="contained" href={BACK_TO_APP} sx={{ mt: 2 }}>Back to the widget app</Button>
         )}
         {tokens.length > 0 && (
           <Button fullWidth color="error" sx={{ mt: 2 }} disabled={busy}
-            onClick={() => run(() => revokeAllWidgets(currentUser.uid), 'Revoked. The widget can no longer add expenses.', null)}>
-            {tokens.length > 1 ? `Revoke all ${tokens.length} widgets` : 'Revoke widget'}
+            onClick={() => run(() => revokeAllWidgets(currentUser.uid), 'Disconnected. The widget can no longer add expenses.', null)}>
+            {tokens.length > 1 ? `Disconnect all ${tokens.length} widgets` : 'Disconnect widget'}
           </Button>
         )}
         <Button fullWidth sx={{ mt: 1 }} onClick={() => navigate('/')}>Back to expenses</Button>

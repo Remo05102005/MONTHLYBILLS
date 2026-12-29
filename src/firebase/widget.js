@@ -48,7 +48,12 @@ export const connectWidget = async (uid, token) => {
 
 export const revokeAllWidgets = async (uid) => {
   for (const token of await getWidgetTokens(uid)) {
-    const owner = await get(ref(realtimeDb, `widgetOwners/${token}`)).catch(() => null);
+    // The rules refuse to show an owner record that does not exist: then there is nothing left to revoke.
+    // Any other failure has to stop here. If the token left the list while it still works, nobody could revoke it.
+    const owner = await get(ref(realtimeDb, `widgetOwners/${token}`)).catch((error) => {
+      if (/permission/i.test(`${error.code} ${error.message}`)) return null;
+      throw error;
+    });
     if (owner && owner.exists()) {
       // The rules check the owner record, so the config goes before it.
       await remove(ref(realtimeDb, `widgets/${token}`));

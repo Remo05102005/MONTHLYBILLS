@@ -35,7 +35,7 @@ export default function Login() {
       setLoading(true);
       await login(email, password);
       // Coming from the phone widget: go back to its page, which connects it by itself.
-      if (forWidget) navigate({ pathname: from.pathname, hash: from.hash }, { replace: true, state: { justSignedIn: true } });
+      if (forWidget) navigate({ pathname: from.pathname, search: from.search, hash: from.hash }, { replace: true, state: { justSignedIn: true } });
       else navigate('/');
     } catch (error) {
       setError('Failed to sign in. Please check your credentials.');
@@ -59,7 +59,7 @@ export default function Login() {
           </Box>
           {forWidget && (
             <Alert severity="info" sx={{ mb: 2 }}>
-              Signing in lets the widget on your Home screen add expenses to your account. If you did not just tap Log in in your own widget, close this page.
+              Signing in lets the widget on your Home screen add expenses to your account. If you did not just tap Connect in your own widget, close this page.
             </Alert>
           )}
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -118,7 +118,7 @@ export default function Login() {
               </Link>
             </Box>
             <Box sx={{ textAlign: 'center', mt: 2 }}>
-              <Link to="/signup" style={{ textDecoration: 'none' }}>
+              <Link to="/signup" state={{ from }} style={{ textDecoration: 'none' }}>
                 Don't have an account? Sign Up
               </Link>
             </Box>

@@ -23,16 +23,20 @@ The app is then in `app/build/outputs/apk/debug/app-debug.apk`.
 2. Open the app and tap **Connect**. The browser opens; log in and come back.
 3. Tap **Add widget to Home screen**. Hold the widget to resize it: 2x2, 4x2, 2x4 and 4x4 each have a layout.
 
-Each GitHub build of the debug app is signed with a new key, so Android refuses to install it over an older
-one. Uninstalling also removes expenses that still wait to be sent: open the app and check that nothing is
-waiting first. A release build does not have this problem.
-
 ## Release
 
-1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`.
-2. In Android Studio: **Build > Generate Signed App Bundle / APK**. Make a key the first time and keep it safe,
-   outside this repository: every later version needs the same one.
-3. Send the APK to people, or the bundle (AAB) to Google Play.
+Raise `versionCode` and `versionName` in `app/build.gradle.kts` and push a branch. The workflow builds the app and
+commits it to the branch as `public/download/aadhayavyaya-widget.apk`; merging to `main` brings it live.
+
+**The signing key.** Android installs an update only if it has the same signature as the version on the phone. The
+workflow takes the permanent key from two repository secrets (Settings > Secrets and variables > Actions):
+
+- `WIDGET_KEY_BASE64`: a keystore with a key named `widget`, as base64
+- `WIDGET_KEY_PASSWORD`: its password, the same for the store and the key
+
+Keep a copy of both outside GitHub: without them no update is possible. While they are missing, each build has a
+throwaway signature. Such a version works, but it has to be uninstalled before a newer one can be installed, and
+that also removes expenses that still wait to be sent.
 
 ## How it works
 
@@ -40,5 +44,5 @@ waiting first. A release build does not have this problem.
 - An expense goes into a file on the phone first and leaves it only when the database has confirmed it.
   WorkManager sends it when there is internet, also after a restart. Its id never changes, so it cannot be added twice.
 - The widget key is made on the phone and is not in any backup. It can be revoked in the web app under
-  **Profile > Phone Widget**. Then the widget shows only **Connect** again and keeps what waits.
+  **Widgets**. Then the widget shows only **Connect** again and keeps what waits.
 - An expense that the database refuses 3 times while the login is good is set aside. The app shows it, to try again or remove it.

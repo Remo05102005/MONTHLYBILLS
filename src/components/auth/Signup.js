@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   Container,
@@ -25,6 +25,7 @@ export default function Signup() {
   const [loading, setLoading] = useState(false);
   const { signup } = useAuth();
   const navigate = useNavigate();
+  const from = useLocation().state?.from;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -37,7 +38,9 @@ export default function Signup() {
       setError('');
       setLoading(true);
       await signup(email, password);
-      navigate('/');
+      // Coming from the phone widget: its page asks before it connects the new account.
+      if (from?.pathname === '/connect-widget') navigate(from, { replace: true });
+      else navigate('/');
     } catch (error) {
       setError('Failed to create an account. ' + error.message);
     }
@@ -134,7 +137,7 @@ export default function Signup() {
               Sign Up
             </Button>
             <Box sx={{ textAlign: 'center', mt: 2 }}>
-              <Link to="/login" style={{ textDecoration: 'none' }}>
+              <Link to="/login" state={{ from }} style={{ textDecoration: 'none' }}>
                 Already have an account? Sign In
               </Link>
             </Box>
