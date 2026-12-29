@@ -114,18 +114,11 @@ export const fetchTransactionsByDateRange = async (uid, startDate, endDate) => {
     const monthPaths = getMonthPathsInRange(startDate, endDate);
     const allTransactions = {};
     
-    for (const monthPath of monthPaths) {
-      const transactionsRef = ref(db, `users/${uid}/transactions/${monthPath}`);
-      const snapshot = await get(transactionsRef);
-      
-      if (snapshot.exists()) {
-        const monthTransactions = snapshot.val();
-        // Merge transactions from this month into the combined result
-        Object.keys(monthTransactions).forEach(id => {
-          allTransactions[id] = monthTransactions[id];
-        });
-      }
-    }
+    // All months at once: one after the other, each would wait for the one before.
+    const snapshots = await Promise.all(
+      monthPaths.map((monthPath) => get(ref(db, `users/${uid}/transactions/${monthPath}`)))
+    );
+    snapshots.forEach((snapshot) => Object.assign(allTransactions, snapshot.val() || {}));
     
     return Object.keys(allTransactions).length > 0 ? allTransactions : null;
   } catch (error) {
@@ -169,17 +162,11 @@ export const fetchAllTransactions = async (uid) => {
     const monthPaths = getMonthPathsInRange(startDate, endDate);
     const allTransactions = {};
     
-    for (const monthPath of monthPaths) {
-      const transactionsRef = ref(db, `users/${uid}/transactions/${monthPath}`);
-      const snapshot = await get(transactionsRef);
-      
-      if (snapshot.exists()) {
-        const monthTransactions = snapshot.val();
-        Object.keys(monthTransactions).forEach(id => {
-          allTransactions[id] = monthTransactions[id];
-        });
-      }
-    }
+    // All months at once: one after the other, each would wait for the one before.
+    const snapshots = await Promise.all(
+      monthPaths.map((monthPath) => get(ref(db, `users/${uid}/transactions/${monthPath}`)))
+    );
+    snapshots.forEach((snapshot) => Object.assign(allTransactions, snapshot.val() || {}));
     
     return Object.keys(allTransactions).length > 0 ? allTransactions : null;
   } catch (error) {

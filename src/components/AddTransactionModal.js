@@ -208,6 +208,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
   const [date, setDate] = useState(new Date());
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [dateOpen, setDateOpen] = useState(false);
   const [customSubcategoryInput, setCustomSubcategoryInput] = useState('');
@@ -261,6 +262,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
       setAmountFocused(false);
       setConfirmDiscard(false);
       setTouched(false);
+      setSaving(false);
 
       if (initialData) {
         setTransactionType(initialData.type || 'expense');
@@ -380,8 +382,8 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSave = () => {
-    if (!validateForm()) {
+  const handleSave = async () => {
+    if (saving || !validateForm()) {
       return;
     }
 
@@ -414,8 +416,15 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
       date: date.toISOString(),
     });
 
-    onSave(transaction);
-    onClose();
+    // The sheet closes only when it is saved. After a failure everything that was typed is still here.
+    setSaving(true);
+    let saved = false;
+    try {
+      saved = (await onSave(transaction)) !== false;
+    } finally {
+      setSaving(false);
+    }
+    if (saved) onClose();
   };
 
   // ---- Closing ------------------------------------------------------------
@@ -424,6 +433,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
   const isDirty = touched && hasEntry;
 
   const requestClose = () => {
+    if (saving) return;
     if (isDirty) {
       blurActive();
       setConfirmDiscard(true);
@@ -465,7 +475,10 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
   };
 
   const handleAmountChange = (event) => {
-    let value = event.target.value.replace(',', '.');
+    let value = event.target.value.replace(/[₹\s]/g, '');
+    // A comma is a decimal sign on some keyboards, but in "1,250" or "1,25,000.50" it only groups the digits.
+    if (/^\d{1,3}(,\d{2,3})*,\d{3}(\.\d*)?$/.test(value)) value = value.replace(/,/g, '');
+    else value = value.replace(',', '.');
     if (value.startsWith('.')) value = `0${value}`;
     if (value === '' || /^\d{0,9}(\.\d{0,2})?$/.test(value)) {
       setAmount(value);
@@ -1249,6 +1262,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
           variant="contained"
           disableElevation
           onClick={handleSave}
+          disabled={saving}
           sx={{
             height: 54,
             borderRadius: '18px',
@@ -1259,7 +1273,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
             '&:hover': { bgcolor: accent, filter: 'brightness(0.92)' },
           }}
         >
-          {initialData ? 'Update' : 'Save'}{amount ? ` · ₹${formatAmountDisplay(amount)}` : ''}
+          {saving ? 'Saving…' : initialData ? 'Update' : 'Save'}{!saving && amount ? ` · ₹${formatAmountDisplay(amount)}` : ''}
         </Button>
       </Box>
 
