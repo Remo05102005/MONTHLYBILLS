@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#10151F</color>
+    <color name="box">#28303F</color>
+    <color name="ink">#F2F5FA</color>
+    <color name="soft">#B4BED0</color>
+    <color name="accent">#2F6FE4</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="outline">#7FB0FF</color>
+    <color name="saved_ground">#1B2C4D</color>
+    <color name="saved_ink">#9CC0FF</color>
+    <color name="off_ground">#1D2430</color>
+    <color name="pressed">#339CC0FF</color>
+    <color name="cat_milk">#8CC8F2</color>
+    <color name="tint_milk">#273B49</color>
+    <color name="cat_vegetables">#8CF2AE</color>
+    <color name="tint_vegetables">#274932</color>
+    <color name="cat_fruits">#F28C95</color>
+    <color name="tint_fruits">#49272A</color>
+    <color name="cat_groceries">#F2BF8C</color>
+    <color name="tint_groceries">#493827</color>
+    <color name="cat_chicken">#F2AE8C</color>
+    <color name="tint_chicken">#493227</color>
+    <color name="cat_eggs">#F2D98C</color>
+    <color name="tint_eggs">#494127</color>
+    <color name="cat_petrol">#B78CF2</color>
+    <color name="tint_petrol">#352749</color>
+    <color name="cat_bills">#8CE1F2</color>
+    <color name="tint_bills">#274349</color>
+    <color name="cat_others">#8C9DF2</color>
+    <color name="tint_others">#272D49</color>
+</resources>
