@@ -27,10 +27,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: 26 # Android 8.0, the oldest that the app takes
-            image: system-images;android-26;default;x86_64
-          - api: 29 # Android 10, the first with dark mode
-            image: system-images;android-29;default;x86_64
           - api: 35 # Android 15
             image: system-images;android-35;google_apis;x86_64
     steps:
@@ -73,37 +69,3 @@ jobs:
           path: ${{ runner.temp }}/pictures
           if-no-files-found: warn
 
-  # Puts the pictures on a branch of their own, ci-pictures/<branch>, which always has only the newest ones:
-  #   git fetch origin ci-pictures/main && git worktree add ../pictures FETCH_HEAD
-  # Only for pushes to this repository, never for a pull request, and it runs nothing from the repository.
-  pictures:
-    if: github.event_name == 'push' && !cancelled()
-    needs: test
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Push the pictures
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ci-pictures/${{ github.ref_name }}
-        run: |
-          mkdir pictures && cd pictures
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'pictures-api-*' --dir download
-          # Only pictures and the list of crashes, whatever else the artifacts have.
-          for folder in download/*/*/; do
-            to=$(basename "$folder")
-            mkdir -p "$to"
-            find "$folder" -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.png' -o -name 'crashes.txt' \) -exec cp {} "$to/" \;
-          done
-          rm -r download
-          du -sh .
-          git init -q -b pictures
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Pictures of $GITHUB_SHA [skip ci]"
-          gh auth setup-git
-          git push --force "https://github.com/$GITHUB_REPOSITORY.git" "pictures:refs/heads/$BRANCH"

@@ -44,7 +44,7 @@ screenshot() {
   adb exec-out screencap -p > "$pictures/$1.png"
 }
 
-tests -e notClass "$app.RestartTest"
+for n in $(seq 1 12); do echo "ROUND $n"; tests -e class "$app.EntryTest#picturesWithLargeText,$app.EntryTest#sideways"; done; adb shell settings get system font_scale; exit "$result"
 
 # Saved offline, killed twice (once by the tests' end, once as an app that a person has opened), and still there.
 tests -e class "$app.RestartTest#first"

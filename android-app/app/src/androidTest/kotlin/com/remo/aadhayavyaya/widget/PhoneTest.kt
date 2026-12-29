@@ -102,9 +102,18 @@ abstract class PhoneTest {
     fun waitFor(what: String, seconds: Int = 20, check: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + seconds * 1000
         while (!onMain(check)) {
-            if (SystemClock.uptimeMillis() > end) throw AssertionError("Waited $seconds seconds: $what")
+            if (SystemClock.uptimeMillis() > end) throw AssertionError("Waited $seconds seconds: $what. Now: ${onMain { state() }}")
             SystemClock.sleep(50)
         }
+    }
+
+    /** For the message of a failure: what Android shows, and with which settings. */
+    private fun state(): String {
+        fun Context.settings() = "text ${resources.configuration.fontScale}, dark ${isDark(this)}, sideways ${isSideways(this)}"
+        val open = Stage.values().filter { it != Stage.DESTROYED }.flatMap { stage ->
+            screens(stage).map { "${it.javaClass.simpleName} $stage, focus ${it.hasWindowFocus()}, ${it.settings()}" }
+        }
+        return "app ${app.settings()}; " + open.joinToString("; ").ifEmpty { "no screen" }
     }
 
     fun theme(name: String) {
