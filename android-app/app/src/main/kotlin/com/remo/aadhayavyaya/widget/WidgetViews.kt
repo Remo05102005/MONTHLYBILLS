@@ -15,8 +15,10 @@ import android.widget.RemoteViews
 import com.remo.aadhayavyaya.widget.core.Box
 import com.remo.aadhayavyaya.widget.core.Category
 import com.remo.aadhayavyaya.widget.core.Draft
+import com.remo.aadhayavyaya.widget.core.Look
 import com.remo.aadhayavyaya.widget.core.Money
 import com.remo.aadhayavyaya.widget.core.Page
+import com.remo.aadhayavyaya.widget.core.Status
 import com.remo.aadhayavyaya.widget.core.WidgetSize
 
 /**
@@ -27,6 +29,8 @@ object WidgetViews {
     private val TILES = intArrayOf(R.id.cat_0, R.id.cat_1, R.id.cat_2, R.id.cat_3, R.id.cat_4, R.id.cat_5, R.id.cat_6, R.id.cat_7, R.id.cat_8)
     private val ICONS = intArrayOf(R.id.cat_icon_0, R.id.cat_icon_1, R.id.cat_icon_2, R.id.cat_icon_3, R.id.cat_icon_4, R.id.cat_icon_5, R.id.cat_icon_6, R.id.cat_icon_7, R.id.cat_icon_8)
     private val NAMES = intArrayOf(R.id.cat_name_0, R.id.cat_name_1, R.id.cat_name_2, R.id.cat_name_3, R.id.cat_name_4, R.id.cat_name_5, R.id.cat_name_6, R.id.cat_name_7, R.id.cat_name_8)
+    private val TILE_ROWS = intArrayOf(R.id.cat_row_0, R.id.cat_row_1, R.id.cat_row_2)
+    private val SUB_ROWS = intArrayOf(R.id.sub_row_0, R.id.sub_row_1, R.id.sub_row_2, R.id.sub_row_3, R.id.sub_row_4)
     private val SUBS = intArrayOf(
         R.id.sub_0, R.id.sub_1, R.id.sub_2, R.id.sub_3, R.id.sub_4, R.id.sub_5, R.id.sub_6, R.id.sub_7,
         R.id.sub_8, R.id.sub_9, R.id.sub_10, R.id.sub_11, R.id.sub_12, R.id.sub_13, R.id.sub_14,
@@ -77,11 +81,26 @@ object WidgetViews {
         val ids = manager.getAppWidgetIds(ComponentName(context, ExpenseWidget::class.java))
         if (ids.isEmpty()) return
         val store = Store.get(context)
-        val state = State(store.draft, store.categories, store.uid != null, store.queue.waiting(store.uid).size)
+        val waiting = store.queue.waiting(store.uid).size
+        val status = store.status
+        val now = System.currentTimeMillis()
+        val state = State(
+            store.draft, store.categories, store.uid != null, waiting,
+            status, status.look(now, waiting, store.checkedAt), status.checking(now) || status.fresh(now),
+        )
         for (id in ids) manager.updateAppWidget(id, responsive(context, state, manager.getAppWidgetOptions(id)))
     }
 
-    private class State(val draft: Draft, val categories: List<Category>, val connected: Boolean, val waiting: Int)
+    /** @param speaks the status is told in words, too: during a check and for some seconds after it */
+    private class State(
+        val draft: Draft,
+        val categories: List<Category>,
+        val connected: Boolean,
+        val waiting: Int,
+        val status: Status,
+        val look: Look,
+        val speaks: Boolean,
+    )
 
     private fun responsive(context: Context, state: State, options: Bundle): RemoteViews {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -101,8 +120,9 @@ object WidgetViews {
         val subs = draft.showsSubs(state.categories)
         views.setViewVisibility(R.id.cats, if (subs) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.subs, if (subs) View.VISIBLE else View.GONE)
-        if (subs) drawSubs(context, views, state, size.subSlots) else drawTiles(context, views, state)
-        drawSave(context, views, state)
+        if (subs) drawSubs(context, views, state, size) else drawTiles(context, views, state)
+        drawStatus(context, views, state)
+        drawSave(context, views, state, size)
         return views
     }
 
@@ -137,7 +157,9 @@ object WidgetViews {
             },
         )
         text(R.id.category_text, draft.categoryText, R.string.category)
-        views.setContentDescription(R.id.box_category, describe(context, R.string.category, draft.categoryText))
+        views.setContentDescription(R.id.box_category, describe(context, R.string.category, draft.categoryText).let {
+            if (category == null) it else context.getString(R.string.back_to_categories, it)
+        })
         views.setOnClickPendingIntent(R.id.box_category, tap(context, TapReceiver.CATEGORY))
 
         val amount = draft.amount.takeIf { it.isNotEmpty() }?.let { Money.rupees(it) }
@@ -156,10 +178,13 @@ object WidgetViews {
 
     private fun drawTiles(context: Context, views: RemoteViews, state: State) {
         val page = Page.of(state.categories, WidgetSize.CATEGORY_SLOTS, state.draft.page)
+        val shown = page.items.size + if (page.more) 1 else 0
+        // Rows and places that are not needed are taken away, so the others fill the space.
+        for (row in TILE_ROWS.indices) views.setViewVisibility(TILE_ROWS[row], if (row * 3 < shown) View.VISIBLE else View.GONE)
         for (i in TILES.indices) {
             val name = page.items.getOrNull(i)?.name
             val more = name == null && page.more && i == page.items.size
-            views.setViewVisibility(TILES[i], if (name != null || more) View.VISIBLE else View.INVISIBLE)
+            views.setViewVisibility(TILES[i], if (name != null || more) View.VISIBLE else View.GONE)
             if (name == null && !more) continue
             val label = name ?: context.getString(R.string.more)
             val on = name != null && name == state.draft.category
@@ -175,19 +200,24 @@ object WidgetViews {
     }
 
     /** They stay in view after the pick, with the picked one in blue, so another tap can change it. */
-    private fun drawSubs(context: Context, views: RemoteViews, state: State, slots: Int) {
+    private fun drawSubs(context: Context, views: RemoteViews, state: State, size: WidgetSize) {
         val draft = state.draft
-        val page = Page.of(draft.subs(state.categories), slots, draft.page)
-        for (i in 0 until slots) {
-            val name = page.items.getOrNull(i)
-            val more = name == null && page.more && i == page.items.size
-            views.setViewVisibility(SUBS[i], if (name != null || more) View.VISIBLE else View.INVISIBLE)
-            if (name == null && !more) continue
+        val page = Page.of(draft.subs(state.categories), size.subSlots, draft.page)
+        val places = size.subPlaces(page.items.size + if (page.more) 1 else 0)
+        for (row in 0 until size.subRows) {
+            views.setViewVisibility(SUB_ROWS[row], if (row * size.subColumns in places) View.VISIBLE else View.GONE)
+        }
+        for (i in 0 until size.subSlots) {
+            val index = places.indexOf(i)
+            views.setViewVisibility(SUBS[i], if (index >= 0) View.VISIBLE else View.GONE)
+            if (index < 0) continue
+            val name = page.items.getOrNull(index) // none: the last tile, "More"
             // "Other" asks for a name in the small form; the pencil says so.
             val typed = name != null && draft.asksForName(name)
             val on = name != null && draft.isPicked(name, state.categories)
             val label = (if (typed) draft.typedName(state.categories) else null) ?: name ?: context.getString(R.string.more)
             views.setTextViewText(SUBS[i], label)
+            lines(views, SUBS[i], label)
             views.setContentDescription(SUBS[i], if (on) context.getString(R.string.chosen, label) else label)
             views.setInt(SUBS[i], "setBackgroundResource", if (on) R.drawable.button else R.drawable.box)
             color(context, views, SUBS[i], if (on) R.color.on_accent else R.color.ink)
@@ -203,21 +233,95 @@ object WidgetViews {
         }
     }
 
-    /** One button at a fixed place: what was just saved, or Save. */
-    private fun drawSave(context: Context, views: RemoteViews, state: State) {
+    /**
+     * The status: quietly moving, with a sign and a color for what is known. Each look is a view of its own, and
+     * only one is there. A drawable that is not set again goes on moving evenly over every update.
+     */
+    private fun drawStatus(context: Context, views: RemoteViews, state: State) {
+        fun show(id: Int, look: Look) = views.setViewVisibility(id, if (state.look == look) View.VISIBLE else View.GONE)
+        show(R.id.status_online, Look.ONLINE)
+        show(R.id.status_waiting, Look.WAITING)
+        show(R.id.status_offline, Look.NO_INTERNET)
+        show(R.id.status_server, Look.SERVER_PROBLEM)
+        show(R.id.status_checking, Look.CHECKING)
+        views.setContentDescription(
+            R.id.status,
+            when (state.look) {
+                Look.ONLINE -> context.getString(R.string.status_online_long)
+                Look.WAITING -> context.resources.getQuantityString(R.plurals.status_waiting_long, state.waiting, state.waiting)
+                Look.NO_INTERNET -> context.getString(R.string.status_offline_long)
+                Look.SERVER_PROBLEM -> context.getString(R.string.status_server_long)
+                Look.CHECKING -> context.getString(R.string.status_checking_long)
+            },
+        )
+        views.setOnClickPendingIntent(R.id.status, tap(context, TapReceiver.STATUS))
+    }
+
+    /** @param short without the time, for the small second line */
+    private fun words(context: Context, state: State, short: Boolean): String = when (state.look) {
+        Look.CHECKING -> context.getString(R.string.status_checking)
+        Look.WAITING -> context.getString(R.string.waiting, state.waiting)
+        Look.NO_INTERNET -> context.getString(R.string.status_offline)
+        Look.SERVER_PROBLEM -> context.getString(R.string.status_server)
+        Look.ONLINE -> when {
+            state.status.queued -> context.getString(R.string.status_sent) // they waited, and none waits now
+            short || state.status.millis == 0 -> context.getString(R.string.status_online)
+            state.status.millis < 1000 -> context.getString(R.string.status_online_ms, state.status.millis)
+            else -> context.getString(R.string.status_online_s, state.status.millis / 1000.0)
+        }
+    }
+
+    /**
+     * One button at a fixed place: Save, or what was just saved. While Save cannot be used, the words of the status
+     * take its place for some seconds. Otherwise they are the small line below, so Save is never hidden.
+     */
+    private fun drawSave(context: Context, views: RemoteViews, state: State, size: WidgetSize) {
         val saved = state.draft.saved
-        val ready = state.draft.ready(state.categories)
+        val next = state.draft.next(state.categories)
+        val ready = next == null
+        val inside = state.speaks && !ready && saved == null
         views.setInt(
             R.id.save, "setBackgroundResource",
             if (saved != null) R.drawable.button_saved else if (ready) R.drawable.button else R.drawable.button_off,
         )
-        views.setViewVisibility(R.id.saved_text, if (saved != null) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.save_text, if (saved != null) View.GONE else View.VISIBLE)
-        if (saved != null) views.setTextViewText(R.id.saved_text, context.getString(R.string.saved, saved))
+        fun show(id: Int, on: Boolean) = views.setViewVisibility(id, if (on) View.VISIBLE else View.GONE)
+
+        // The check mark draws itself when it appears, so it is seen once for each saved expense.
+        val done = saved?.let { context.getString(R.string.saved, it) }
+        show(R.id.saved_row, saved != null)
+        show(R.id.saved_text, saved != null)
+        views.setTextViewText(R.id.saved_text, done.orEmpty())
+
+        show(R.id.status_text, inside)
+        val told = if (inside) words(context, state, short = false) else ""
+        views.setTextViewText(R.id.status_text, told)
+        lines(views, R.id.status_text, told)
+
+        show(R.id.save_text, saved == null && !inside)
         color(context, views, R.id.save_text, if (ready) R.color.on_accent else R.color.soft)
-        views.setViewVisibility(R.id.waiting_text, if (state.waiting > 0) View.VISIBLE else View.GONE)
-        views.setTextViewText(R.id.waiting_text, context.getString(R.string.waiting, state.waiting))
+
+        val count = if (state.waiting > 0) context.getString(R.string.waiting, state.waiting) else null
+        val line = when {
+            inside -> count.takeIf { state.look != Look.WAITING } // not the same words twice
+            state.speaks -> words(context, state, short = true)
+            // No room for three lines; the arrow in the status says that it waits.
+            saved != null && size != WidgetSize.LARGE -> null
+            else -> count
+        }
+        show(R.id.waiting_text, line != null)
+        views.setTextViewText(R.id.waiting_text, line.orEmpty())
         color(context, views, R.id.waiting_text, if (ready) R.color.on_accent else R.color.soft)
+
+        views.setContentDescription(
+            R.id.save,
+            done ?: context.getString(
+                when (next) {
+                    Box.CATEGORY -> R.string.save_needs_category
+                    Box.AMOUNT -> R.string.save_needs_amount
+                    null -> R.string.save
+                },
+            ),
+        )
         views.setOnClickPendingIntent(R.id.save, tap(context, TapReceiver.SAVE))
     }
 
@@ -226,6 +330,9 @@ object WidgetViews {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) views.setColor(id, "setTextColor", color)
         else views.setTextColor(id, context.getColor(color))
     }
+
+    /** One word gets one line. With two, the text would stay large and Android would break the word: "Electricit-y". */
+    private fun lines(views: RemoteViews, id: Int, text: String) = views.setInt(id, "setMaxLines", if (' ' in text.trim()) 2 else 1)
 
     private fun describe(context: Context, name: Int, value: String?) =
         context.getString(name).let { if (value == null) it else "$it, $value" }

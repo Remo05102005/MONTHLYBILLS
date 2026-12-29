@@ -65,4 +65,27 @@
     <string name="try_again">Try again</string>
     <string name="remove">Remove</string>
     <string name="cancel">Cancel</string>
+
+    <!-- Status in the widget. The place is small: two short words each -->
+    <string name="status_checking">Checking</string>
+    <!-- With the time that the server took, such as: Online 120 ms. The number and its unit stay on one line -->
+    <string name="status_online_ms">Online %1$d\u00A0ms</string>
+    <string name="status_online_s">Online %1$.1f\u00A0s</string>
+    <string name="status_online">Online</string>
+    <string name="status_sent">All sent</string>
+    <string name="status_offline">No internet</string>
+    <string name="status_server">Server problem</string>
+    <!-- The same for screen readers -->
+    <string name="status_checking_long">Status: checking now</string>
+    <string name="status_online_long">Status: online and connected. Tap to check now</string>
+    <string name="status_offline_long">Status: no internet. New expenses are kept. Tap to check again</string>
+    <string name="status_server_long">Status: the server has a problem. New expenses are kept. Tap to check again</string>
+    <plurals name="status_waiting_long">
+        <item quantity="one">Status: %1$d expense is waiting. Tap to send it now</item>
+        <item quantity="other">Status: %1$d expenses are waiting. Tap to send them now</item>
+    </plurals>
+    <!-- Save for screen readers, while something is missing -->
+    <string name="save_needs_category">Save. First choose a category</string>
+    <string name="save_needs_amount">Save. First enter an amount</string>
+    <string name="back_to_categories">%1$s. Tap for all categories</string>
 </resources>

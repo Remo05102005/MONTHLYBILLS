@@ -11,6 +11,9 @@
     <color name="saved_ink">#1C5FD4</color>
     <color name="off_ground">#E4EAF5</color>
     <color name="pressed">#331C5FD4</color>
+    <color name="status_good">#13703A</color>
+    <color name="status_wait">#8F5200</color>
+    <color name="status_bad">#B3261E</color>
     <color name="cat_milk">#1767A1</color>
     <color name="tint_milk">#E1EFFA</color>
     <color name="cat_vegetables">#17A145</color>
