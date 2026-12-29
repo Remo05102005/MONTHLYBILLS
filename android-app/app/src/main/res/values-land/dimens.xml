@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small form on a phone held sideways: the keyboard leaves room for one field and the buttons -->
+<resources>
+    <dimen name="entry_padding">8dp</dimen>
+    <dimen name="entry_gap">6dp</dimen>
+    <dimen name="entry_amount_height">48dp</dimen>
+    <dimen name="entry_amount_text">24sp</dimen>
+</resources>
