@@ -5,7 +5,7 @@
         "transactions": {
           "$month": {
             "$transaction": {
-              ".write": "newData.exists() && $month.matches(/^[0-9][0-9]_[0-9][0-9][0-9][0-9]$/) && newData.child('widgetToken').isString() && newData.child('widgetToken').val().matches(/^[a-f0-9]{40}$/) && root.child('widgetOwners').child(newData.child('widgetToken').val()).val() === $uid && (!data.exists() || data.child('widgetToken').val() === newData.child('widgetToken').val()) && newData.child('type').val() === 'expense' && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && newData.child('amount').val() <= 100000000 && newData.child('category').isString() && newData.child('category').val().length > 0 && newData.child('category').val().length <= 60 && (!newData.child('subCategory').exists() || (newData.child('subCategory').isString() && newData.child('subCategory').val().length <= 100)) && (!newData.child('description').exists() || (newData.child('description').isString() && newData.child('description').val().length <= 200)) && newData.child('date').isString() && newData.child('date').val().length === 24"
+              ".write": "newData.exists() && $month.matches(/^[0-9][0-9]_[0-9][0-9][0-9][0-9]$/) && newData.child('widgetToken').isString() && newData.child('widgetToken').val().length === 40 && newData.child('widgetToken').val().matches(/^[a-f0-9]+$/) && root.child('widgetOwners').child(newData.child('widgetToken').val()).val() === $uid && (!data.exists() || (data.child('widgetToken').val() === newData.child('widgetToken').val() && data.child('amount').val() === newData.child('amount').val() && data.child('category').val() === newData.child('category').val() && data.child('subCategory').val() === newData.child('subCategory').val() && data.child('description').val() === newData.child('description').val() && data.child('date').val() === newData.child('date').val())) && newData.child('type').val() === 'expense' && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && newData.child('amount').val() <= 100000000 && newData.child('category').isString() && newData.child('category').val().length > 0 && newData.child('category').val().length <= 60 && (!newData.child('subCategory').exists() || (newData.child('subCategory').isString() && newData.child('subCategory').val().length <= 100)) && (!newData.child('description').exists() || (newData.child('description').isString() && newData.child('description').val().length <= 200)) && newData.child('date').isString() && newData.child('date').val().matches(/^20[0-9][0-9]-[0-1][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9][.][0-9][0-9][0-9]Z$/)"
             }
           }
         }
@@ -14,7 +14,7 @@
     "widgetOwners": {
       "$token": {
         ".read": "auth != null && data.val() === auth.uid",
-        ".write": "auth != null && $token.matches(/^[a-f0-9]{40}$/) && (!data.exists() || data.val() === auth.uid) && (!newData.exists() || newData.val() === auth.uid)"
+        ".write": "auth != null && $token.length === 40 && $token.matches(/^[a-f0-9]+$/) && (!data.exists() || data.val() === auth.uid) && (!newData.exists() || newData.val() === auth.uid)"
       }
     },
     "widgets": {
