@@ -8,6 +8,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
@@ -17,6 +19,11 @@ import kotlin.concurrent.thread
 /** The app itself: is it connected, connect it, add the widget, open the web app. */
 class MainActivity : Activity() {
     private var checking = false
+    private var visible = false
+
+    /** Connect was tapped in the widget: open the login, unless the check finds that it is done already. */
+    private var askedToConnect = false
+    private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,14 +43,28 @@ class MainActivity : Activity() {
     /** Back from the browser, the login may be done: look at once. */
     override fun onResume() {
         super.onResume()
+        visible = true
         show()
         check()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        visible = false
     }
 
     private fun connectIfAsked(intent: Intent) {
         // Not when the app is opened again from the list of recent apps, which repeats the old intent.
         val again = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (intent.action == CONNECT && !again) connect()
+        if (intent.action != CONNECT || again) return
+        askedToConnect = true
+        main.postDelayed(::openLoginIfAsked, 4_000) // weak internet: do not wait for the check any longer
+    }
+
+    private fun openLoginIfAsked() {
+        if (!askedToConnect) return
+        askedToConnect = false
+        if (visible && Store.get(this).uid == null) connect()
     }
 
     private fun connect() {
@@ -69,7 +90,10 @@ class MainActivity : Activity() {
             WidgetViews.updateAll(app)
             runOnUiThread {
                 checking = false
-                if (!isDestroyed) show()
+                if (!isDestroyed) {
+                    show()
+                    openLoginIfAsked()
+                }
             }
         }
     }

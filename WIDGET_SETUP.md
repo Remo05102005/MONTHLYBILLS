@@ -28,23 +28,23 @@ Check the rest while you are there: `users/$uid` should be readable and writable
 only by its owner (`auth != null && auth.uid === $uid`). If any signed-in user can
 read all of `users`, they can also read the widget keys stored in it.
 
-## 2. Deploy this branch
+## 2. The Android app
 
-The **Widgets** page says that the Android app is being prepared until
-`ANDROID_APP_URL` in `src/constants/widget.js` has the address of the app.
+GitHub Actions builds the app from `android-app/` on every branch that changes it, and commits it to that branch
+as `public/download/aadhayavyaya-widget.apk`. A merge to `main` brings it live on the **Widgets** page.
+See `android-app/README.md` for the signing key.
 
 ## 3. Connect
 
-Tap **Log in** in the widget. After you sign in, the widget is connected by
-itself. If you are signed in already, tap **Continue as ...**. Then go to
-your Home screen and tap any category on the widget.
+Tap **Connect** in the widget and sign in: the widget is connected by itself. If you are signed in already, tap
+**Continue as ...**. The page then leads back to the Android app.
 
 ## Notes
 
-- With weak or no internet, an expense waits on the phone (up to 100) and is sent with
-  the next tap once the internet is back. Each one has a fixed name, so sending it
-  twice cannot add it twice.
-- Expenses are saved to `users/{uid}/transactions/MM_YYYY`, like those from the app,
-  with an extra `widgetToken` field that the rules check.
-- Category names are copied to the widget when it is connected and each time the
-  app's Home page is opened.
+- With weak or no internet, an expense waits on the phone and is sent once the internet is back. Each one has a
+  fixed name, so sending it twice cannot add it twice.
+- Expenses are saved to `users/{uid}/transactions/MM_YYYY`, like those from the app, with an extra `widgetToken`
+  field that the rules check.
+- Category names are copied to the widget when it is connected and each time the app's Home page is opened.
+- Backups leave the widget keys out. After you restore one, delete `widgets` and `widgetOwners` in the database, so
+  that no old key goes on working unseen. People then tap **Connect** again.

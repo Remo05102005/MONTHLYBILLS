@@ -193,7 +193,21 @@ export const fetchFullDatabase = async (currentUser, databaseUrl) => {
   } catch (e) {
     console.warn('Skipping public_shares in backup:', e.message);
   }
-  return { users, public_shares: publicShares };
+  return { users: withoutWidgetKeys(users), public_shares: publicShares };
+};
+
+/**
+ * A widget key can add expenses to its owner's account, so it does not belong in a file that is sent around.
+ * After a restore, people connect their widgets again (see WIDGET_SETUP.md).
+ */
+export const withoutWidgetKeys = (value) => {
+  if (Array.isArray(value)) return value.map(withoutWidgetKeys);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([name]) => name !== 'widgetToken' && name !== 'widgetTokens')
+      .map(([name, item]) => [name, withoutWidgetKeys(item)])
+  );
 };
 
 const backupFilename = () => {
