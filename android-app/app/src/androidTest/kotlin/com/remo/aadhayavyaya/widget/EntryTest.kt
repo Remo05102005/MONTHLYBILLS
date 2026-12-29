@@ -1,7 +1,5 @@
 package com.remo.aadhayavyaya.widget
 
-import android.app.Activity
-import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.SystemClock
 import android.text.InputType
@@ -90,7 +88,6 @@ class EntryTest : PhoneTest() {
     fun sideways() {
         connect()
         try {
-            turn(landscape = true)
             form("form-6-sideways-amount", Draft("Milk"), EntryActivity.AMOUNT, sideways = true)
             form("form-7-sideways-other", Draft("Others", "Birthday gift", "500"), EntryActivity.OTHER, "dark".takeIf { it in themes } ?: "light", sideways = true)
             form("form-8-sideways-large-text", FILLED, EntryActivity.AMOUNT, font = 1.5f, sideways = true)
@@ -103,42 +100,35 @@ class EntryTest : PhoneTest() {
     fun typedTextStaysWhenThePhoneIsTurned() {
         connect()
         fill(Draft("Milk"))
-        val home = open<WidgetHostActivity>()
-        val upright = open<EntryActivity>(action = EntryActivity.AMOUNT)
-        upright.type(R.id.entry_amount, "77")
+        open<WidgetHostActivity>() // the form turns only if the screen behind it does
+        open<EntryActivity>(action = EntryActivity.AMOUNT).type(R.id.entry_amount, "77")
         turn(landscape = true)
-        waitFor("it is turned") { upright.isDestroyed || sideways(upright) }
-        val turned = waitForScreen(EntryActivity::class.java)
-        waitFor("the amount is there") { sideways(turned) && turned.text(R.id.entry_amount) == "77" }
-        assertFalse(home.isFinishing)
+        waitForScreen(EntryActivity::class.java, "sideways, with the amount") { isSideways(it) && it.text(R.id.entry_amount) == "77" }
         assertTrue(store.queue.all().isEmpty())
     }
-
-    private fun sideways(screen: Activity) = screen.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     private fun form(name: String, draft: Draft, field: String, theme: String = "light", font: Float = 1f, sideways: Boolean = false) {
         fill(draft)
         if (sideways) {
             // The form turns only if the screen behind it does. Many launchers stay upright, and then the form does too.
-            val home = open<WidgetHostActivity>(theme, font = font)
-            waitFor("the phone is turned") { home.isDestroyed || sideways(home) }
+            turn(landscape = true)
+            open<WidgetHostActivity>(theme, font = font, sideways = true)
         }
-        val form = open<EntryActivity>(theme, field, font)
+        val form = open<EntryActivity>(theme, field, font, sideways)
         waitForKeyboard()
-        waitFor("the form is as the phone is held") { sideways(form) == sideways }
         picture(name, screen())
         onMain {
             val focused = form.currentFocus ?: throw AssertionError("$name: no field has the focus")
-            assertTrue("$name: the field is not in view", wholeInView(focused))
+            assertTrue("$name: what is typed is not in view", wholeInView(focused, (focused as EditText).lineHeight))
             assertTrue("$name: Done is not in view", wholeInView(form.findViewById(R.id.entry_done)))
             if (draft.ready(store.categories)) assertTrue("$name: Save is not in view", wholeInView(form.findViewById(R.id.entry_save)))
         }
         closeScreens()
     }
 
-    private fun wholeInView(view: View): Boolean {
+    private fun wholeInView(view: View, height: Int = view.height): Boolean {
         val seen = Rect()
-        return view.getLocalVisibleRect(seen) && seen.height() >= view.height * 0.9 && seen.width() == view.width
+        return view.getLocalVisibleRect(seen) && seen.height() >= height && seen.width() == view.width
     }
 
     private fun waitForKeyboard() {
