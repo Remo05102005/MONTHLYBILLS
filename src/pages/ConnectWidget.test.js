@@ -133,7 +133,7 @@ test('a new account from the widget is asked, then connected', async () => {
 });
 
 test('backups hold no widget keys', () => {
-  const { withoutWidgetKeys } = require('../services/notificationService');
+  const { withoutWidgetKeys } = require('../services/backupService');
   const users = { u1: { widgetTokens: { [TOKEN]: 'x' }, transactions: { '12_2026': { w1: { amount: 45, widgetToken: TOKEN } } }, list: [1, null] } };
   const clean = withoutWidgetKeys(users);
   expect(JSON.stringify(clean)).not.toContain(TOKEN);

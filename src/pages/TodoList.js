@@ -33,7 +33,6 @@ import {
   LinearProgress,
   Tooltip,
   Skeleton,
-  Switch,
   FormControlLabel,
 } from '@mui/material';
 import {
@@ -56,9 +55,6 @@ import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { format, addHours, addDays, startOfHour, addMinutes } from 'date-fns';
-import { sendTelegramMessage, getBotUpdates, sendTodoCreatedNotification, scheduleTodoReminder, clearScheduledReminder, updateScheduledReminder, deleteScheduledReminder, loadScheduledTasks } from '../services/telegramService';
-import { getData, updateData } from '../firebase/database';
-import { scheduleReminder, deleteReminder } from '../services/notificationService';
 
 // Helper functions for quick time selection
 const getQuickTimeOptions = () => {
@@ -126,10 +122,6 @@ const TodoList = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
-  // Notification state
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const [userTelegramId, setUserTelegramId] = useState('');
-
   // Refs for mobile interactions
   const listRef = useRef(null);
   const pullRefreshRef = useRef(null);
@@ -175,25 +167,6 @@ const TodoList = () => {
 
 
 
-  // Load user Telegram ID and notification preference
-  useEffect(() => {
-    const loadUserSettings = async () => {
-      if (auth.currentUser) {
-        try {
-          const userData = await getData(`users/${auth.currentUser.uid}`);
-          if (userData) {
-            setUserTelegramId(userData.telegramUserId || '');
-            setNotificationsEnabled(userData.notificationsEnabled || false);
-          }
-        } catch (error) {
-          console.error('Error loading user settings:', error);
-        }
-      }
-    };
-
-    loadUserSettings();
-  }, [auth.currentUser]);
-
   useEffect(() => {
     if (auth.currentUser) {
       dispatch(fetchTodos());
@@ -204,21 +177,6 @@ const TodoList = () => {
       dispatch(cleanupSubscription());
     };
   }, [dispatch]);
-
-  // Handle notification toggle
-  const handleNotificationToggle = async (enabled) => {
-    setNotificationsEnabled(enabled);
-    try {
-      await updateData(`users/${auth.currentUser.uid}`, {
-        notificationsEnabled: enabled,
-        updatedAt: new Date().toISOString()
-      });
-    } catch (error) {
-      console.error('Error saving notification settings:', error);
-    }
-  };
-
-
 
   const handleOpenAddModal = (todo = null) => {
     if (todo) {
@@ -276,20 +234,6 @@ const TodoList = () => {
         await dispatch(addTodoAsync(todoData));
       }
 
-      // Schedule/Update reminder in Firestore database if notifications enabled, user has Telegram ID, and deadline exists
-      if (notificationsEnabled && userTelegramId && todoData.dueDate) {
-        try {
-          // Use bot username as bot ID, or fallback to a default
-          const botId = process.env.REACT_APP_TELEGRAM_BOT_USERNAME || 'reminder_bot';
-          const message = `⏰ *${todoData.title}*\n\n${todoData.description || 'No description'}\n\n📅 Due: ${format(new Date(todoData.dueDate), 'dd/MM/yyyy hh:mm a')}`;
-
-          await scheduleReminder(botId, userTelegramId, message, todoData.dueDate.getTime());
-          console.log('Reminder scheduled for todo:', todoData.title);
-        } catch (reminderError) {
-          console.error('Error scheduling reminder:', reminderError);
-        }
-      }
-
       setSuccess(editingTodo ? 'Todo updated successfully!' : 'Todo added successfully!');
       handleCloseModal();
     } catch (err) {
@@ -309,18 +253,6 @@ const TodoList = () => {
           updatedAt: new Date().toISOString(),
         }
       }));
-
-      // If marking as completed, clear any scheduled reminders
-      if (newCompleted && notificationsEnabled && userTelegramId) {
-        try {
-          // We need to delete reminders from the notification service
-          // Since we don't have direct mapping, we'll try to delete by constructing the document ID
-          // This is a simplified approach - in production you'd want better tracking
-          console.log('Todo completed - reminder cleanup would happen here');
-        } catch (reminderError) {
-          console.error('Error clearing reminder for completed todo:', reminderError);
-        }
-      }
     } catch (err) {
       console.error('Error updating todo:', err);
     }
@@ -329,15 +261,6 @@ const TodoList = () => {
   const handleDeleteTodo = async () => {
     if (todoToDelete) {
       try {
-        // Clear any scheduled reminders before deleting
-        try {
-          // Note: In a production system, you'd want to store reminder IDs with todos
-          // For now, reminder cleanup happens automatically when reminders are processed
-          console.log('Todo deletion - reminder cleanup would happen automatically');
-        } catch (reminderError) {
-          console.error('Error clearing reminder for deleted todo:', reminderError);
-        }
-
         await dispatch(deleteTodoAsync(todoToDelete.id));
         setSuccess('Todo deleted successfully!');
         setDeleteDialogOpen(false);
@@ -847,7 +770,7 @@ const TodoList = () => {
             <LocalizationProvider dateAdapter={AdapterDateFns}>
               {/* Deadline with AM/PM - Required for notifications */}
               <DateTimePicker
-                label="⏰ Set deadline/reminder time"
+                label="⏰ Set deadline"
                 value={formData.dueDate}
                 onChange={(newValue) => {
                   // Snap to nearest :00 or :30
@@ -861,10 +784,6 @@ const TodoList = () => {
                   setLocalError(''); // Clear error if valid
                   setFormData({ ...formData, dueDate: snappedTime });
 
-                  // Disable notifications if deadline is removed
-                  if (!snappedTime && notificationsEnabled) {
-                    setNotificationsEnabled(false);
-                  }
                 }}
                 slotProps={{
                   textField: { fullWidth: true, sx: { mb: 1 } }
@@ -877,7 +796,7 @@ const TodoList = () => {
               {/* Quick Time Selection Buttons */}
               <Box sx={{ mb: 2 }}>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontSize: '0.875rem' }}>
-                  Quick select reminder times:
+                  Quick select:
                 </Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                   {getQuickTimeOptions().map((option, index) => (
@@ -888,9 +807,6 @@ const TodoList = () => {
                       onClick={() => {
                         setLocalError('');
                         setFormData({ ...formData, dueDate: option.time });
-                        if (!notificationsEnabled && userTelegramId) {
-                          setNotificationsEnabled(true);
-                        }
                       }}
                       sx={{
                         minWidth: 'auto',
@@ -914,51 +830,6 @@ const TodoList = () => {
                 </Box>
               </Box>
             </LocalizationProvider>
-
-            {/* Telegram Notifications - Only show if user has Telegram ID AND deadline is set */}
-            {userTelegramId && formData.dueDate && formData.dueDate > new Date() && (
-              <Box sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                p: 2,
-                bgcolor: notificationsEnabled ? 'primary.light' : 'grey.100',
-                borderRadius: 2,
-                mb: 2,
-                border: '1px solid',
-                borderColor: notificationsEnabled ? 'primary.main' : 'grey.300'
-              }}>
-                <Box>
-                  <Typography variant="body1" sx={{ fontWeight: 'medium' }}>
-                    📱 Telegram Notifications
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {notificationsEnabled ? 'Deadline reminders enabled' : 'No notifications'}
-                  </Typography>
-                </Box>
-                <Switch
-                  checked={notificationsEnabled}
-                  onChange={(e) => handleNotificationToggle(e.target.checked)}
-                  color="primary"
-                />
-              </Box>
-            )}
-
-            {/* Show message when deadline is required for notifications */}
-            {userTelegramId && !formData.dueDate && (
-              <Box sx={{
-                p: 2,
-                bgcolor: 'info.light',
-                borderRadius: 2,
-                mb: 2,
-                border: '1px solid',
-                borderColor: 'info.main'
-              }}>
-                <Typography variant="body2" color="info.contrastText">
-                  💡 Set a deadline above to enable Telegram notifications
-                </Typography>
-              </Box>
-            )}
 
             {/* Show message when deadline is in the past */}
             {formData.dueDate && formData.dueDate <= new Date() && (
@@ -1042,7 +913,7 @@ const TodoList = () => {
             <LocalizationProvider dateAdapter={AdapterDateFns}>
               {/* Deadline with AM/PM - Required for notifications */}
               <DateTimePicker
-                label="⏰ Set deadline/reminder time"
+                label="⏰ Set deadline"
                 value={formData.dueDate}
                 onChange={(newValue) => {
                   // Snap to nearest :00 or :30
@@ -1056,10 +927,6 @@ const TodoList = () => {
                   setLocalError(''); // Clear error if valid
                   setFormData({ ...formData, dueDate: snappedTime });
 
-                  // Disable notifications if deadline is removed
-                  if (!snappedTime && notificationsEnabled) {
-                    setNotificationsEnabled(false);
-                  }
                 }}
                 slotProps={{
                   textField: { fullWidth: true, sx: { mb: 1 } }
@@ -1072,7 +939,7 @@ const TodoList = () => {
               {/* Quick Time Selection Buttons */}
               <Box sx={{ mb: 2 }}>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontSize: '0.875rem' }}>
-                  Quick select reminder times:
+                  Quick select:
                 </Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                   {getQuickTimeOptions().map((option, index) => (
@@ -1083,9 +950,6 @@ const TodoList = () => {
                       onClick={() => {
                         setLocalError('');
                         setFormData({ ...formData, dueDate: option.time });
-                        if (!notificationsEnabled && userTelegramId) {
-                          setNotificationsEnabled(true);
-                        }
                       }}
                       sx={{
                         minWidth: 'auto',
@@ -1109,51 +973,6 @@ const TodoList = () => {
                 </Box>
               </Box>
             </LocalizationProvider>
-
-            {/* Telegram Notifications - Only show if user has Telegram ID AND deadline is set */}
-            {userTelegramId && formData.dueDate && formData.dueDate > new Date() && (
-              <Box sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                p: 2,
-                bgcolor: notificationsEnabled ? 'primary.light' : 'grey.100',
-                borderRadius: 2,
-                mb: 2,
-                border: '1px solid',
-                borderColor: notificationsEnabled ? 'primary.main' : 'grey.300'
-              }}>
-                <Box>
-                  <Typography variant="body1" sx={{ fontWeight: 'medium' }}>
-                    📱 Telegram Notifications
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {notificationsEnabled ? 'Deadline reminders enabled' : 'No notifications'}
-                  </Typography>
-                </Box>
-                <Switch
-                  checked={notificationsEnabled}
-                  onChange={(e) => handleNotificationToggle(e.target.checked)}
-                  color="primary"
-                />
-              </Box>
-            )}
-
-            {/* Show message when deadline is required for notifications */}
-            {userTelegramId && !formData.dueDate && (
-              <Box sx={{
-                p: 2,
-                bgcolor: 'info.light',
-                borderRadius: 2,
-                mb: 2,
-                border: '1px solid',
-                borderColor: 'info.main'
-              }}>
-                <Typography variant="body2" color="info.contrastText">
-                  💡 Set a deadline above to enable Telegram notifications
-                </Typography>
-              </Box>
-            )}
 
             {/* Show message when deadline is in the past */}
             {formData.dueDate && formData.dueDate <= new Date() && (
