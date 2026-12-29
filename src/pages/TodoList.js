@@ -218,26 +218,35 @@ const TodoList = () => {
       return;
     }
 
+    const dueDate = formData.dueDate;
+    if (dueDate && isNaN(dueDate)) {
+      setLocalError('Finish the deadline or clear it');
+      return;
+    }
+
     const todoData = {
       ...formData,
+      // The database keeps only text and numbers: a Date object was dropped without a word.
+      dueDate: dueDate ? dueDate.toISOString() : null,
       title: formData.title.trim(),
       description: formData.description.trim(),
-      createdAt: editingTodo ? editingTodo.createdAt : new Date().toISOString(),
+      createdAt: editingTodo?.createdAt ? editingTodo.createdAt : new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
 
     try {
       // Save/Update todo in realtime database
       if (editingTodo) {
-        await dispatch(updateTodoAsync({ id: editingTodo.id, todo: todoData }));
+        await dispatch(updateTodoAsync({ id: editingTodo.id, todo: todoData })).unwrap();
       } else {
-        await dispatch(addTodoAsync(todoData));
+        await dispatch(addTodoAsync(todoData)).unwrap();
       }
 
       setSuccess(editingTodo ? 'Todo updated successfully!' : 'Todo added successfully!');
       handleCloseModal();
     } catch (err) {
       console.error('Error saving todo:', err);
+      setLocalError('Not saved. Check your internet and try again.');
     }
   };
 
@@ -247,37 +256,36 @@ const TodoList = () => {
     try {
       await dispatch(updateTodoAsync({
         id: todo.id,
-        todo: {
-          ...todo,
-          completed: newCompleted,
-          updatedAt: new Date().toISOString(),
-        }
-      }));
+        todo: { completed: newCompleted, updatedAt: new Date().toISOString() },
+      })).unwrap();
     } catch (err) {
       console.error('Error updating todo:', err);
+      setLocalError('Not changed. Check your internet and try again.');
     }
   };
 
   const handleDeleteTodo = async () => {
     if (todoToDelete) {
       try {
-        await dispatch(deleteTodoAsync(todoToDelete.id));
+        await dispatch(deleteTodoAsync(todoToDelete.id)).unwrap();
         setSuccess('Todo deleted successfully!');
         setDeleteDialogOpen(false);
         setTodoToDelete(null);
       } catch (err) {
         console.error('Error deleting todo:', err);
+        setLocalError('Not deleted. Check your internet and try again.');
       }
     }
   };
 
   const handleCloseSnackbar = () => {
     setSuccess(null);
+    setLocalError(null);
   };
 
   // Filter and search todos
   const filteredTodos = todos.filter(todo => {
-    const matchesSearch = todo.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    const matchesSearch = (todo.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
                          todo.description?.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesPriority = filterPriority === 'all' || todo.priority === filterPriority;
     const matchesCategory = filterCategory === 'all' || todo.category === filterCategory;
@@ -312,8 +320,10 @@ const TodoList = () => {
     }
   };
 
-  const TodoItem = ({ todo, isCompleted }) => (
+  // A function and not a component: declared in here, a component would be built anew on every key press.
+  const todoItem = (todo, isCompleted) => (
     <Card
+      key={todo.id}
       sx={{
         mb: 2,
         borderRadius: 2,
@@ -325,7 +335,7 @@ const TodoList = () => {
       <CardContent sx={{ pb: '16px !important' }}>
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
           <Checkbox
-            checked={todo.completed}
+            checked={!!todo.completed}
             onChange={() => handleToggleComplete(todo)}
             color="primary"
             sx={{ mt: -0.5 }}
@@ -376,7 +386,7 @@ const TodoList = () => {
                 />
               )}
 
-              {todo.dueDate && (
+              {todo.dueDate && !isNaN(new Date(todo.dueDate)) && (
                 <Chip
                   label={`📅 ${format(new Date(todo.dueDate), 'dd MMM, hh:mm a')}`}
                   size="small"
@@ -663,7 +673,7 @@ const TodoList = () => {
               </Card>
             ) : (
               pendingTodos.map((todo) => (
-                <TodoItem key={todo.id} todo={todo} isCompleted={false} />
+                todoItem(todo, false)
               ))
             )}
           </Box>
@@ -685,7 +695,7 @@ const TodoList = () => {
               </Card>
             ) : (
               completedTodos.map((todo) => (
-                <TodoItem key={todo.id} todo={todo} isCompleted={true} />
+                todoItem(todo, true)
               ))
             )}
           </Box>
@@ -1027,21 +1037,21 @@ const TodoList = () => {
 
       {/* Success/Error Snackbar */}
       <Snackbar
-        open={!!success}
+        open={!!(success || localError)}
         autoHideDuration={6000}
         onClose={handleCloseSnackbar}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert
           onClose={handleCloseSnackbar}
-          severity="success"
+          severity={localError ? 'error' : 'success'}
           sx={{
             width: '100%',
             borderRadius: 2,
             boxShadow: 3
           }}
         >
-          {success}
+          {localError || success}
         </Alert>
       </Snackbar>
     </Box>

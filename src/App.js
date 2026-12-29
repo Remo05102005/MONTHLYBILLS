@@ -1,5 +1,5 @@
-import React, { useContext, Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useContext, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ThemeProvider as MuiThemeProvider, createTheme } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import Box from '@mui/material/Box';
@@ -9,9 +9,8 @@ import { store } from './store/store';
 import { AuthProvider } from './contexts/AuthContext';
 import PrivateRoute from './components/auth/PrivateRoute';
 import Login from './components/auth/Login';
-import Signup from './components/auth/Signup';
-import ForgotPassword from './components/auth/ForgotPassword';
-import ChangePassword from './components/auth/ChangePassword';
+import ErrorBoundary from './components/ErrorBoundary';
+import lazyPage from './utils/lazyPage';
 import { ThemeProvider, ThemeContext } from './contexts/ThemeContext';
 
 // Components
@@ -22,13 +21,21 @@ import Layout from './components/Layout';
 // libraries like html2canvas/jsPDF that a Home-page visit should never have
 // to download.
 import Home from './pages/Home';
-const Profile = lazy(() => import('./pages/Profile'));
-const SharedConversation = lazy(() => import('./pages/SharedConversation'));
-const SubbaraoTimeline = lazy(() => import('./pages/SubbaraoTimeline'));
-const TodoList = lazy(() => import('./pages/TodoList'));
-const Weight = lazy(() => import('./pages/Weight'));
-const Widgets = lazy(() => import('./pages/Widgets'));
-const ConnectWidget = lazy(() => import('./pages/ConnectWidget'));
+const Signup = lazyPage(() => import('./components/auth/Signup'));
+const ForgotPassword = lazyPage(() => import('./components/auth/ForgotPassword'));
+const ChangePassword = lazyPage(() => import('./components/auth/ChangePassword'));
+const Profile = lazyPage(() => import('./pages/Profile'));
+const SharedConversation = lazyPage(() => import('./pages/SharedConversation'));
+const SubbaraoTimeline = lazyPage(() => import('./pages/SubbaraoTimeline'));
+const TodoList = lazyPage(() => import('./pages/TodoList'));
+const Weight = lazyPage(() => import('./pages/Weight'));
+const Widgets = lazyPage(() => import('./pages/Widgets'));
+const ConnectWidget = lazyPage(() => import('./pages/ConnectWidget'));
+
+// Inside the router, so that going to another page clears an error.
+function PageErrors({ children }) {
+  return <ErrorBoundary resetKey={useLocation().pathname}>{children}</ErrorBoundary>;
+}
 
 function AppContent() {
   const { mode } = useContext(ThemeContext);
@@ -102,6 +109,7 @@ function AppContent() {
       <CssBaseline />
       <AuthProvider>
         <Router>
+          <PageErrors>
           <Suspense fallback={routeFallback}>
           <Routes>
             {/* Public Routes */}
@@ -201,8 +209,11 @@ function AppContent() {
                 </PrivateRoute>
               }
             />
+            {/* An address that does not exist used to show an empty page */}
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </Suspense>
+          </PageErrors>
         </Router>
       </AuthProvider>
     </MuiThemeProvider>

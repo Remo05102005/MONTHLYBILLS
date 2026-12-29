@@ -59,10 +59,10 @@ const ChangePassword = () => {
         navigate('/profile');
       }, 2000);
     } catch (err) {
-      if (err.code === 'auth/wrong-password') {
+      if (['auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(err.code)) {
         setError('Current password is incorrect');
       } else {
-        setError('Failed to update password. Please try again.');
+        setError(err.code === 'auth/too-many-requests' ? 'Too many tries. Wait a few minutes and try again.' : 'Failed to update password. Please try again.');
       }
     } finally {
       setLoading(false);
