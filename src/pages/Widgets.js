@@ -202,7 +202,7 @@ function ConnectedWidgets() {
         <>
           <Typography>No widget is connected.</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            To connect one, tap Log in on the widget.
+            To connect one, tap Connect on the widget.
           </Typography>
         </>
       )}
