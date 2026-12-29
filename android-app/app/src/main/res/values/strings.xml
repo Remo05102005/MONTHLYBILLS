@@ -128,7 +128,7 @@
     <string name="update_looking">Checking for updates…</string>
     <string name="up_to_date">You have the newest version</string>
     <string name="update_about">It installs here. Your login, your widget and waiting expenses stay. The app closes when it is done; just open it again.</string>
-    <string name="update_allow">Android wants your permission once: in the next screen, switch on "Allow from this source", then come back.</string>
+    <string name="update_allow">Android wants your permission once: in the next screen, switch on \"Allow from this source\", then come back.</string>
     <string name="open_settings">Allow</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_installing">Installing. The app closes when it is done; just open it again.</string>

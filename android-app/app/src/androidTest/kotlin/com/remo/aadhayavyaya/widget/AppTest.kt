@@ -177,7 +177,7 @@ class AppTest : PhoneTest() {
         closeScreens()
         val newest = open<UpdateActivity>()
         waitFor("nothing newer") { newest.text(R.id.update_title) == app.getString(R.string.up_to_date) }
-        shell("appops set ${app.packageName} REQUEST_INSTALL_PACKAGES default")
+        // It stays allowed: when the permission is taken away, Android ends the app, and with it all tests.
     }
 
     @Test

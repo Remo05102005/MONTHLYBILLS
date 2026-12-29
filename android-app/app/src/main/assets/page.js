@@ -132,7 +132,10 @@
   const colorAt = (y) => {
     let [r, g, b, open_] = [0, 0, 0, 1];
     for (const element of document.elementsFromPoint(window.innerWidth / 2, y)) {
-      const found = getComputedStyle(element).backgroundColor.match(/[\d.]+/g);
+      const style = getComputedStyle(element);
+      // Of a gradient, such as on the login page, the first color is at the top and the last one at the bottom.
+      const colors = /gradient/.test(style.backgroundImage) && style.backgroundImage.match(/rgba?\([^)]*\)/g);
+      const found = (colors ? colors[y < window.innerHeight / 2 ? 0 : colors.length - 1] : style.backgroundColor).match(/[\d.]+/g);
       if (!found) continue;
       const [fr, fg, fb, alpha = 1] = found.map(Number);
       r += fr * alpha * open_; g += fg * alpha * open_; b += fb * alpha * open_;
