@@ -57,7 +57,7 @@ afterEach(async () => { await act(async () => root.unmount()); box.remove(); jes
 test('without an app address it says so and shows no button for it', async () => {
   await open();
   expect(box.textContent).toContain('The Android app with this widget is being prepared');
-  expect(button('Get the Android app')).toBeUndefined();
+  expect(button('Download the widget app')).toBeUndefined();
   expect(box.querySelector('ol')).toBeNull();
   expect(box.textContent).toContain('No widget is connected.');
   expect(button('Disconnect')).toBeUndefined();
@@ -66,7 +66,7 @@ test('without an app address it says so and shows no button for it', async () =>
 test('with an app address it shows the button and three steps', async () => {
   mockUrl = URL;
   await open();
-  expect(button('Get the Android app').getAttribute('href')).toBe(URL);
+  expect(button('Download the widget app').getAttribute('href')).toBe(URL);
   expect(box.querySelectorAll('ol li')).toHaveLength(3);
   expect(box.textContent).not.toContain('being prepared');
   expect(box.textContent).not.toContain('The widget is for Android phones');
@@ -76,7 +76,7 @@ test.each([['an iPhone', IPHONE, false], ['a computer', COMPUTER, true]])('on %s
   mockUrl = URL;
   await open(agent);
   expect(box.textContent).toContain('The widget is for Android phones');
-  expect(Boolean(button('Get the Android app'))).toBe(hasButton);
+  expect(Boolean(button('Download the widget app'))).toBe(hasButton);
 });
 
 test('each size has its own preview', async () => {
