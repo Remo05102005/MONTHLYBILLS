@@ -4,6 +4,8 @@ import org.json.JSONException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 
 /**
  * The expenses that the database has not confirmed yet, kept in [file].
@@ -60,6 +62,15 @@ class ExpenseQueue(private val file: File) {
         }
         if (!temporary.renameTo(file)) throw IOException("Could not write ${file.name}")
         items = next
+        syncFolder()
+    }
+
+    /** Without this, an empty battery in the next seconds could bring the old list back. Not every storage can do it. */
+    private fun syncFolder() {
+        try {
+            FileChannel.open(file.absoluteFile.parentFile!!.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        } catch (_: IOException) {
+        }
     }
 
     private fun load(): List<Expense> {
