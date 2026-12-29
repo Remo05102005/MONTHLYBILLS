@@ -226,7 +226,7 @@ class WidgetTest : PhoneTest() {
     fun connectOpensTheLogin() {
         startServer(connected = false)
         val browser = Instrumentation.ActivityMonitor(
-            IntentFilter(Intent.ACTION_VIEW).apply { addDataScheme("http") },
+            IntentFilter(Intent.ACTION_VIEW).apply { addDataScheme("http"); addCategory(Intent.CATEGORY_BROWSABLE) },
             Instrumentation.ActivityResult(Activity.RESULT_OK, null), true,
         )
         instrumentation.addMonitor(browser)
