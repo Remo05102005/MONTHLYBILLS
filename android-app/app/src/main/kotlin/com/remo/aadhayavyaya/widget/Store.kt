@@ -6,27 +6,40 @@ import com.remo.aadhayavyaya.widget.core.Categories
 import com.remo.aadhayavyaya.widget.core.Category
 import com.remo.aadhayavyaya.widget.core.Draft
 import com.remo.aadhayavyaya.widget.core.ExpenseQueue
+import com.remo.aadhayavyaya.widget.core.Form
 import com.remo.aadhayavyaya.widget.core.HttpApi
 import com.remo.aadhayavyaya.widget.core.Login
-import com.remo.aadhayavyaya.widget.core.Money
+import com.remo.aadhayavyaya.widget.core.Saving
 import com.remo.aadhayavyaya.widget.core.Sender
+import com.remo.aadhayavyaya.widget.core.Update
+import com.remo.aadhayavyaya.widget.core.isDue
 import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /** Set in build.gradle.kts, so that the tests on an emulator can have a server of their own. */
 const val APP_URL = BuildConfig.APP_URL
 
 /** Everything that the phone keeps. There is one, shared by the widget, the screens and the background work. */
-class Store private constructor(context: Context) : Login {
+class Store private constructor(context: Context) : Login, Form {
     private val prefs = context.getSharedPreferences("widget", Context.MODE_PRIVATE)
     private val random = SecureRandom()
 
     val queue = ExpenseQueue(File(context.filesDir, "queue"))
-    val sender = Sender(queue, HttpApi(APP_URL), this)
+    private val api = HttpApi(APP_URL)
+    val sender = Sender(queue, api, this)
+
+    init {
+        try {
+            Saving.recover(queue, this)
+        } catch (_: IOException) {
+            // The queue cannot be read right now: the note stays for the next start.
+        }
+    }
 
     /** Made on this phone and kept. It works once the person logs in to the web app with it. */
     override val key: String
@@ -57,8 +70,12 @@ class Store private constructor(context: Context) : Login {
     }
 
     override fun disconnected() {
-        prefs.edit().remove("uid").commit()
+        val last = uid ?: return
+        prefs.edit().remove("uid").putString("lastUid", last).commit()
     }
+
+    /** Whose expenses are typed here. After a logout still the last one's: a form can be open while the key is revoked. */
+    private val owner get() = uid ?: prefs.getString("lastUid", null)
 
     /** The form. Only the main thread changes it. */
     var draft: Draft
@@ -69,7 +86,7 @@ class Store private constructor(context: Context) : Login {
             note = prefs.getString("d.note", null).orEmpty(),
             saved = prefs.getString("d.saved", null),
             page = prefs.getInt("d.page", 0),
-        )
+        ).fit(categories)
         set(d) {
             prefs.edit()
                 .putString("d.category", d.category)
@@ -78,8 +95,17 @@ class Store private constructor(context: Context) : Login {
                 .putString("d.note", d.note)
                 .putString("d.saved", d.saved)
                 .putInt("d.page", d.page)
+                .remove("saving")
                 .commit()
         }
+
+    override val begun: String? get() = prefs.getString("saving", null)
+
+    override fun begin(id: String) = prefs.edit().putString("saving", id).commit()
+
+    override fun finish(next: Draft) {
+        draft = next
+    }
 
     /**
      * Puts the form in the queue and empties it, so a second tap finds nothing to save.
@@ -89,10 +115,24 @@ class Store private constructor(context: Context) : Login {
     fun save(): Boolean {
         val d = draft
         if (!d.ready(categories)) return false
-        val expense = d.toExpense(uid, Instant.now(), ZoneId.systemDefault(), random.nextInt(1_000_000))
-        queue.add(expense)
-        draft = Draft(saved = Money.rupees(expense.amount))
+        Saving.save(d.toExpense(owner, Instant.now(), ZoneId.systemDefault(), random.nextInt(1_000_000)), queue, this)
         return true
+    }
+
+    /** The newest version that the website offered when it was asked last. */
+    val update: Update?
+        get() = prefs.getString("update.name", null)?.let { Update(prefs.getInt("update.code", 0), it) }
+
+    val updateIsDue get() = isDue(prefs.getLong("update.at", 0), System.currentTimeMillis(), TimeUnit.HOURS.toMillis(6))
+
+    /** Not on the main thread. Without an answer everything stays, and the next start asks again. */
+    fun askForUpdate() {
+        val found = api.update() ?: return
+        prefs.edit()
+            .putString("update.name", found.name)
+            .putInt("update.code", found.code)
+            .putLong("update.at", System.currentTimeMillis())
+            .apply()
     }
 
     companion object {

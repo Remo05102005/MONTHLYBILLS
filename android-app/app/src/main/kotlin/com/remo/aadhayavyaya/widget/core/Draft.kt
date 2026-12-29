@@ -47,6 +47,14 @@ data class Draft(
         return if (next.showsSubs(categories)) next else next.copy(sub = next.subs(categories).firstOrNull())
     }
 
+    /** Without a category or subcategory that was deleted in the web app since it was picked. */
+    fun fit(categories: List<Category>): Draft = when {
+        category == null || category == Categories.OTHERS && categories.any { it.name == category } -> this
+        categories.none { it.name == category } -> copy(category = null, sub = null)
+        sub == null || sub in subs(categories) -> this
+        else -> copy(sub = subs(categories).singleOrNull())
+    }
+
     /** "Other" under Others is no subcategory of its own: it asks for a name, see [nameOther]. */
     fun asksForName(sub: String) = category == Categories.OTHERS && sub == Categories.OTHER
 

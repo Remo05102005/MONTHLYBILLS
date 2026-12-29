@@ -68,13 +68,15 @@ class Sender(private val queue: ExpenseQueue, private val api: Api, private val 
             if (stopped()) return Outcome.TRY_LATER
             when (api.send(uid, next, login.key)) {
                 Api.NO_ANSWER -> return Outcome.TRY_LATER
-                in 200..299 -> queue.remove(next.id)
-                401, 403 -> when (val reply = ask()) {
+                BUSY, UNAVAILABLE -> return Outcome.TRY_LATER // it asks for a pause, so do not send it the whole queue
+                // With a full storage it cannot leave the queue. Sent again later it is the same record; the others go on.
+                in 200..299 -> if (!written { queue.remove(next.id) }) failed += next.id
+                400, 401, 403 -> when (val reply = ask()) {
                     AccountReply.NotConnected -> return Outcome.LOG_IN
                     AccountReply.Unknown -> return Outcome.TRY_LATER
                     // The key is good, so it is this one expense. After a few times it is set aside.
                     is AccountReply.Connected -> {
-                        if (reply.account.uid == uid) queue.countRefusal(next.id)
+                        if (reply.account.uid == uid) written { queue.countRefusal(next.id) }
                         failed += next.id
                     }
                 }
@@ -85,11 +87,23 @@ class Sender(private val queue: ExpenseQueue, private val api: Api, private val 
         return if (left.isEmpty()) Outcome.DONE else Outcome.TRY_LATER
     }
 
+    private fun written(change: () -> Unit): Boolean = try {
+        change()
+        true
+    } catch (_: IOException) {
+        false
+    }
+
     private fun ask(): AccountReply = api.account(login.key).also {
         when (it) {
             is AccountReply.Connected -> login.connected(it.account)
             AccountReply.NotConnected -> login.disconnected()
             AccountReply.Unknown -> Unit
         }
+    }
+
+    private companion object {
+        const val BUSY = 429
+        const val UNAVAILABLE = 503
     }
 }

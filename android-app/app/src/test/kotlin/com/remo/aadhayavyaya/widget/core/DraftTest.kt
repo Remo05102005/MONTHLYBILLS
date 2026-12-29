@@ -177,4 +177,49 @@ class DraftTest {
         assertEquals("₹1,25,000.5", Money.rupees("125000.5"))
         assertEquals("₹99,99,999", Money.rupees("9999999"))
     }
+
+    @Test
+    fun `a subcategory that was deleted in the web app is dropped from the form`() {
+        val petrol = Draft().pick("Petrol", all).pickSub("Bike").write("50", "trip")
+        assertEquals("nothing is gone", petrol, petrol.fit(all))
+        val left = listOf(Category("Petrol", listOf("Scooty", "Car")), Category("Others", listOf("Other", "Gifts")))
+        val fitted = petrol.fit(left)
+        assertEquals(Draft(category = "Petrol", amount = "50", note = "trip"), fitted)
+        assertFalse(fitted.ready(left))
+        assertEquals("the only one left is taken", "Car", petrol.fit(listOf(Category("Petrol", listOf("Car")))).sub)
+        assertNull("none left: none is needed", petrol.fit(listOf(Category("Petrol"))).sub)
+        val typed = Draft().pick("Others", left).nameOther("haircut", left)
+        assertEquals("a typed name was never in the list", typed, typed.fit(left))
+    }
+
+    @Test
+    fun `a category that is gone has to be picked again`() {
+        val milk = Draft().pick("Milk", all).write("50", "trip")
+        assertEquals(Draft(amount = "50", note = "trip"), milk.fit(listOf(Category("Petrol"))))
+        assertEquals("the line about the last one stays", Draft(saved = "\u20B945"), Draft(saved = "\u20B945").fit(all))
+    }
+
+    @Test
+    fun `takes the digits and points of other keyboards`() {
+        assertEquals("1250", Money.typed("\u0967\u0968\u096B\u0966")) // Devanagari
+        assertEquals("45", Money.typed("\u0C6A\u0C6B")) // Telugu
+        assertEquals("7.5", Money.typed("\u0667\u066B\u0665")) // Arabic
+        assertEquals(".", Money.typed(","))
+        assertEquals("12.50", Money.typed("12,50"))
+        assertEquals("12.", Money.typed("12."))
+    }
+
+    @Test
+    fun `takes a copied amount`() {
+        assertEquals("1250.50", Money.typed("\u20B91,250.50"))
+        assertEquals("125000", Money.typed(" Rs. 1,25,000 "))
+        assertEquals("1250", Money.typed("\u20B9 1,250"))
+        assertFalse("other text is not taken", Draft.isAmount(Money.typed("abc")))
+        assertFalse(Draft.isAmount(Money.typed("-5")))
+    }
+
+    @Test
+    fun `shows the day on the person's own calendar`() {
+        assertEquals("2027-01-01", Draft().pick("Milk", all).type("1").save().day(india).toString())
+    }
 }

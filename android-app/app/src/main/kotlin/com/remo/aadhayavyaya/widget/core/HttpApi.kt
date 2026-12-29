@@ -5,7 +5,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** The two addresses that the web app has for widgets (public/_redirects). */
+/** The two addresses that the web app has for widgets (public/_redirects), and the one that names the newest version. */
 class HttpApi(private val base: String) : Api {
     override fun account(key: String): AccountReply {
         val (status, text) = request("GET", "$base/widget-api/account/$key", null)
@@ -22,6 +22,12 @@ class HttpApi(private val base: String) : Api {
         val (status, text) = request("PUT", "$base/widget-api/expense/$uid/${expense.month}/${expense.id}", expense.body(key))
         // The database answers with the record. Any other page with status 200 confirms nothing.
         return if (status in 200..299 && !text.trimStart().startsWith("{")) Api.NO_ANSWER else status
+    }
+
+    /** The newest version that the website offers. Null if it does not say. */
+    fun update(): Update? {
+        val (status, text) = request("GET", "$base/download/version.json", null)
+        return if (status == 200) Update.read(text) else null
     }
 
     private fun request(method: String, address: String, body: String?): Pair<Int, String> {
