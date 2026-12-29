@@ -221,7 +221,11 @@ object WidgetViews {
             views.setContentDescription(SUBS[i], if (on) context.getString(R.string.chosen, label) else label)
             views.setInt(SUBS[i], "setBackgroundResource", if (on) R.drawable.button else R.drawable.box)
             color(context, views, SUBS[i], if (on) R.color.on_accent else R.color.ink)
-            views.setTextViewCompoundDrawablesRelative(SUBS[i], 0, 0, if (typed && !on) R.drawable.ic_pencil else 0, 0)
+            // The pencil stands at the end of the tile, so it needs more room to the edge than a text does.
+            val pencil = typed && !on
+            views.setTextViewCompoundDrawablesRelative(SUBS[i], 0, 0, if (pencil) R.drawable.ic_pencil else 0, 0)
+            val side = ((if (pencil) 8 else 4) * context.resources.displayMetrics.density).toInt()
+            views.setViewPadding(SUBS[i], side, 0, side, 0)
             views.setOnClickPendingIntent(
                 SUBS[i],
                 when {
