@@ -1,0 +1,70 @@
+name: Android widget
+
+on:
+  push:
+    paths:
+      - "android-app/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - run: ./gradlew --no-daemon testDebugUnitTest
+      - run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aadhayavyaya-widget
+          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  # Puts the finished app into the web app, which offers it at /download/aadhayavyaya-widget.apk.
+  # It goes to the branch, never straight to main, so that a pull request brings it live.
+  put-in-web-app:
+    if: github.ref_type == 'branch' && github.ref_name != 'main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build
+        working-directory: android-app
+        env:
+          KEY: ${{ secrets.WIDGET_KEY_BASE64 }}
+          WIDGET_KEY_PASSWORD: ${{ secrets.WIDGET_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > "$RUNNER_TEMP/widget.jks"
+            export WIDGET_KEY_FILE="$RUNNER_TEMP/widget.jks"
+          fi
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p ../public/download
+          cp app/build/outputs/apk/release/app-release.apk ../public/download/aadhayavyaya-widget.apk
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/download/aadhayavyaya-widget.apk
+          git commit -m "build: Android widget app for the download button"
+          git push
