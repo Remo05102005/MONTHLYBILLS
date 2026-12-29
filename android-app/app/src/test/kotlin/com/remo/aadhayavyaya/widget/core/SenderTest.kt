@@ -181,4 +181,66 @@ class SenderTest {
         assertEquals(Outcome.TRY_LATER, Sender(queue, api, FakeLogin(account)).run(check = false) { true })
         assertEquals(listOf("a"), ids())
     }
+
+    @Test
+    fun `a request that the database cannot take is set aside and not stuck for ever`() {
+        val api = FakeApi(AccountReply.Connected(account)) { if (it.id == "bad") 400 else 200 }
+        queue.add(expense("bad"))
+        queue.add(expense("good"))
+        val sender = Sender(queue, api, FakeLogin(account))
+        repeat(3) { sender.run(check = false) }
+        assertEquals(listOf("bad"), queue.refused("u1").map { it.id })
+        assertEquals(Outcome.DONE, sender.run(check = false))
+    }
+
+    @Test
+    fun `a server that asks for a pause gets one`() {
+        for (busy in listOf(429, 503)) {
+            val api = FakeApi(AccountReply.Connected(account)) { busy }
+            repeat(50) { queue.add(expense("e$it")) }
+            assertEquals(Outcome.TRY_LATER, Sender(queue, api, FakeLogin(account)).run(check = false))
+            assertEquals("not the whole queue against it", 1, api.sent.size)
+            assertEquals(50, queue.waiting("u1").size)
+        }
+    }
+
+    @Test
+    fun `with a full storage every expense still goes out, once`() {
+        val api = FakeApi(AccountReply.Connected(account)) { if (it.id == "bad") 401 else 200 }
+        for (id in listOf("bad", "a", "b")) queue.add(expense(id))
+        File(file.path + ".new").mkdir() // from here on the queue cannot be written
+        val sender = Sender(queue, api, FakeLogin(account))
+        assertEquals(Outcome.TRY_LATER, sender.run(check = false))
+        assertEquals(listOf("bad", "a", "b"), api.sent)
+        File(file.path + ".new").delete()
+        assertEquals(Outcome.TRY_LATER, sender.run(check = false))
+        assertEquals("the same records again, no new ones", 2, api.records.size)
+        assertEquals(listOf("bad"), ids())
+    }
+
+    @Test
+    fun `a check is due by the clock, also after the clock was set back`() {
+        val hour = 3_600_000L
+        assertTrue(isDue(last = 0, now = 100 * hour, every = 6 * hour))
+        assertFalse(isDue(last = 100 * hour, now = 103 * hour, every = 6 * hour))
+        assertTrue(isDue(last = 100 * hour, now = 107 * hour, every = 6 * hour))
+        assertTrue("last seen in the future", isDue(last = 100 * hour, now = 50 * hour, every = 6 * hour))
+    }
+
+    @Test
+    fun `an expense saved while the queue is sent goes along`() {
+        lateinit var sender: Sender
+        val api = FakeApi(AccountReply.Connected(account)) { if (it.id == "a") queue.add(expense("late")); 200 }
+        queue.add(expense("a"))
+        sender = Sender(queue, api, FakeLogin(account))
+        assertEquals(Outcome.DONE, sender.run(check = false))
+        assertEquals(listOf("a", "late"), api.sent)
+    }
+
+    @Test
+    fun `keeps emoji and Indian languages over a restart`() {
+        val e = expense("a").copy(sub = "\u0C2A\u0C3E\u0C32\u0C41", description = "\uD83E\uDD5B \u0926\u0942\u0927 \u2028 x")
+        queue.add(e)
+        assertEquals(e.body("k"), ExpenseQueue(file).all().single().body("k"))
+    }
 }
