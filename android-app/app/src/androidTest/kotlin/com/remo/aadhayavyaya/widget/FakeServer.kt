@@ -44,7 +44,8 @@ class FakeServer(@Volatile var connected: Boolean = true) : Closeable {
         val (method, path) = line(input).split(" ").also { if (it.size < 2) return }
         var length = 0
         while (true) {
-            val header = line(input).ifEmpty { break }
+            val header = line(input)
+            if (header.isEmpty()) break
             if (header.startsWith("content-length:", ignoreCase = true)) length = header.substringAfter(':').trim().toInt()
         }
         val body = ByteArray(length)
