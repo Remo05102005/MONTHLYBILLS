@@ -137,9 +137,19 @@ abstract class PhoneTest {
         // As with a finger. With a keyboard, Android outlines or shades what has the focus.
         instrumentation.setInTouchMode(true)
         app.startActivity(Intent(app, T::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        if (!sideways) turnBack(T::class.java)
         return waitForScreen(T::class.java, "in $theme mode, text size $font, sideways: $sideways") { screen ->
             listOf(screen, app).all { isDark(it) == (theme == "dark") && it.resources.configuration.fontScale == font } && isSideways(screen) == sideways
         }
+    }
+
+    /** Android 15 forgets a turn while no screen of the app is open, and then a new screen is still sideways. */
+    fun turnBack(type: Class<out Activity>) {
+        val screen = waitForScreen(type)
+        if (!onMain { isSideways(screen) }) return
+        instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        turn(landscape = false)
+        waitForScreen(type, "upright again") { !isSideways(it) }
     }
 
     fun isDark(context: Context) =
