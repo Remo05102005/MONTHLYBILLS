@@ -49,7 +49,7 @@ export default function ConnectWidget() {
   }, [currentUser]);
 
   const connect = useCallback(
-    () => run(() => connectWidget(currentUser.uid, token), 'Connected. Go back to your Home screen and tap Refresh in the widget.', token),
+    () => run(() => connectWidget(currentUser.uid, token), 'Connected. Go to your Home screen and tap any category on the widget.', token),
     [run, currentUser, token]
   );
 
