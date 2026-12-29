@@ -2,7 +2,7 @@
 
 The widget adds expenses without opening the app. Each widget has its own key
 (token), which is connected to one account by signing in once. The key does not expire. It can be
-revoked in **Profile > Phone Widget**.
+revoked in **Widgets** in the side menu.
 
 | The key can | The key cannot |
 | --- | --- |
@@ -30,11 +30,14 @@ read all of `users`, they can also read the widget keys stored in it.
 
 ## 2. Deploy this branch
 
+The **Widgets** page says that the Android app is being prepared until
+`ANDROID_APP_URL` in `src/constants/widget.js` has the address of the app.
+
 ## 3. Connect
 
 Tap **Log in** in the widget. After you sign in, the widget is connected by
-itself. If you are signed in already, tap **Continue as ...**. Then go back and
-tap **Refresh** in the widget.
+itself. If you are signed in already, tap **Continue as ...**. Then go to
+your Home screen and tap any category on the widget.
 
 ## Notes
 
