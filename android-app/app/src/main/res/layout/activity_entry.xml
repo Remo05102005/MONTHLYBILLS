@@ -15,6 +15,17 @@
         android:textColor="@color/ink"
         android:textSize="20sp" />
 
+    <!-- Only for Others > Other -->
+    <EditText
+        android:id="@+id/entry_other"
+        style="@style/EntryField"
+        android:hint="@string/other_hint"
+        android:imeOptions="actionNext"
+        android:importantForAutofill="no"
+        android:inputType="textCapSentences"
+        android:textSize="18sp"
+        android:visibility="gone" />
+
     <EditText
         android:id="@+id/entry_amount"
         style="@style/EntryField"
