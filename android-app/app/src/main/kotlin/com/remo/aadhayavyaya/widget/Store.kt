@@ -17,7 +17,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
-const val APP_URL = "https://aadhayavyaya.netlify.app"
+/** Set in build.gradle.kts, so that the tests on an emulator can have a server of their own. */
+const val APP_URL = BuildConfig.APP_URL
 
 /** Everything that the phone keeps. There is one, shared by the widget, the screens and the background work. */
 class Store private constructor(context: Context) : Login {

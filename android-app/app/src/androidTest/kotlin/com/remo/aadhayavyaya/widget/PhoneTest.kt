@@ -1,0 +1,178 @@
+package com.remo.aadhayavyaya.widget
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.appwidget.AppWidgetHost
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.widget.TextView
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import androidx.work.WorkManager
+import com.remo.aadhayavyaya.widget.core.Account
+import com.remo.aadhayavyaya.widget.core.Categories
+import com.remo.aadhayavyaya.widget.core.Draft
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import java.io.File
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * What the tests share. They wait for what they expect and never for "nothing moves any more":
+ * the widget may have an animation that never ends.
+ */
+abstract class PhoneTest {
+    val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
+    val app: Context = instrumentation.targetContext.applicationContext
+    val store: Store get() = Store.get(app)
+
+    private var server: FakeServer? = null
+
+    /** Before Android 10 a phone has no dark mode of its own. */
+    val themes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) listOf("light", "dark") else listOf("light")
+
+    @get:Rule
+    val pictureOfFailure = object : TestWatcher() {
+        override fun failed(e: Throwable, description: Description) = picture("failed-${description.methodName}", screen())
+    }
+
+    @Before
+    open fun clean() {
+        theme("light")
+        empty()
+    }
+
+    @After
+    fun stop() {
+        server?.close()
+    }
+
+    /** A new installation, not connected, without a server. */
+    fun empty() {
+        closeScreens()
+        WorkManager.getInstance(app).cancelAllWork().result.get()
+        AppWidgetHost(app, HostedWidget.HOST).deleteHost()
+        store.queue.all().forEach { store.queue.remove(it.id) }
+        app.getSharedPreferences("widget", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    fun startServer(connected: Boolean = true) = FakeServer(connected).also { server = it }
+
+    fun connect() = store.connected(Account(FakeServer.UID, Categories.BUILT_IN))
+
+    /** Fills the form without a tap. Like the app, only on the main thread. */
+    fun fill(draft: Draft) = onMain {
+        store.draft = draft
+        WidgetViews.updateAll(app)
+    }
+
+    fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .use { it.readBytes().toString(Charsets.UTF_8) }
+
+    fun <T> onMain(work: () -> T): T {
+        val result = AtomicReference<Result<T>>()
+        instrumentation.runOnMainSync { result.set(runCatching(work)) }
+        return result.get().getOrThrow()
+    }
+
+    fun waitFor(what: String, seconds: Int = 20, check: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + seconds * 1000
+        while (!onMain(check)) {
+            if (SystemClock.uptimeMillis() > end) throw AssertionError("Waited $seconds seconds: $what")
+            SystemClock.sleep(50)
+        }
+    }
+
+    fun theme(name: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) shell("cmd uimode night " + if (name == "dark") "yes" else "no")
+    }
+
+    private fun isDark(context: Context) =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    // Screens
+
+    inline fun <reified T : Activity> open(theme: String = "light", action: String? = null): T {
+        theme(theme)
+        app.startActivity(Intent(app, T::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        return waitForScreen(T::class.java).also { waitForTheme(it, theme) }
+    }
+
+    fun waitForTheme(screen: Activity, theme: String) =
+        waitFor("$theme mode") { isDark(screen) == (theme == "dark") && isDark(app) == (theme == "dark") }
+
+    fun <T : Activity> waitForScreen(type: Class<T>): T {
+        var found: T? = null
+        waitFor("${type.simpleName} is open") {
+            found = screens(Stage.RESUMED).filterIsInstance(type).firstOrNull { it.hasWindowFocus() }
+            found != null
+        }
+        return found!!
+    }
+
+    /** Only on the main thread. */
+    private fun screens(vararg stages: Stage) =
+        stages.flatMap { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(it) }
+
+    fun closeScreens() {
+        fun open() = screens(Stage.CREATED, Stage.STARTED, Stage.RESUMED, Stage.PAUSED, Stage.STOPPED, Stage.RESTARTED)
+        onMain { open().forEach { it.finish() } }
+        waitFor("all screens are closed") { open().isEmpty() }
+    }
+
+    fun Activity.shows(id: Int) = findViewById<View>(id)?.isShown == true
+
+    fun Activity.text(id: Int) = findViewById<TextView>(id).text.toString()
+
+    fun Activity.tap(id: Int) {
+        waitFor("there is something to tap") { shows(id) }
+        onMain { findViewById<View>(id).performClick() }
+    }
+
+    /** With keys, as from a keyboard: the field itself decides what it takes. */
+    fun Activity.type(id: Int, text: String) {
+        onMain { findViewById<View>(id).requestFocus() }
+        waitFor("the field has the focus") { hasWindowFocus() && findViewById<View>(id).isFocused }
+        instrumentation.sendStringSync(text)
+    }
+
+    /** The first Back can close only the keyboard. */
+    fun Activity.back() {
+        repeat(3) {
+            if (onMain { isFinishing || isDestroyed || !hasWindowFocus() }) return@repeat
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            SystemClock.sleep(700)
+        }
+        waitFor("Back closes it") { isFinishing || isDestroyed }
+    }
+
+    // Pictures
+
+    fun screen(): Bitmap {
+        SystemClock.sleep(700) // the last frame, and the keyboard
+        repeat(5) {
+            instrumentation.uiAutomation.takeScreenshot()?.let { shot -> return shot.copy(Bitmap.Config.ARGB_8888, false) }
+            SystemClock.sleep(500)
+        }
+        throw AssertionError("No screenshot")
+    }
+
+    /** run.sh takes them from there. */
+    fun picture(name: String, bitmap: Bitmap, scale: Float = 0.5f) {
+        val small = Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
+        val folder = File(app.filesDir, "pictures").apply { mkdirs() }
+        File(folder, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+    }
+}
