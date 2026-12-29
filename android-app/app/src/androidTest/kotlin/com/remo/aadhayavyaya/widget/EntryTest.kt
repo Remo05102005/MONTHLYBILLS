@@ -1,6 +1,10 @@
 package com.remo.aadhayavyaya.widget
 
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.os.SystemClock
 import android.text.InputType
+import android.view.View
 import android.widget.EditText
 import com.remo.aadhayavyaya.widget.core.Draft
 import org.junit.Assert.assertEquals
@@ -67,18 +71,73 @@ class EntryTest : PhoneTest() {
     fun pictures() {
         connect()
         for (theme in themes) {
-            fill(Draft("Milk"))
-            open<EntryActivity>(theme, EntryActivity.AMOUNT)
-            picture("form-1-amount-empty-$theme", screen())
-            closeScreens()
-            fill(Draft("Petrol", "Bike", "1250.5", "Full tank"))
-            open<EntryActivity>(theme, EntryActivity.NOTE)
-            picture("form-2-note-filled-$theme", screen())
-            closeScreens()
-            fill(Draft("Others", null, "500"))
-            open<EntryActivity>(theme, EntryActivity.OTHER)
-            picture("form-3-other-$theme", screen())
-            closeScreens()
+            form("form-1-amount-empty-$theme", Draft("Milk"), EntryActivity.AMOUNT, theme)
+            form("form-2-note-filled-$theme", FILLED, EntryActivity.NOTE, theme)
+            form("form-3-other-$theme", Draft("Others", null, "500"), EntryActivity.OTHER, theme)
         }
+    }
+
+    @Test
+    fun picturesWithLargeText() {
+        connect()
+        form("form-4-large-text", FILLED, EntryActivity.AMOUNT, font = 1.5f)
+        form("form-5-large-text-other", Draft("Others", "Birthday gift", "9999999.99", "For the party"), EntryActivity.OTHER, font = 1.5f)
+    }
+
+    /** Little room above the keyboard: the field that is being typed in and the buttons have to be in view. */
+    @Test
+    fun sideways() {
+        connect()
+        try {
+            turn(landscape = true)
+            form("form-6-sideways-amount", Draft("Milk"), EntryActivity.AMOUNT)
+            form("form-7-sideways-other", Draft("Others", "Birthday gift", "500"), EntryActivity.OTHER, "dark".takeIf { it in themes } ?: "light")
+            form("form-8-sideways-large-text", FILLED, EntryActivity.AMOUNT, font = 1.5f)
+        } finally {
+            turn(landscape = false)
+        }
+    }
+
+    @Test
+    fun typedTextStaysWhenThePhoneIsTurned() {
+        connect()
+        fill(Draft("Milk"))
+        open<EntryActivity>(action = EntryActivity.AMOUNT).type(R.id.entry_amount, "77")
+        turn(landscape = true)
+        waitFor("it is turned") { app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
+        val turned = waitForScreen(EntryActivity::class.java)
+        waitFor("the amount is there") { turned.text(R.id.entry_amount) == "77" }
+        assertTrue(store.queue.all().isEmpty())
+    }
+
+    private fun form(name: String, draft: Draft, field: String, theme: String = "light", font: Float = 1f) {
+        fill(draft)
+        val form = open<EntryActivity>(theme, field, font)
+        waitForKeyboard()
+        picture(name, screen())
+        onMain {
+            val focused = form.currentFocus ?: throw AssertionError("$name: no field has the focus")
+            assertTrue("$name: the field is not in view", wholeInView(focused))
+            assertTrue("$name: Done is not in view", wholeInView(form.findViewById(R.id.entry_done)))
+            if (draft.ready(store.categories)) assertTrue("$name: Save is not in view", wholeInView(form.findViewById(R.id.entry_save)))
+        }
+        closeScreens()
+    }
+
+    private fun wholeInView(view: View): Boolean {
+        val seen = Rect()
+        return view.getLocalVisibleRect(seen) && seen.height() >= view.height * 0.9 && seen.width() == view.width
+    }
+
+    private fun waitForKeyboard() {
+        repeat(40) {
+            if ("mInputShown=true" in shell("dumpsys input_method")) return
+            SystemClock.sleep(250)
+        }
+        throw AssertionError("The keyboard did not open by itself")
+    }
+
+    private companion object {
+        val FILLED = Draft("Petrol", "Bike", "1250.5", "Full tank")
     }
 }
