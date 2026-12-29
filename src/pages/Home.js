@@ -73,6 +73,7 @@ import { auth } from '../firebase/config';
 // isn't worth it.
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfYear, endOfYear, isWithinInterval, eachDayOfInterval, addMonths, parseISO } from 'date-fns';
 import AddTransactionModal from '../components/AddTransactionModal';
+import MonthPlanCard from '../components/MonthPlanCard';
 import ReportProgress from '../components/ReportProgress';
 import { useAuth } from '../contexts/AuthContext';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
@@ -1310,6 +1311,7 @@ const Home = () => {
           {FinancialSummaryCard()}
         </Grid>
       </Grid>
+      <MonthPlanCard transactions={filteredTransactions} month={selectedMonth} />
 
 
       <Box sx={{ mt: 4, mb: 3 }}>
