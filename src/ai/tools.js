@@ -1,9 +1,11 @@
-import { endOfDay, format, getDay, startOfDay, startOfWeek } from 'date-fns';
+import { endOfDay, endOfMonth, format, getDay, startOfDay, startOfMonth, startOfWeek } from 'date-fns';
 import { expenseCategories } from '../constants/categories';
 import { getData, addData } from '../firebase/database';
 import { getCustomSubcategories } from '../firebase/customSubcategories';
 import { addTransactionToDB, fetchTransactionsByDateRange, fetchTransactionsForMonth, updateTransactionInDB } from '../firebase/transactions';
+import { getPlan } from '../firebase/plan';
 import { withTimeLimit } from '../firebase/widget';
+import { billsOfMonth, budgetProgress } from '../utils/monthPlan';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
 
 // What the assistant can do. Each tool has a description for the model, which picks by itself.
@@ -212,6 +214,29 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         expense: Object.fromEntries(await Promise.all(Object.keys(expenseCategories).map(async (name) => [name, await subcategoriesOf(name)]))),
         income: INCOME_CATEGORIES,
       }),
+    },
+    {
+      label: 'Checking your budget and bills',
+      declaration: {
+        name: 'budget_and_bills',
+        description: 'The monthly budget with what is spent and left, and the regular bills with what is paid, unpaid or late, for this month.',
+      },
+      run: async () => {
+        const today = now();
+        const [plan, records] = await Promise.all([
+          read(getPlan(uid)),
+          load({ start_date: format(startOfMonth(today), 'yyyy-MM-dd'), end_date: format(endOfMonth(today), 'yyyy-MM-dd') }),
+        ]);
+        const { total: whole, categories } = budgetProgress(plan, records, today, today);
+        const limits = ({ name, limit, spent, left }) => ({ name, limit, spent: round(spent), left: round(left) });
+        return {
+          budget: whole ? { ...limits(whole), days_left: whole.daysLeft } : 'No monthly budget is set',
+          category_budgets: categories.map(limits),
+          bills: billsOfMonth(plan, records, today, today).map((bill) => ({
+            name: bill.name, amount: bill.amount, due: format(bill.due, 'yyyy-MM-dd'), paid: bill.paid, late: bill.late,
+          })),
+        };
+      },
     },
     {
       label: 'Checking your to-dos',
