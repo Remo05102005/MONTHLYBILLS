@@ -98,10 +98,10 @@ object WidgetViews {
         val views = RemoteViews(context.packageName, layout(size))
         val draft = state.draft
         drawBoxes(context, views, state)
-        val subs = draft.needsSub(state.categories)
+        val subs = draft.showsSubs(state.categories)
         views.setViewVisibility(R.id.cats, if (subs) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.subs, if (subs) View.VISIBLE else View.GONE)
-        if (subs) drawSubs(context, views, draft, draft.subs(state.categories), size.subSlots) else drawTiles(context, views, state)
+        if (subs) drawSubs(context, views, state, size.subSlots) else drawTiles(context, views, state)
         drawSave(context, views, state)
         return views
     }
@@ -132,7 +132,7 @@ object WidgetViews {
             R.id.category_icon,
             when {
                 category == null -> R.drawable.ic_category
-                draft.needsSub(state.categories) -> R.drawable.ic_back
+                draft.showsSubs(state.categories) -> R.drawable.ic_back
                 else -> icon(category)
             },
         )
@@ -174,17 +174,24 @@ object WidgetViews {
         }
     }
 
-    private fun drawSubs(context: Context, views: RemoteViews, draft: Draft, all: List<String>, slots: Int) {
-        val page = Page.of(all, slots, draft.page)
+    /** They stay in view after the pick, with the picked one in blue, so another tap can change it. */
+    private fun drawSubs(context: Context, views: RemoteViews, state: State, slots: Int) {
+        val draft = state.draft
+        val page = Page.of(draft.subs(state.categories), slots, draft.page)
         for (i in 0 until slots) {
             val name = page.items.getOrNull(i)
             val more = name == null && page.more && i == page.items.size
             views.setViewVisibility(SUBS[i], if (name != null || more) View.VISIBLE else View.INVISIBLE)
             if (name == null && !more) continue
-            views.setTextViewText(SUBS[i], name ?: context.getString(R.string.more))
             // "Other" asks for a name in the small form; the pencil says so.
             val typed = name != null && draft.asksForName(name)
-            views.setTextViewCompoundDrawablesRelative(SUBS[i], 0, 0, if (typed) R.drawable.ic_pencil else 0, 0)
+            val on = name != null && draft.isPicked(name, state.categories)
+            val label = (if (typed) draft.typedName(state.categories) else null) ?: name ?: context.getString(R.string.more)
+            views.setTextViewText(SUBS[i], label)
+            views.setContentDescription(SUBS[i], if (on) context.getString(R.string.chosen, label) else label)
+            views.setInt(SUBS[i], "setBackgroundResource", if (on) R.drawable.button else R.drawable.box)
+            color(context, views, SUBS[i], if (on) R.color.on_accent else R.color.ink)
+            views.setTextViewCompoundDrawablesRelative(SUBS[i], 0, 0, if (typed && !on) R.drawable.ic_pencil else 0, 0)
             views.setOnClickPendingIntent(
                 SUBS[i],
                 when {

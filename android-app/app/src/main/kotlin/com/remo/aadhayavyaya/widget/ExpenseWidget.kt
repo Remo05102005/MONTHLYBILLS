@@ -28,9 +28,9 @@ class TapReceiver : BroadcastReceiver() {
         val store = Store.get(context)
         val draft = store.draft
         when (what) {
-            PICK -> store.draft = draft.pick(name ?: return)
+            PICK -> store.draft = draft.pick(name ?: return, store.categories)
             PICK_SUB -> store.draft = draft.pickSub(name ?: return)
-            CATEGORY -> store.draft = draft.openCategory(store.categories)
+            CATEGORY -> store.draft = draft.openCategory()
             MORE -> store.draft = draft.nextPage()
             SAVE -> save(context)
         }
