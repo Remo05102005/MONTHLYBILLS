@@ -126,6 +126,8 @@ abstract class PhoneTest {
     inline fun <reified T : Activity> open(theme: String = "light", action: String? = null, font: Float = 1f): T {
         theme(theme)
         fontScale(font)
+        // As with a finger. With a keyboard, Android outlines or shades what has the focus.
+        instrumentation.setInTouchMode(true)
         app.startActivity(Intent(app, T::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         return waitForScreen(T::class.java).also { waitForLook(it, theme, font) }
     }
@@ -181,8 +183,9 @@ abstract class PhoneTest {
 
     // Pictures
 
-    fun screen(): Bitmap {
-        SystemClock.sleep(700) // the last frame, and the keyboard
+    /** @param settle time for the last frame, and for the keyboard */
+    fun screen(settle: Long = 700): Bitmap {
+        SystemClock.sleep(settle)
         repeat(5) {
             instrumentation.uiAutomation.takeScreenshot()?.let { shot -> return shot.copy(Bitmap.Config.ARGB_8888, false) }
             SystemClock.sleep(500)
