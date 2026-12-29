@@ -5,12 +5,16 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import com.remo.aadhayavyaya.widget.core.Draft
+import com.remo.aadhayavyaya.widget.core.Money
 
 /** The small form over the Home screen: a widget cannot take text itself. */
 class EntryActivity : Activity() {
@@ -18,24 +22,34 @@ class EntryActivity : Activity() {
     private lateinit var amount: EditText
     private lateinit var note: EditText
     private lateinit var save: View
+    private lateinit var done: Button
     private var saved = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_entry)
-        window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+        // A floating window: the system keeps it above the keyboard and the navigation bar, and makes it lower if it has to.
+        val widest = (MAX_WIDTH_DP * resources.displayMetrics.density).toInt()
+        val width = if (resources.configuration.screenWidthDp > MAX_WIDTH_DP) widest else WindowManager.LayoutParams.MATCH_PARENT
+        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
+        window.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         setFinishOnTouchOutside(true)
         other = findViewById(R.id.entry_other)
         amount = findViewById(R.id.entry_amount)
         note = findViewById(R.id.entry_note)
         save = findViewById(R.id.entry_save)
+        done = findViewById(R.id.entry_done)
 
         val draft = Store.get(this).draft
         findViewById<TextView>(R.id.entry_heading).text = draft.categoryText ?: getString(R.string.entry_title)
         amount.filters = arrayOf(InputFilter { source, start, end, dest, from, to ->
-            val next = dest.substring(0, from) + source.substring(start, end) + dest.substring(to)
-            // Null takes the change. Otherwise the old text stays.
-            if (Draft.isAmount(next)) null else dest.subSequence(from, to)
+            val new = source.substring(start, end)
+            val typed = Money.typed(new)
+            when {
+                !Draft.isAmount(dest.substring(0, from) + typed + dest.substring(to)) -> dest.subSequence(from, to) // the old text stays
+                typed == new -> null // takes the change as it is
+                else -> typed
+            }
         })
         note.filters = arrayOf(InputFilter.LengthFilter(Draft.TEXT_LENGTH))
         other.filters = arrayOf(InputFilter.LengthFilter(Draft.TEXT_LENGTH))
@@ -62,12 +76,12 @@ class EntryActivity : Activity() {
         other.addTextChangedListener(watcher)
         showSave()
 
-        val done = TextView.OnEditorActionListener { _, action, _ ->
+        val keyboardDone = TextView.OnEditorActionListener { _, action, _ ->
             (action == EditorInfo.IME_ACTION_DONE).also { if (it) finish() }
         }
-        amount.setOnEditorActionListener(done)
-        note.setOnEditorActionListener(done)
-        findViewById<View>(R.id.entry_done).setOnClickListener { finish() }
+        amount.setOnEditorActionListener(keyboardDone)
+        note.setOnEditorActionListener(keyboardDone)
+        done.setOnClickListener { finish() }
         save.setOnClickListener {
             keep()
             if (!saved && TapReceiver.save(this)) {
@@ -84,9 +98,19 @@ class EntryActivity : Activity() {
         return if (intent.action == OTHER) draft.nameOther(other.text.toString(), Store.get(this).categories) else draft
     }
 
-    /** Save is there only if nothing is missing; else Done leads back to the widget. */
+    /** Save is there only if nothing is missing. Until then Done, back to the widget, is the main button. */
     private fun showSave() {
-        save.visibility = if (filled().ready(Store.get(this).categories)) View.VISIBLE else View.GONE
+        val ready = filled().ready(Store.get(this).categories)
+        save.visibility = if (ready) View.VISIBLE else View.GONE
+        done.setBackgroundResource(if (ready) R.drawable.box else R.drawable.button)
+        done.setTextColor(getColor(if (ready) R.color.ink else R.color.on_accent))
+    }
+
+    /** The manifest asks for the keyboard too, but over the Home screen some phones only bring it once the window has the focus. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        val field = currentFocus ?: return
+        if (hasFocus) getSystemService(InputMethodManager::class.java)?.showSoftInput(field, 0)
     }
 
     private fun keep() {
@@ -109,6 +133,7 @@ class EntryActivity : Activity() {
     }
 
     companion object {
+        private const val MAX_WIDTH_DP = 520
         const val AMOUNT = "com.remo.aadhayavyaya.widget.AMOUNT"
         const val OTHER = "com.remo.aadhayavyaya.widget.OTHER"
         const val NOTE = "com.remo.aadhayavyaya.widget.NOTE"

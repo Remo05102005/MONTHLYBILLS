@@ -39,6 +39,7 @@
 
     <!-- Small form -->
     <string name="entry_title">New expense</string>
+    <string name="rupee" translatable="false">₹</string>
     <string name="other_hint">What was it for?</string>
     <string name="done">Done</string>
 
@@ -50,17 +51,26 @@
     <string name="no_browser">No browser found on this phone.</string>
     <string name="add_by_hand">Hold an empty place on your Home screen, tap Widgets, and pick Aadhayavyaya.</string>
     <plurals name="waiting_long">
-        <item quantity="one">%1$d expense is waiting for internet</item>
-        <item quantity="other">%1$d expenses are waiting for internet</item>
+        <item quantity="one">%1$d expense is waiting to be sent</item>
+        <item quantity="other">%1$d expenses are waiting to be sent</item>
     </plurals>
     <plurals name="others_long">
-        <item quantity="one">%1$d expense is waiting for the account you used before</item>
-        <item quantity="other">%1$d expenses are waiting for the account you used before</item>
+        <item quantity="one">%1$d expense is waiting for the account you used before. Tap to see it</item>
+        <item quantity="other">%1$d expenses are waiting for the account you used before. Tap to see them</item>
     </plurals>
     <plurals name="refused_long">
         <item quantity="one">%1$d expense was not accepted. Tap to see it</item>
         <item quantity="other">%1$d expenses were not accepted. Tap to see them</item>
     </plurals>
+    <!-- When the server answered last, such as: Last checked: 5 minutes ago -->
+    <string name="last_checked">Last checked: %1$s</string>
+    <string name="just_now">just now</string>
+    <string name="checking">Checking…</string>
+    <string name="no_answer">No answer from the server. Is there internet?</string>
+    <!-- Opens the page with the download, such as: New version 1.2 -->
+    <string name="new_version">New version %1$s</string>
+    <string name="not_changed">Not changed. The storage of your phone is full.</string>
+    <string name="others_title">For another account</string>
     <string name="refused_title">Not accepted</string>
     <string name="try_again">Try again</string>
     <string name="remove">Remove</string>
