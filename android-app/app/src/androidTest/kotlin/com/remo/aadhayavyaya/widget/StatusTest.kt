@@ -10,6 +10,7 @@ import com.remo.aadhayavyaya.widget.core.Status
 import com.remo.aadhayavyaya.widget.core.WidgetSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** The moving status in the widget: a tap asks the server, in place. */
@@ -64,7 +65,8 @@ class StatusTest : PhoneTest() {
         try {
             shell("svc wifi disable")
             shell("svc data disable")
-            waitFor("the network is off", 30) { !hasInternet() }
+            SystemClock.sleep(5_000)
+            assumeTrue("This emulator keeps its network", onMain { !hasInternet() })
             val widget = checked("no-internet", HALF, null) { it.shows(R.id.status_offline) }
             assertEquals(app.getString(R.string.status_offline), told)
             movesQuietly("no-internet", widget)
@@ -88,13 +90,22 @@ class StatusTest : PhoneTest() {
         widget.tap(R.id.status)
         waitFor("it is sent", 60) { server.expenses.size == 1 && store.queue.all().isEmpty() }
         waitFor("nothing waits any more") { widget.shows(R.id.status_online) }
+        SystemClock.sleep(12_000)
         assertEquals(1, server.expenses.size)
+        assertEquals("the launcher loaded the widget anew", reloads, widget.reloads)
     }
 
     private var told = ""
+    private var reloads = 0
 
     private fun widget() = HostedWidget(this, open<WidgetHostActivity>(), WidgetSize.WIDE)
-        .also { widget -> waitFor("the layout") { widget.hasLayoutOf(WidgetSize.WIDE) } }
+        .also { widget ->
+            waitFor("the layout") { widget.hasLayoutOf(WidgetSize.WIDE) }
+            // The very first background work switches a part of WorkManager on: one reload after about ten seconds.
+            if (!settled) SystemClock.sleep(15_000)
+            settled = true
+            reloads = widget.reloads
+        }
 
     /** One tap on the status, and everything that is true for each result. */
     private fun checked(name: String, draft: Draft, server: FakeServer?, result: (HostedWidget) -> Boolean): HostedWidget {
@@ -124,6 +135,7 @@ class StatusTest : PhoneTest() {
         waitFor("the words are gone") { !widget.shows(R.id.status_text) }
         assertEquals("$name: the form changed", before, store.draft)
         if (server != null) assertEquals("$name: requests", asked + 1, server.accountRequests.get())
+        assertEquals("$name: the launcher loaded the widget anew", reloads, widget.reloads)
         widget.checkNoError()
         return widget
     }
@@ -145,6 +157,7 @@ class StatusTest : PhoneTest() {
     }
 
     private companion object {
+        var settled = false
         val HALF = Draft("Petrol", "Bike", "", "Full tank")
         val FULL = Draft("Petrol", "Bike", "1250.5", "Full tank")
     }
