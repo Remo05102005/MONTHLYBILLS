@@ -2,6 +2,7 @@ package com.remo.aadhayavyaya.widget.core
 
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -29,6 +30,9 @@ data class Expense(
 
     /** Such as "₹45 Milk". */
     val label get() = Money.rupees(amount) + " " + (sub ?: category)
+
+    /** The day on the person's own calendar; [date] is in UTC. */
+    fun day(zone: ZoneId): LocalDate = Instant.parse(date).atZone(zone).toLocalDate()
 
     /** The body of the request. */
     fun body(key: String): String = JSONObject()

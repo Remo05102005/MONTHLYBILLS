@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/screen"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:layout_height="match_parent">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,7 +13,9 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="20dp"
+            android:accessibilityHeading="true"
             android:fontFamily="sans-serif-medium"
             android:text="@string/app_name"
             android:textColor="@color/ink"
@@ -22,42 +24,62 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/box"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:minHeight="72dp"
+            android:orientation="horizontal"
+            android:padding="16dp">
 
             <View
                 android:id="@+id/status_dot"
-                android:layout_width="10dp"
-                android:layout_height="10dp"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
                 android:background="@drawable/dot_off" />
 
-            <TextView
-                android:id="@+id/status"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="14dp"
                 android:layout_weight="1"
-                android:text="@string/not_connected"
-                android:textColor="@color/ink"
-                android:textSize="17sp" />
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/not_connected"
+                    android:textColor="@color/ink"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:id="@+id/checked"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textColor="@color/soft"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
 
         <TextView
             android:id="@+id/waiting"
             style="@style/ScreenNote" />
 
-        <TextView
-            android:id="@+id/others"
-            style="@style/ScreenNote" />
-
-        <TextView
+        <Button
             android:id="@+id/refused"
-            style="@style/ScreenNote"
-            android:minHeight="48dp"
-            android:gravity="center_vertical"
-            android:textColor="@color/outline" />
+            style="@style/ScreenLink" />
+
+        <Button
+            android:id="@+id/others"
+            style="@style/ScreenLink" />
+
+        <Button
+            android:id="@+id/update"
+            style="@style/ScreenLink" />
 
         <Button
             android:id="@+id/connect"
