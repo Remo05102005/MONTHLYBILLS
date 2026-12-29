@@ -25,7 +25,7 @@ The app is then in `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Release
 
-Raise `versionCode` and `versionName` in `app/build.gradle.kts` and push a branch. The workflow builds the app and
+Raise `versionCode` and `versionName` in `app/build.gradle.kts` and push a branch named `release/...`. The workflow builds the app and
 commits it to the branch as `public/download/aadhayavyaya-widget.apk`; merging to `main` brings it live.
 
 **The signing key.** Android installs an update only if it has the same signature as the version on the phone. The
