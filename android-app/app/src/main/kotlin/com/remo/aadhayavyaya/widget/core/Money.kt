@@ -9,6 +9,19 @@ object Money {
     /** The amount in a text such as "1250.5" or "1250.", or null if there is none that can be saved. */
     fun parse(text: String): BigDecimal? = text.removeSuffix(".").toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
 
+    private val CURRENCY = Regex("^\\s*(₹|Rs[.]?)")
+    private val GROUPED = Regex("[0-9]{1,3}(,[0-9]{2,3})*,[0-9]{3}([.][0-9]*)?")
+
+    /**
+     * What a keyboard or a copied text such as "₹1,250.50" means, in the digits 0 to 9 with a point. Some keyboards
+     * give the digits of their own language, or a comma for the point.
+     */
+    fun typed(text: String): String {
+        val plain = text.map { if (it.isDigit()) '0' + Character.digit(it, 10) else if (it == '٫') '.' else it }
+            .joinToString("").replace(CURRENCY, "").trim()
+        return if (GROUPED.matches(plain)) plain.replace(",", "") else plain.replace(',', '.')
+    }
+
     /** Without zeros at the end and never in the form 1E+2: 1250.50 becomes 1250.5. */
     fun plain(amount: BigDecimal): String = amount.stripTrailingZeros().toPlainString()
 
