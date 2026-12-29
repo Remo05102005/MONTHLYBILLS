@@ -27,6 +27,7 @@ const SharedConversation = lazy(() => import('./pages/SharedConversation'));
 const SubbaraoTimeline = lazy(() => import('./pages/SubbaraoTimeline'));
 const TodoList = lazy(() => import('./pages/TodoList'));
 const Weight = lazy(() => import('./pages/Weight'));
+const Widgets = lazy(() => import('./pages/Widgets'));
 const ConnectWidget = lazy(() => import('./pages/ConnectWidget'));
 
 function AppContent() {
@@ -146,6 +147,16 @@ function AppContent() {
                 <PrivateRoute>
                   <Layout>
                     <Profile />
+                  </Layout>
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/widgets"
+              element={
+                <PrivateRoute>
+                  <Layout>
+                    <Widgets />
                   </Layout>
                 </PrivateRoute>
               }

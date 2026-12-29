@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aadhayavyaya</string>
+
+    <!-- Widget -->
+    <string name="widget_name">Add expense</string>
+    <string name="widget_about">Add an expense from your Home screen, also without internet.</string>
+    <string name="category">Category</string>
+    <string name="amount">Amount</string>
+    <string name="note">Note</string>
+    <string name="save">Save</string>
+    <string name="connect">Connect</string>
+    <string name="widget_title">Add expenses</string>
+    <string name="connect_line">Log in once to start</string>
+    <!-- On the connect screen: how many expenses are kept -->
+    <plurals name="waiting_to_send">
+        <item quantity="one">%1$d waiting to send</item>
+        <item quantity="other">%1$d waiting to send</item>
+    </plurals>
+    <string name="more">More</string>
+    <!-- What was saved, such as: Saved ₹45 -->
+    <string name="saved">Saved %1$s</string>
+    <!-- How many expenses wait for the internet -->
+    <string name="waiting">%1$d waiting</string>
+    <!-- For screen readers: the chosen category -->
+    <string name="chosen">%1$s, chosen</string>
+    <string name="not_saved">Not saved. The storage of your phone is full.</string>
+
+    <!-- The tiles before the account sends its own names -->
+    <string name="cat_milk">Milk</string>
+    <string name="cat_vegetables">Vegetables</string>
+    <string name="cat_fruits">Fruits</string>
+    <string name="cat_groceries">Groceries</string>
+    <string name="cat_chicken">Chicken</string>
+    <string name="cat_eggs">Eggs</string>
+    <string name="cat_petrol">Petrol</string>
+    <string name="cat_bills">Bills</string>
+    <string name="cat_others">Others</string>
+
+    <!-- Small form -->
+    <string name="entry_title">New expense</string>
+    <string name="other_hint">What was it for?</string>
+    <string name="done">Done</string>
+
+    <!-- Main screen -->
+    <string name="connected">Connected</string>
+    <string name="not_connected">Not connected</string>
+    <string name="add_widget">Add widget to Home screen</string>
+    <string name="open_app">Open Aadhayavyaya</string>
+    <string name="no_browser">No browser found on this phone.</string>
+    <string name="add_by_hand">Hold an empty place on your Home screen, tap Widgets, and pick Aadhayavyaya.</string>
+    <plurals name="waiting_long">
+        <item quantity="one">%1$d expense is waiting for internet</item>
+        <item quantity="other">%1$d expenses are waiting for internet</item>
+    </plurals>
+    <plurals name="others_long">
+        <item quantity="one">%1$d expense is waiting for the account you used before</item>
+        <item quantity="other">%1$d expenses are waiting for the account you used before</item>
+    </plurals>
+    <plurals name="refused_long">
+        <item quantity="one">%1$d expense was not accepted. Tap to see it</item>
+        <item quantity="other">%1$d expenses were not accepted. Tap to see them</item>
+    </plurals>
+    <string name="refused_title">Not accepted</string>
+    <string name="try_again">Try again</string>
+    <string name="remove">Remove</string>
+    <string name="cancel">Cancel</string>
+</resources>
