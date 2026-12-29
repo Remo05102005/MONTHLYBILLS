@@ -39,9 +39,10 @@ jobs:
           if-no-files-found: error
 
   # Puts the finished app into the web app, which offers it at /download/aadhayavyaya-widget.apk.
-  # It goes to the branch, never straight to main, so that a pull request brings it live.
+  # Only a release/... branch gets it, so that other branches never compete for the same file. Never straight to
+  # main: a pull request brings it live.
   put-in-web-app:
-    if: github.ref_type == 'branch' && github.ref_name != 'main'
+    if: startsWith(github.ref, 'refs/heads/release/')
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -62,14 +63,20 @@ jobs:
           if [ -n "$KEY" ]; then
             echo "$KEY" | base64 -d > "$RUNNER_TEMP/widget.jks"
             export WIDGET_KEY_FILE="$RUNNER_TEMP/widget.jks"
+            echo "::notice::Signed with the permanent key"
+          else
+            echo "::warning::No permanent key in the secrets: a throwaway signature"
           fi
           ./gradlew --no-daemon assembleRelease
           mkdir -p ../public/download
           cp app/build/outputs/apk/release/app-release.apk ../public/download/aadhayavyaya-widget.apk
+          code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          name=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          printf '{"versionCode":%s,"versionName":"%s"}\n' "$code" "$name" > ../public/download/version.json
       - name: Commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/download/aadhayavyaya-widget.apk
+          git add public/download
           git commit -m "build: Android widget app for the download button"
           git push
