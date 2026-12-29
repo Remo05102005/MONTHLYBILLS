@@ -54,6 +54,7 @@ class EntryActivity : Activity() {
         note.filters = arrayOf(InputFilter.LengthFilter(Draft.TEXT_LENGTH))
         other.filters = arrayOf(InputFilter.LengthFilter(Draft.TEXT_LENGTH))
         if (intent.action == OTHER) other.visibility = View.VISIBLE
+        keepFocus()
         if (savedInstanceState == null) {
             amount.setText(draft.amount)
             note.setText(draft.note)
@@ -89,6 +90,18 @@ class EntryActivity : Activity() {
                 WidgetViews.updateAll(this)
                 finish()
             }
+        }
+    }
+
+    /**
+     * There is always a field to type into. Android 12 sometimes takes the focus away while the keyboard comes up, and
+     * then the keyboard is there but what is typed goes nowhere.
+     */
+    private fun keepFocus() {
+        var last: View = amount
+        amount.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            if (now != null) last = now
+            else last.post { if (!isFinishing && currentFocus == null) last.requestFocus() }
         }
     }
 
