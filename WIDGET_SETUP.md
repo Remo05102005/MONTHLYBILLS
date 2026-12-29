@@ -1,0 +1,43 @@
+# Phone widget setup
+
+The widget adds expenses without opening the app. Each widget has its own key
+(token), which one account approves once. The key does not expire. It can be
+revoked in **Profile > Phone Widget**.
+
+| The key can | The key cannot |
+| --- | --- |
+| create expenses in its owner's account | read, edit or delete transactions |
+| read the owner's category and subcategory names | add income, or write to any other account |
+
+## 1. Add the database rules (once)
+
+Firebase console > Realtime Database > Rules.
+
+**Do not replace your current rules.** Copy the current ones somewhere safe, then
+merge in the three parts of `database.widget-rules.json`:
+
+1. `widgetOwners`: add it beside `users`.
+2. `widgets`: add it beside `users`.
+3. `transactions`: add it inside `users` > `$uid`, beside the `.read` and
+   `.write` that are already there. If your rules call that level something
+   other than `$uid`, use that name in the `transactions` rule too.
+
+Then press **Publish**.
+
+Check the rest while you are there: `users/$uid` should be readable and writable
+only by its owner (`auth != null && auth.uid === $uid`). If any signed-in user can
+read all of `users`, they can also read the widget keys stored in it.
+
+## 2. Deploy this branch
+
+## 3. Connect
+
+Tap **Connect** in the widget, sign in if asked, and tap **Allow**. Then go back
+and tap **Refresh** in the widget.
+
+## Notes
+
+- Expenses are saved to `users/{uid}/transactions/MM_YYYY`, like those from the app,
+  with an extra `widgetToken` field that the rules check.
+- Category names are copied to the widget when it is connected and each time the
+  app's Home page is opened.

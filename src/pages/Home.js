@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import { syncWidgets } from '../firebase/widget';
 import { fetchTodos } from '../store/todoSlice';
 import {
   Box,
@@ -149,6 +150,7 @@ const Home = () => {
   useEffect(() => {
     if (currentUser) {
       dispatch(fetchTodos());
+      syncWidgets(currentUser.uid);
       // Transaction data for the selected month is loaded by the effect below
       // (it also runs on mount/login since `currentUser` is one of its deps) —
       // dispatching a second, separate "current month" fetch here raced with it.

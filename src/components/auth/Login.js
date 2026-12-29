@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { 
   Container, 
@@ -23,6 +23,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -31,7 +32,9 @@ export default function Login() {
       setError('');
       setLoading(true);
       await login(email, password);
-      navigate('/');
+      // Connecting the phone widget may need a sign-in first: carry on to that page.
+      const from = location.state?.from;
+      navigate(from?.pathname === '/connect-widget' ? from : '/');
     } catch (error) {
       setError('Failed to sign in. Please check your credentials.');
     }

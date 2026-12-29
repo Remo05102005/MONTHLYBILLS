@@ -1,0 +1,65 @@
+import { ref, get, set, remove } from 'firebase/database';
+import { realtimeDb } from './config';
+import { getCustomSubcategories } from './customSubcategories';
+import { expenseCategories } from '../constants/categories';
+
+// The phone widget adds expenses without signing in. It uses a token of its own:
+//   widgetOwners/{token}      uid of the account that approved it (only that account can read it)
+//   widgets/{token}           what the widget needs: the uid and the category names
+//   users/{uid}/widgetTokens  the tokens this account approved, so they can be revoked
+// The widget makes the token on the phone. The database rules (database.widget-rules.json)
+// let a token create expenses in its owner's account, and nothing else.
+
+const TOKEN = /^[a-f0-9]{40}$/;
+
+export const isWidgetToken = (token) => TOKEN.test(token || '');
+
+const loadWidgetConfig = async (uid) => {
+  const categories = await Promise.all(
+    Object.entries(expenseCategories).map(async ([name, predefined]) => {
+      const custom = (await getCustomSubcategories(uid, name)).map((s) => s.name);
+      // "Others" always needs a subcategory, as in the add form.
+      const subs = [...(name === 'Others' ? ['Other'] : []), ...predefined, ...custom];
+      return { name, subs: [...new Set(subs)].slice(0, 40) };
+    })
+  );
+  return { uid, categories };
+};
+
+export const getWidgetTokens = async (uid) => {
+  const snapshot = await get(ref(realtimeDb, `users/${uid}/widgetTokens`));
+  return Object.keys(snapshot.val() || {}).filter(isWidgetToken);
+};
+
+export const connectWidget = async (uid, token) => {
+  if (!isWidgetToken(token)) throw new Error('This widget link is not valid.');
+  const config = await loadWidgetConfig(uid);
+  // Listed under the account first, so a token can always be found and revoked.
+  await set(ref(realtimeDb, `users/${uid}/widgetTokens/${token}`), new Date().toISOString());
+  await set(ref(realtimeDb, `widgetOwners/${token}`), uid);
+  await set(ref(realtimeDb, `widgets/${token}`), config);
+};
+
+export const revokeAllWidgets = async (uid) => {
+  for (const token of await getWidgetTokens(uid)) {
+    const owner = await get(ref(realtimeDb, `widgetOwners/${token}`)).catch(() => null);
+    if (owner && owner.exists()) {
+      // The rules check the owner record, so the config goes before it.
+      await remove(ref(realtimeDb, `widgets/${token}`));
+      await remove(ref(realtimeDb, `widgetOwners/${token}`));
+    }
+    await remove(ref(realtimeDb, `users/${uid}/widgetTokens/${token}`));
+  }
+};
+
+/** Keep the category names in connected widgets up to date. Never throws. */
+export const syncWidgets = async (uid) => {
+  try {
+    const tokens = await getWidgetTokens(uid);
+    if (!tokens.length) return;
+    const config = await loadWidgetConfig(uid);
+    await Promise.all(tokens.map((token) => set(ref(realtimeDb, `widgets/${token}`), config)));
+  } catch (error) {
+    console.error('Error updating the phone widget:', error);
+  }
+};
