@@ -281,6 +281,15 @@ export default function Profile() {
               </Button>
               <Button
                 variant="outlined"
+                color="primary"
+                onClick={() => navigate('/connect-widget')}
+                fullWidth
+                sx={{ borderRadius: 2, fontWeight: 600 }}
+              >
+                Phone Widget
+              </Button>
+              <Button
+                variant="outlined"
                 color="error"
                 onClick={handleLogout}
                 fullWidth

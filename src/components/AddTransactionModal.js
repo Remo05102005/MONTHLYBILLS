@@ -29,31 +29,9 @@ import {
   Notes as NotesIcon,
 } from '@mui/icons-material';
 import { removeUndefined } from '../utils/cleanObject';
+import { expenseCategories } from '../constants/categories';
 import { useAuth } from '../contexts/AuthContext';
 import { saveCustomSubcategory, getCustomSubcategories, checkSubcategoryExists, deleteCustomSubcategory } from '../firebase/customSubcategories';
-
-const expenseCategories = {
-  Milk: [],
-  Vegetables: [],
-  Fruits: [],
-  Groceries: [],
-  Chicken: [],
-  Eggs: [],
-  Petrol: ['Bike', 'Scooty', 'Car'],
-  Bills: [
-    'Phone Bill',
-    'Electricity',
-    'Toll Gate',
-    'Rent',
-    'Gas',
-    'Cable',
-    'Wife',
-    'Children',
-    'Medical',
-    'Fees',
-  ],
-  Others: [],
-};
 
 const incomeCategories = ['Salary', 'Others'];
 
