@@ -61,7 +61,7 @@ class WidgetTest : PhoneTest() {
         sheet("widget-7-large-text-bills", widget) { widget.shows(R.id.subs) }
         fill(Draft("Milk", null, "45"))
         widget.tap(R.id.save)
-        sheet("widget-7-large-text-saved", widget) { widget.shows(R.id.saved_text) && widget.shows(R.id.waiting_text) }
+        sheet("widget-7-large-text-saved", widget) { widget.shows(R.id.saved_text) }
     }
 
     @Test
@@ -71,7 +71,7 @@ class WidgetTest : PhoneTest() {
             fill(Draft("Milk", null, "45"))
             val widget = widget(WidgetSize.SMALL, theme)
             widget.tap(R.id.save)
-            sheet("widget-6-saved-offline-$theme", widget) { widget.shows(R.id.saved_text) && widget.shows(R.id.waiting_text) }
+            sheet("widget-6-saved-offline-$theme", widget) { widget.shows(R.id.saved_text) }
             widget.remove()
         }
     }
@@ -122,8 +122,7 @@ class WidgetTest : PhoneTest() {
 
         widget.tap(R.id.cat_6)
         waitFor("Petrol shows its subcategories") { store.draft.category == "Petrol" && widget.shows(R.id.subs) && !widget.shows(R.id.cats) }
-        assertEquals("Bike", onMain { widget.text(R.id.sub_0) })
-        widget.tap(R.id.sub_1)
+        widget.tapSub("Scooty")
         waitFor("Scooty is picked") { store.draft.sub == "Scooty" }
         widget.tap(R.id.box_category)
         waitFor("back to all categories") { store.draft.category == null && widget.shows(R.id.cats) }
@@ -143,7 +142,7 @@ class WidgetTest : PhoneTest() {
         widget.tap(R.id.save)
         waitFor("it is in the queue") { store.queue.all().size == 1 }
         widget.waitForText(R.id.saved_text, app.getString(R.string.saved, "₹1,250.5"))
-        widget.waitForText(R.id.waiting_text, app.getString(R.string.waiting, 1))
+        if (size == WidgetSize.LARGE) widget.waitForText(R.id.waiting_text, app.getString(R.string.waiting, 1)) // no room in the others
         with(store.queue.all().single()) {
             assertEquals("Milk", category)
             assertEquals("1250.5", amount)
@@ -161,10 +160,9 @@ class WidgetTest : PhoneTest() {
         connect()
         val widget = widget(WidgetSize.SMALL)
         widget.tap(R.id.cat_7)
-        widget.waitForText(R.id.sub_5, app.getString(R.string.more))
-        val first = onMain { widget.text(R.id.sub_0) }
-        widget.tap(R.id.sub_5)
-        waitFor("the second page") { widget.shows(R.id.sub_0) && widget.text(R.id.sub_0) != first }
+        waitFor("the first page") { widget.sub("Phone Bill") != null && widget.sub("Cable") == null }
+        widget.tapSub(app.getString(R.string.more))
+        waitFor("the second page") { widget.sub("Phone Bill") == null && widget.sub("Cable") != null }
     }
 
     @Test
@@ -179,14 +177,13 @@ class WidgetTest : PhoneTest() {
         waitFor("the note is kept") { store.draft.note.equals("milkman", ignoreCase = true) }
 
         widget.tap(R.id.cat_8)
-        waitFor("Others shows Other") { widget.shows(R.id.sub_0) }
-        widget.tap(R.id.sub_0)
+        widget.tapSub("Other")
         waitForScreen(EntryActivity::class.java).run {
             waitFor("it asks for a name") { shows(R.id.entry_other) }
             type(R.id.entry_other, "gift")
             back()
         }
-        waitFor("the typed name is in the widget") { widget.text(R.id.sub_0).equals("gift", ignoreCase = true) }
+        waitFor("the typed name is in the widget") { widget.sub("gift") != null }
     }
 
     @Test

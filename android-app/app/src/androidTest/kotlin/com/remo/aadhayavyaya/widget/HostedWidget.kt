@@ -83,6 +83,15 @@ class HostedWidget(private val test: PhoneTest, val home: WidgetHostActivity, si
     /** Only on the main thread. */
     fun taps(id: Int) = view.findViewById<View>(id)?.hasOnClickListeners() == true
 
+    /** Subcategories have no fixed places, so they are found by what they say. */
+    fun tapSub(name: String) {
+        test.waitFor("the widget has \"$name\" to tap") { sub(name)?.hasOnClickListeners() == true }
+        test.onMain { sub(name)!!.performClick() }
+    }
+
+    fun sub(name: String): View? = SUBS.asSequence().mapNotNull { view.findViewById<TextView>(it) }
+        .firstOrNull { it.isShown && it.text.toString().equals(name, ignoreCase = true) }
+
     fun checkNoError() = test.onMain {
         val system = Resources.getSystem()
         val error = system.getIdentifier("gadget_host_error_inflating", "string", "android").let { if (it == 0) "Problem loading widget" else system.getString(it) }
@@ -98,10 +107,10 @@ class HostedWidget(private val test: PhoneTest, val home: WidgetHostActivity, si
     }
 
     /** From the real screen, so also with what only the launcher does, such as the round corners. */
-    fun picture(): Bitmap {
-        val shot = test.screen()
+    fun picture(part: Int? = null, settle: Long = 700): Bitmap {
+        val shot = test.screen(settle)
         val at = IntArray(2)
-        test.onMain { view.getLocationOnScreen(at) }
+        val view = test.onMain { (if (part == null) view else view.findViewById(part)).also { it.getLocationOnScreen(at) } }
         return Bitmap.createBitmap(shot, at[0].coerceAtLeast(0), at[1].coerceAtLeast(0), view.width.coerceAtMost(shot.width - at[0]), view.height.coerceAtMost(shot.height - at[1]))
     }
 

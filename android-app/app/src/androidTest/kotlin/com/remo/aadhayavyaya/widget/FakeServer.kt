@@ -12,6 +12,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** The addresses of the web app that the app asks, on the phone itself. As long as there is none, the app is offline. */
@@ -20,6 +21,13 @@ class FakeServer(@Volatile var connected: Boolean = true) : Closeable {
 
     /** The version code that the website offers. */
     @Volatile var newest = 1
+
+    /** The answer to the question for the account, if not 200, and how long it takes. */
+    @Volatile var accountStatus = 200
+    @Volatile var delay = 0L
+
+    /** How often the app asked for the account. */
+    val accountRequests = AtomicInteger()
 
     /** Every expense that came in, also twice if it was sent twice. */
     val expenses = CopyOnWriteArrayList<Received>()
@@ -56,7 +64,11 @@ class FakeServer(@Volatile var connected: Boolean = true) : Closeable {
         while (read < length) read += input.read(body, read, length - read).also { if (it < 0) return }
 
         val (status, text) = when {
-            method == "GET" && path.startsWith("/widget-api/account/") -> "200 OK" to if (connected) account() else "null"
+            method == "GET" && path.startsWith("/widget-api/account/") -> {
+                accountRequests.incrementAndGet()
+                Thread.sleep(delay)
+                "$accountStatus Answer" to if (connected) account() else "null"
+            }
             method == "PUT" && path.startsWith("/widget-api/expense/") -> {
                 if (connected) {
                     val sent = String(body)

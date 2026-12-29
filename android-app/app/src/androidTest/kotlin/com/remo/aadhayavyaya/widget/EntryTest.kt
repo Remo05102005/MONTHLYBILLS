@@ -1,5 +1,6 @@
 package com.remo.aadhayavyaya.widget
 
+import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.SystemClock
@@ -90,9 +91,9 @@ class EntryTest : PhoneTest() {
         connect()
         try {
             turn(landscape = true)
-            form("form-6-sideways-amount", Draft("Milk"), EntryActivity.AMOUNT)
-            form("form-7-sideways-other", Draft("Others", "Birthday gift", "500"), EntryActivity.OTHER, "dark".takeIf { it in themes } ?: "light")
-            form("form-8-sideways-large-text", FILLED, EntryActivity.AMOUNT, font = 1.5f)
+            form("form-6-sideways-amount", Draft("Milk"), EntryActivity.AMOUNT, sideways = true)
+            form("form-7-sideways-other", Draft("Others", "Birthday gift", "500"), EntryActivity.OTHER, "dark".takeIf { it in themes } ?: "light", sideways = true)
+            form("form-8-sideways-large-text", FILLED, EntryActivity.AMOUNT, font = 1.5f, sideways = true)
         } finally {
             turn(landscape = false)
         }
@@ -102,18 +103,29 @@ class EntryTest : PhoneTest() {
     fun typedTextStaysWhenThePhoneIsTurned() {
         connect()
         fill(Draft("Milk"))
-        open<EntryActivity>(action = EntryActivity.AMOUNT).type(R.id.entry_amount, "77")
+        val home = open<WidgetHostActivity>()
+        val upright = open<EntryActivity>(action = EntryActivity.AMOUNT)
+        upright.type(R.id.entry_amount, "77")
         turn(landscape = true)
-        waitFor("it is turned") { app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
+        waitFor("it is turned") { upright.isDestroyed || sideways(upright) }
         val turned = waitForScreen(EntryActivity::class.java)
-        waitFor("the amount is there") { turned.text(R.id.entry_amount) == "77" }
+        waitFor("the amount is there") { sideways(turned) && turned.text(R.id.entry_amount) == "77" }
+        assertFalse(home.isFinishing)
         assertTrue(store.queue.all().isEmpty())
     }
 
-    private fun form(name: String, draft: Draft, field: String, theme: String = "light", font: Float = 1f) {
+    private fun sideways(screen: Activity) = screen.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    private fun form(name: String, draft: Draft, field: String, theme: String = "light", font: Float = 1f, sideways: Boolean = false) {
         fill(draft)
+        if (sideways) {
+            // The form turns only if the screen behind it does. Many launchers stay upright, and then the form does too.
+            val home = open<WidgetHostActivity>(theme, font = font)
+            waitFor("the phone is turned") { home.isDestroyed || sideways(home) }
+        }
         val form = open<EntryActivity>(theme, field, font)
         waitForKeyboard()
+        waitFor("the form is as the phone is held") { sideways(form) == sideways }
         picture(name, screen())
         onMain {
             val focused = form.currentFocus ?: throw AssertionError("$name: no field has the focus")

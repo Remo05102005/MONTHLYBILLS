@@ -18,6 +18,11 @@ if [ "$(adb shell getprop ro.kernel.qemu)$(adb shell getprop ro.boot.qemu)" = ""
 fi
 # shellcheck disable=SC2016
 timeout 600 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+if [ "$(adb shell getprop ro.build.version.sdk)" = 29 ]; then
+  adb root # only there, switching to dark mode takes more than the shell may do
+  sleep 3
+  adb wait-for-device
+fi
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put secure show_ime_with_hard_keyboard 1
 # Pictures without half-finished transitions. Animations inside a screen or the widget go on.
@@ -48,6 +53,8 @@ for time in 1 2; do
   sleep 3
   [ "$time" = 1 ] && adb shell "run-as $app kill -9 \$(pidof $app)" && sleep 2
 done
+adb shell input tap 500 2000 # an empty place: like a finger, and not like a keyboard, which outlines things
+sleep 1
 screenshot app-4-after-restart
 if [ "$(adb shell "run-as $app cat files/queue" | grep -c Eggs)" != 1 ]; then
   echo "The expense is not in the queue after the restart." >&2
