@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The key and the queue stay on this phone: no backup to the cloud, and no copy to a new phone. -->
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- The small form over the Home screen. A task of its own, so it does not bring the app forward. -->
+        <activity
+            android:name=".EntryActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/entry_title"
+            android:taskAffinity=""
+            android:theme="@style/EntryTheme"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
+        <receiver
+            android:name=".ExpenseWidget"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/expense_widget" />
+        </receiver>
+
+        <!-- Taps in the widget. Closed to other apps, so none of them can add an expense. -->
+        <receiver
+            android:name=".TapReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -282,7 +282,7 @@ export default function Profile() {
               <Button
                 variant="outlined"
                 color="primary"
-                onClick={() => navigate('/connect-widget')}
+                onClick={() => navigate('/widgets')}
                 fullWidth
                 sx={{ borderRadius: 2, fontWeight: 600 }}
               >
