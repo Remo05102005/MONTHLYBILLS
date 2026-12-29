@@ -46,3 +46,4 @@ that also removes expenses that still wait to be sent.
 - The widget key is made on the phone and is not in any backup. It can be revoked in the web app under
   **Widgets**. Then the widget shows only **Connect** again and keeps what waits.
 - An expense that the database refuses 3 times while the login is good is set aside. The app shows it, to try again or remove it.
+
