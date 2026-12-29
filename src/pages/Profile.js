@@ -1,8 +1,9 @@
-import React, { useState, useEffect, createContext, useContext } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { updateData, getData } from '../firebase/database';
-import { backupDatabaseToTelegram, shareBackupJson, downloadBackupJson } from '../services/notificationService';
+import { shareBackupJson, downloadBackupJson } from '../services/backupService';
+import { ADMIN_UID } from '../constants/admin';
 import { realtimeDb } from '../firebase/config';
 import {
   Container,
@@ -14,20 +15,15 @@ import {
   Avatar,
   Alert,
   Grid,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   CircularProgress,
-  Snackbar,
 } from '@mui/material';
-import { PhotoCamera, Logout, Settings as SettingsIcon, Backup as BackupIcon, Share as ShareIcon, Download as DownloadIcon } from '@mui/icons-material';
-import { useTheme } from '@mui/material/styles';
+import { Settings as SettingsIcon, Backup as BackupIcon, Share as ShareIcon, Download as DownloadIcon } from '@mui/icons-material';
 import ManageSubcategories from '../components/ManageSubcategories';
 
+// Only these belong to this page. The account also holds the expenses, which must never be written back from here.
+const FIELDS = ['displayName', 'phoneNumber', 'address', 'avatar'];
+
 export default function Profile() {
-  const theme = useTheme();
   const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -38,42 +34,29 @@ export default function Profile() {
     phoneNumber: '',
     address: '',
     avatar: '',
-    telegramUserId: '',
   });
+  const [loaded, setLoaded] = useState(false);
   const [manageSubcategoriesOpen, setManageSubcategoriesOpen] = useState(false);
-  const [backupLoading, setBackupLoading] = useState(false);
   const [backupSuccess, setBackupSuccess] = useState('');
   const [backupError, setBackupError] = useState('');
   const [shareLoading, setShareLoading] = useState(false);
   const [downloadLoading, setDownloadLoading] = useState(false);
 
-  // Admin Telegram ID and bot token must come from environment variables only —
-  // no hardcoded fallback secret shipped in the bundle (and never commit real
-  // values into a tracked .env file).
-  const ADMIN_TELEGRAM_ID = process.env.REACT_APP_ADMIN_CHAT_ID || '';
-  const BOT_TOKEN = process.env.REACT_APP_TELEGRAM_BOT_TOKEN || '';
   // Get database URL directly from Firebase config (not from env which may point to wrong project)
   const DATABASE_URL = realtimeDb.app.options.databaseURL;
 
-  // Check if current user is admin. NOTE: this is a client-side convenience
-  // gate only (userData.telegramUserId is a field the user can edit themselves)
-  // — it hides the button in the UI but does NOT stop a determined user from
-  // calling the backup path directly. Real enforcement must happen via
-  // Firebase Realtime Database security rules restricting reads of `/users`.
-  const isAdmin = !!ADMIN_TELEGRAM_ID && userData.telegramUserId === ADMIN_TELEGRAM_ID;
+  // This only hides the section. The database rules let nobody else read all users.
+  const isAdmin = currentUser.uid === ADMIN_UID;
 
   useEffect(() => {
     const loadUserData = async () => {
       try {
-        const data = await getData(`users/${currentUser.uid}`);
-        if (data) {
-          setUserData(prevData => ({
-            ...prevData,
-            ...data
-          }));
-        }
+        const values = await Promise.all(FIELDS.map((name) => getData(`users/${currentUser.uid}/${name}`)));
+        setUserData(Object.fromEntries(FIELDS.map((name, i) => [name, values[i] ?? ''])));
+        setLoaded(true);
       } catch (error) {
         console.error('Error loading user data:', error);
+        setError('Could not load your profile. Check your internet and open this page again.');
       }
     };
 
@@ -94,6 +77,7 @@ export default function Profile() {
     try {
       await updateData(`users/${currentUser.uid}`, {
         ...userData,
+        telegramUserId: null, // no longer used: remove what was saved
         email: currentUser.email,
         updatedAt: new Date().toISOString()
       });
@@ -115,33 +99,6 @@ export default function Profile() {
     }
   };
 
-  // Handle database backup to Telegram (Admin only)
-  const handleBackupToTelegram = async () => {
-    if (!isAdmin) {
-      setBackupError('Only admin can perform backup');
-      return;
-    }
-
-    setBackupLoading(true);
-    setBackupError('');
-    setBackupSuccess('');
-
-    try {
-      await backupDatabaseToTelegram(
-        currentUser,
-        BOT_TOKEN,
-        ADMIN_TELEGRAM_ID,
-        DATABASE_URL
-      );
-      setBackupSuccess('✅ Database backup sent to your Telegram successfully!');
-    } catch (error) {
-      console.error('Backup error:', error);
-      setBackupError(`❌ Backup failed: ${error.message}`);
-    }
-
-    setBackupLoading(false);
-  };
-
   // Share full backup JSON via device share sheet (Admin only)
   const handleShareBackup = async () => {
     if (!isAdmin) return;
@@ -151,7 +108,7 @@ export default function Profile() {
     try {
       const result = await shareBackupJson(currentUser, DATABASE_URL);
       if (result === 'shared') setBackupSuccess('✅ Backup shared!');
-      if (result === 'downloaded') setBackupSuccess('✅ Sharing not supported here — backup downloaded instead.');
+      if (result === 'downloaded') setBackupSuccess('✅ This browser could not share it, so the backup was downloaded.');
     } catch (error) {
       console.error('Share backup error:', error);
       setBackupError(`❌ Share failed: ${error.message}`);
@@ -234,26 +191,13 @@ export default function Profile() {
               />
             </Grid>
             <Grid item xs={12}>
-              <TextField
-                fullWidth
-                label="Telegram User ID (for notifications)"
-                name="telegramUserId"
-                value={userData.telegramUserId}
-                onChange={handleChange}
-                variant="outlined"
-                placeholder="e.g., 123456789"
-                helperText="Required for todo notifications. Get from @userinfobot"
-                sx={{ backgroundColor: 'background.paper', borderRadius: 2 }}
-              />
-            </Grid>
-            <Grid item xs={12}>
               <Button
                 type="submit"
                 variant="contained"
                 color="primary"
                 size="large"
                 fullWidth
-                disabled={loading}
+                disabled={loading || !loaded}
                 sx={{ borderRadius: 2, py: 1.5, fontWeight: 600, fontSize: '1rem' }}
               >
                 {loading ? 'Saving...' : 'Save Changes'}
@@ -314,28 +258,16 @@ export default function Profile() {
           {backupSuccess && <Alert severity="success" sx={{ mb: 2 }}>{backupSuccess}</Alert>}
           
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Click the button below to backup the entire database (all users) and receive it as a JSON file on your Telegram, share it, or download the JSON directly.
+            The whole database (all users) as a JSON file. Keep it private.
           </Typography>
           
-          <Button
-            variant="contained"
-            color="secondary"
-            size="large"
-            fullWidth
-            startIcon={backupLoading ? <CircularProgress size={20} color="inherit" /> : <BackupIcon />}
-            onClick={handleBackupToTelegram}
-            disabled={backupLoading || shareLoading || downloadLoading}
-            sx={{ borderRadius: 2, py: 1.5, fontWeight: 600 }}
-          >
-            {backupLoading ? 'Backing up...' : 'Backup to Telegram'}
-          </Button>
-          <Box sx={{ display: 'flex', gap: 2, mt: 2 }}>
+          <Box sx={{ display: 'flex', gap: 2 }}>
             <Button
               variant="outlined"
               fullWidth
               startIcon={shareLoading ? <CircularProgress size={20} color="inherit" /> : <ShareIcon />}
               onClick={handleShareBackup}
-              disabled={backupLoading || shareLoading || downloadLoading}
+              disabled={shareLoading || downloadLoading}
               sx={{ borderRadius: 2, fontWeight: 600 }}
             >
               Share
@@ -345,10 +277,10 @@ export default function Profile() {
               fullWidth
               startIcon={downloadLoading ? <CircularProgress size={20} color="inherit" /> : <DownloadIcon />}
               onClick={handleDownloadBackup}
-              disabled={backupLoading || shareLoading || downloadLoading}
+              disabled={shareLoading || downloadLoading}
               sx={{ borderRadius: 2, fontWeight: 600 }}
             >
-              Download JSON
+              Download
             </Button>
           </Box>
         </Paper>

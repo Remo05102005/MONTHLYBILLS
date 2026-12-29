@@ -35,9 +35,9 @@ const Layout = ({ children }) => {
 
   useEffect(() => {
     if (currentUser) {
-      getData(`users/${currentUser.uid}`).then(data => {
-        if (data) setProfile(data);
-      });
+      Promise.all(['displayName', 'avatar'].map((name) => getData(`users/${currentUser.uid}/${name}`)))
+        .then(([displayName, avatar]) => setProfile({ displayName: displayName || '', avatar: avatar || '' }))
+        .catch(() => {}); // offline: the menu works without a name and picture
     }
   }, [currentUser]);
 
