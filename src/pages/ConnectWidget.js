@@ -13,7 +13,7 @@ export default function ConnectWidget() {
   const justSignedIn = location.state?.justSignedIn === true;
   const started = useRef(false);
   const [tokens, setTokens] = useState(null);
-  const [handled, setHandled] = useState(false);
+  const [connectedToken, setConnectedToken] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
 
@@ -26,12 +26,12 @@ export default function ConnectWidget() {
       });
   }, [currentUser]);
 
-  const run = useCallback(async (work, done) => {
+  const run = useCallback(async (work, done, nowConnected) => {
     setBusy(true);
     setMessage(null);
     try {
       await work();
-      setHandled(true);
+      setConnectedToken(nowConnected);
       setMessage({ severity: 'success', text: done });
     } catch (error) {
       console.error('Widget connection error:', error);
@@ -49,7 +49,7 @@ export default function ConnectWidget() {
   }, [currentUser]);
 
   const connect = useCallback(
-    () => run(() => connectWidget(currentUser.uid, token), 'Connected. Go back to your Home screen and tap Refresh in the widget.'),
+    () => run(() => connectWidget(currentUser.uid, token), 'Connected. Go back to your Home screen and tap Refresh in the widget.', token),
     [run, currentUser, token]
   );
 
@@ -71,7 +71,7 @@ export default function ConnectWidget() {
       <Paper sx={{ p: { xs: 2, sm: 4 }, borderRadius: 4 }}>
         <Typography variant="h5" gutterBottom>Phone widget</Typography>
         {message && <Alert severity={message.severity} sx={{ mb: 2 }}>{message.text}</Alert>}
-        {isWidgetToken(token) && !handled ? (
+        {isWidgetToken(token) && connectedToken !== token ? (
           <>
             <Typography sx={{ mb: 1 }}>Let the widget on your Home screen add expenses to {currentUser.email}?</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -94,7 +94,7 @@ export default function ConnectWidget() {
         )}
         {tokens.length > 0 && (
           <Button fullWidth color="error" sx={{ mt: 2 }} disabled={busy}
-            onClick={() => run(() => revokeAllWidgets(currentUser.uid), 'Revoked. The widget can no longer add expenses.')}>
+            onClick={() => run(() => revokeAllWidgets(currentUser.uid), 'Revoked. The widget can no longer add expenses.', null)}>
             {tokens.length > 1 ? `Revoke all ${tokens.length} widgets` : 'Revoke widget'}
           </Button>
         )}

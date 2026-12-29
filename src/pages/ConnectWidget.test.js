@@ -82,8 +82,12 @@ test('someone already signed in is asked first, and can revoke', async () => {
   expect(Object.keys(mockDb)).toHaveLength(0);
   await press('Continue as me@example.com');
   expect(mockDb[`widgetOwners/${TOKEN}`]).toBe('u1');
+  expect(button('Continue as')).toBeUndefined();
   await press('Revoke widget');
   expect(Object.keys(mockDb)).toHaveLength(0);
+  // Changing one's mind in the same tab
+  await press('Continue as me@example.com');
+  expect(mockDb[`widgetOwners/${TOKEN}`]).toBe('u1');
 });
 
 test('a refusal leaves nothing behind', async () => {
