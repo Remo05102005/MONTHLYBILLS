@@ -59,6 +59,32 @@
         <item name="android:autoSizeMaxTextSize">12sp</item>
     </style>
 
+    <!-- Connect screen of the widget -->
+    <style name="Widget.Title" parent="Widget.Text">
+        <item name="android:gravity">center_horizontal|bottom</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">12sp</item>
+        <item name="android:autoSizeMaxTextSize">22sp</item>
+    </style>
+    <style name="Widget.Title.Start">
+        <item name="android:gravity">start|bottom</item>
+    </style>
+    <style name="Widget.Line" parent="Widget.Text">
+        <item name="android:gravity">center_horizontal|top</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:textColor">@color/soft</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
+    </style>
+    <style name="Widget.Line.Start">
+        <item name="android:gravity">start|top</item>
+    </style>
+    <style name="Widget.ConnectText" parent="Widget.ButtonText">
+        <item name="android:textColor">@color/on_accent</item>
+    </style>
+
     <!-- Screens -->
     <style name="ScreenButton">
         <item name="android:layout_width">match_parent</item>

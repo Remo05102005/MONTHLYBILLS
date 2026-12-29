@@ -20,7 +20,7 @@ The app is then in `app/build/outputs/apk/debug/app-debug.apk`.
 ## Install
 
 1. Copy the APK to the phone and open it. Allow the installation when Android asks.
-2. Open the app and tap **Log in**. The browser opens; log in and come back.
+2. Open the app and tap **Connect**. The browser opens; log in and come back.
 3. Tap **Add widget to Home screen**. Hold the widget to resize it: 2x2, 4x2, 2x4 and 4x4 each have a layout.
 
 Each GitHub build of the debug app is signed with a new key, so Android refuses to install it over an older
@@ -40,5 +40,5 @@ waiting first. A release build does not have this problem.
 - An expense goes into a file on the phone first and leaves it only when the database has confirmed it.
   WorkManager sends it when there is internet, also after a restart. Its id never changes, so it cannot be added twice.
 - The widget key is made on the phone and is not in any backup. It can be revoked in the web app under
-  **Profile > Phone Widget**. Then the widget asks for a login and keeps what waits.
+  **Profile > Phone Widget**. Then the widget shows only **Connect** again and keeps what waits.
 - An expense that the database refuses 3 times while the login is good is set aside. The app shows it, to try again or remove it.

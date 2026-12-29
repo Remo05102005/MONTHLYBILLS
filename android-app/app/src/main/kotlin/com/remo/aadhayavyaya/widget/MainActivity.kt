@@ -14,23 +14,23 @@ import android.widget.Toast
 import com.remo.aadhayavyaya.widget.core.Sender
 import kotlin.concurrent.thread
 
-/** The app itself: is it connected, log in, add the widget, open the web app. */
+/** The app itself: is it connected, connect it, add the widget, open the web app. */
 class MainActivity : Activity() {
     private var checking = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        findViewById<View>(R.id.log_in).setOnClickListener { logIn() }
+        findViewById<View>(R.id.connect).setOnClickListener { connect() }
         findViewById<View>(R.id.add_widget).setOnClickListener { addWidget() }
         findViewById<View>(R.id.open_app).setOnClickListener { open(APP_URL) }
         findViewById<View>(R.id.refused).setOnClickListener { showRefused() }
-        if (savedInstanceState == null) logInIfAsked(intent)
+        if (savedInstanceState == null) connectIfAsked(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        logInIfAsked(intent)
+        connectIfAsked(intent)
     }
 
     /** Back from the browser, the login may be done: look at once. */
@@ -40,13 +40,13 @@ class MainActivity : Activity() {
         check()
     }
 
-    private fun logInIfAsked(intent: Intent) {
+    private fun connectIfAsked(intent: Intent) {
         // Not when the app is opened again from the list of recent apps, which repeats the old intent.
         val again = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (intent.action == LOG_IN && !again) logIn()
+        if (intent.action == CONNECT && !again) connect()
     }
 
-    private fun logIn() {
+    private fun connect() {
         if (open(Store.get(this).loginUrl)) SendWorker.waitForLogin(this)
     }
 
@@ -79,7 +79,7 @@ class MainActivity : Activity() {
         val connected = store.uid != null
         text(R.id.status, getString(if (connected) R.string.connected else R.string.not_connected))
         findViewById<View>(R.id.status_dot).setBackgroundResource(if (connected) R.drawable.dot_on else R.drawable.dot_off)
-        findViewById<View>(R.id.log_in).visibility = if (connected) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.connect).visibility = if (connected) View.GONE else View.VISIBLE
         val waiting = store.queue.waiting(store.uid).size
         val others = store.queue.ofOthers(store.uid).size
         text(R.id.waiting, if (waiting > 0) resources.getQuantityString(R.plurals.waiting_long, waiting, waiting) else null)
@@ -123,6 +123,6 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        const val LOG_IN = "com.remo.aadhayavyaya.widget.LOG_IN"
+        const val CONNECT = "com.remo.aadhayavyaya.widget.CONNECT"
     }
 }

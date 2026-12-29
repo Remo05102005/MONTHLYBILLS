@@ -39,6 +39,13 @@ object WidgetViews {
         WidgetSize.LARGE -> R.layout.widget_large
     }
 
+    private fun connectLayout(size: WidgetSize) = when (size) {
+        WidgetSize.SMALL -> R.layout.connect_small
+        WidgetSize.WIDE -> R.layout.connect_wide
+        WidgetSize.TALL -> R.layout.connect_tall
+        WidgetSize.LARGE -> R.layout.connect_large
+    }
+
     private fun icon(category: String) = when (category) {
         "Milk" -> R.drawable.ic_milk
         "Vegetables" -> R.drawable.ic_vegetables
@@ -87,6 +94,7 @@ object WidgetViews {
     }
 
     private fun draw(context: Context, state: State, size: WidgetSize): RemoteViews {
+        if (!state.connected) return drawConnect(context, state.waiting, size)
         val views = RemoteViews(context.packageName, layout(size))
         val draft = state.draft
         drawBoxes(context, views, state)
@@ -95,6 +103,16 @@ object WidgetViews {
         views.setViewVisibility(R.id.subs, if (subs) View.VISIBLE else View.GONE)
         if (subs) drawSubs(context, views, draft, draft.subs(state.categories), size.subSlots) else drawTiles(context, views, state)
         drawSave(context, views, state)
+        return views
+    }
+
+    /** Not connected yet, or the key was revoked: only the way to log in. What waits is kept. */
+    private fun drawConnect(context: Context, waiting: Int, size: WidgetSize): RemoteViews {
+        val views = RemoteViews(context.packageName, connectLayout(size))
+        val line = if (waiting == 0) context.getString(R.string.connect_line)
+        else context.resources.getQuantityString(R.plurals.waiting_to_send, waiting, waiting)
+        views.setTextViewText(R.id.connect_line, line)
+        views.setOnClickPendingIntent(android.R.id.background, connect(context)) // anywhere, also on the button
         return views
     }
 
@@ -168,24 +186,22 @@ object WidgetViews {
         }
     }
 
-    /** One button at a fixed place: what was just saved, else Save, else the login if that is what is missing. */
+    /** One button at a fixed place: what was just saved, or Save. */
     private fun drawSave(context: Context, views: RemoteViews, state: State) {
         val saved = state.draft.saved
         val ready = state.draft.ready(state.categories)
-        val login = !state.connected && !ready && saved == null
         views.setInt(
             R.id.save, "setBackgroundResource",
-            if (saved != null) R.drawable.button_saved else if (ready || login) R.drawable.button else R.drawable.button_off,
+            if (saved != null) R.drawable.button_saved else if (ready) R.drawable.button else R.drawable.button_off,
         )
         views.setViewVisibility(R.id.saved_text, if (saved != null) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.save_text, if (saved != null) View.GONE else View.VISIBLE)
         if (saved != null) views.setTextViewText(R.id.saved_text, context.getString(R.string.saved, saved))
-        views.setTextViewText(R.id.save_text, context.getString(if (login) R.string.log_in else R.string.save))
-        color(context, views, R.id.save_text, if (ready || login) R.color.on_accent else R.color.soft)
+        color(context, views, R.id.save_text, if (ready) R.color.on_accent else R.color.soft)
         views.setViewVisibility(R.id.waiting_text, if (state.waiting > 0) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.waiting_text, context.getString(R.string.waiting, state.waiting))
-        color(context, views, R.id.waiting_text, if (ready || login) R.color.on_accent else R.color.soft)
-        views.setOnClickPendingIntent(R.id.save, if (login) login(context) else tap(context, TapReceiver.SAVE))
+        color(context, views, R.id.waiting_text, if (ready) R.color.on_accent else R.color.soft)
+        views.setOnClickPendingIntent(R.id.save, tap(context, TapReceiver.SAVE))
     }
 
     /** Before Android 12 a text color can only be a number: after a switch to dark mode it is right from the next update. */
@@ -213,8 +229,8 @@ object WidgetViews {
         return PendingIntent.getActivity(context, if (note) 2 else 1, intent, FLAGS)
     }
 
-    private fun login(context: Context): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).setAction(MainActivity.LOG_IN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun connect(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).setAction(MainActivity.CONNECT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(context, 3, intent, FLAGS)
     }
 }
