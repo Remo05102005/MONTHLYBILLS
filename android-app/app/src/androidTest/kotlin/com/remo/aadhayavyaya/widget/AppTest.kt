@@ -1,8 +1,10 @@
 package com.remo.aadhayavyaya.widget
 
+import android.graphics.PointF
 import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.TextView
@@ -39,6 +41,18 @@ class AppTest : PhoneTest() {
             if (SystemClock.uptimeMillis() > end) throw AssertionError("Waited: $code, title ${js("document.title")}")
             SystemClock.sleep(100)
         }
+    }
+
+    /** Newer web views skip a page on the way back that nobody has touched. So this is a real touch, on an empty place. */
+    private fun AppActivity.touchPage() {
+        val at = onMain { IntArray(2).also { web()!!.getLocationOnScreen(it) }.let { (x, y) -> PointF(x + web()!!.width / 2f, y + web()!!.height / 2f) } }
+        val start = SystemClock.uptimeMillis()
+        for ((action, time) in listOf(MotionEvent.ACTION_DOWN to start, MotionEvent.ACTION_UP to start + 60)) {
+            val touch = MotionEvent.obtain(start, time, action, at.x, at.y, 0)
+            instrumentation.sendPointerSync(touch)
+            touch.recycle()
+        }
+        waitForJs("!navigator.userActivation || navigator.userActivation.hasBeenActive")
     }
 
     private fun pressBack() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
@@ -94,6 +108,7 @@ class AppTest : PhoneTest() {
         startServer()
         val screen = open<AppActivity>()
         screen.waitForPage("/")
+        screen.touchPage()
         screen.js("location.href = '/second'")
         screen.waitForPage("/second")
         screen.js("openDialog()")
