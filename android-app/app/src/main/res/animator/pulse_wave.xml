@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ring grows and comes to rest: about two calm beats in five seconds. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <objectAnimator
+        android:duration="2400"
+        android:interpolator="@android:anim/decelerate_interpolator"
+        android:propertyName="scaleX"
+        android:repeatCount="infinite"
+        android:repeatMode="restart"
+        android:valueFrom="0.75"
+        android:valueTo="1.3"
+        android:valueType="floatType" />
+    <objectAnimator
+        android:duration="2400"
+        android:interpolator="@android:anim/decelerate_interpolator"
+        android:propertyName="scaleY"
+        android:repeatCount="infinite"
+        android:repeatMode="restart"
+        android:valueFrom="0.75"
+        android:valueTo="1.3"
+        android:valueType="floatType" />
+</set>

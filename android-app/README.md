@@ -46,5 +46,8 @@ that also removes expenses that still wait to be sent.
 - The widget key is made on the phone and is not in any backup. It can be revoked in the web app under
   **Widgets**. Then the widget shows only **Connect** again and keeps what waits.
 - An expense that the database refuses 3 times while the login is good is set aside. The app shows it, to try again or remove it.
+- The moving sign beside Save is the status. A tap checks the server and the key in the widget itself (`StatusJob`,
+  `core/StatusCheck.kt`): check mark = online, cross = no internet, exclamation mark = server problem, arrow = expenses
+  wait, and the tap also sends them. The launcher draws the movement; the app does not run for it.
 - When the app is opened it reads `download/version.json` of the website, at most every 6 hours, and shows a line if there
   is a newer version. The line opens the **Widgets** page; the app never installs anything itself.
