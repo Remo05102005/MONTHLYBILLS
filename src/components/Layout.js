@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   AppBar,
   Box,
+  CircularProgress,
   Drawer,
   IconButton,
   List,
@@ -20,6 +21,8 @@ import {
   CheckCircle as TodoIcon,
   MonitorWeight as WeightIcon,
   Widgets as WidgetsIcon,
+  Savings as PlanIcon,
+  Search as SearchIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { getData } from '../firebase/database';
@@ -47,6 +50,8 @@ const Layout = ({ children }) => {
 
   const menuItems = [
     { text: 'Home', icon: <HomeIcon />, path: '/' },
+    { text: 'Budget & bills', icon: <PlanIcon />, path: '/plan' },
+    { text: 'Search', icon: <SearchIcon />, path: '/search' },
     { text: 'Todo', icon: <TodoIcon />, path: '/todo' },
     { text: 'Weight', icon: <WeightIcon />, path: '/weight' },
     { text: 'Widgets', icon: <WidgetsIcon />, path: '/widgets' },
@@ -147,7 +152,11 @@ const Layout = ({ children }) => {
           mt: 8,
         }}
       >
-        {children}
+        {/* Only the page waits for its files. If the whole layout did, the closing menu would stop halfway and its
+            invisible backdrop would stay over the page and catch every tap. */}
+        <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress aria-label="Loading" /></Box>}>
+          {children}
+        </Suspense>
       </Box>
     </Box>
   );
