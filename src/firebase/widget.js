@@ -26,9 +26,33 @@ const loadWidgetConfig = async (uid) => {
   return { uid, categories };
 };
 
-export const getWidgetTokens = async (uid) => {
+/**
+ * With no internet Firebase neither answers nor fails: it waits. This ends the waiting for the person.
+ * The work itself may still finish later, so say "no answer", never "done".
+ */
+export const withTimeLimit = (work, seconds = 20) => {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('No answer from the database in time')), seconds * 1000);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+};
+
+/** The connected widgets, newest first: [{ token, connectedAt }]. Never show the token. */
+export const getWidgets = async (uid) => {
   const snapshot = await get(ref(realtimeDb, `users/${uid}/widgetTokens`));
-  return Object.keys(snapshot.val() || {}).filter(isWidgetToken);
+  return Object.entries(snapshot.val() || {})
+    .filter(([token]) => isWidgetToken(token))
+    .map(([token, connectedAt]) => ({ token, connectedAt }))
+    .sort((a, b) => String(b.connectedAt).localeCompare(String(a.connectedAt)));
+};
+
+const getWidgetTokens = async (uid) => (await getWidgets(uid)).map(({ token }) => token);
+
+/** Whether the widget with this token already works for this account. */
+export const isWidgetConnected = async (uid, token) => {
+  const [tokens, config] = await Promise.all([getWidgetTokens(uid), get(ref(realtimeDb, `widgets/${token}`))]);
+  return tokens.includes(token) && config.val()?.uid === uid;
 };
 
 export const connectWidget = async (uid, token) => {
@@ -46,21 +70,23 @@ export const connectWidget = async (uid, token) => {
   await set(ref(realtimeDb, `widgets/${token}`), config);
 };
 
-export const revokeAllWidgets = async (uid) => {
-  for (const token of await getWidgetTokens(uid)) {
-    // The rules refuse to show an owner record that does not exist: then there is nothing left to revoke.
-    // Any other failure has to stop here. If the token left the list while it still works, nobody could revoke it.
-    const owner = await get(ref(realtimeDb, `widgetOwners/${token}`)).catch((error) => {
-      if (/permission/i.test(`${error.code} ${error.message}`)) return null;
-      throw error;
-    });
-    if (owner && owner.exists()) {
-      // The rules check the owner record, so the config goes before it.
-      await remove(ref(realtimeDb, `widgets/${token}`));
-      await remove(ref(realtimeDb, `widgetOwners/${token}`));
-    }
-    await remove(ref(realtimeDb, `users/${uid}/widgetTokens/${token}`));
+export const revokeWidget = async (uid, token) => {
+  // The rules refuse to show an owner record that does not exist: then there is nothing left to revoke.
+  // Any other failure has to stop here. If the token left the list while it still works, nobody could revoke it.
+  const owner = await get(ref(realtimeDb, `widgetOwners/${token}`)).catch((error) => {
+    if (/permission/i.test(`${error.code} ${error.message}`)) return null;
+    throw error;
+  });
+  if (owner && owner.exists()) {
+    // The rules check the owner record, so the config goes before it.
+    await remove(ref(realtimeDb, `widgets/${token}`));
+    await remove(ref(realtimeDb, `widgetOwners/${token}`));
   }
+  await remove(ref(realtimeDb, `users/${uid}/widgetTokens/${token}`));
+};
+
+export const revokeAllWidgets = async (uid) => {
+  for (const token of await getWidgetTokens(uid)) await revokeWidget(uid, token);
 };
 
 /** Keep the category names in connected widgets up to date. Never throws. */

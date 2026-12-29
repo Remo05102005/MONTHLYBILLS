@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { format, isValid } from 'date-fns';
 import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText,
   DialogTitle, Paper, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useAuth } from '../contexts/AuthContext';
-import { ANDROID_APP_URL } from '../constants/widget';
-import { getWidgetTokens, revokeAllWidgets } from '../firebase/widget';
+import { ANDROID_APP_URL, ANDROID_VERSION_URL } from '../constants/widget';
+import { getWidgets, revokeAllWidgets, revokeWidget, withTimeLimit } from '../firebase/widget';
+import useOnReturn from '../hooks/useOnReturn';
 import WidgetPreview, { widgetSizes } from '../components/WidgetPreview';
 
 const getDevice = () => {
@@ -92,8 +94,29 @@ function Sizes() {
   );
 }
 
+// The version of the app that is offered here, such as "1.1". Empty while it is not known.
+const useAppVersion = () => {
+  const [version, setVersion] = useState('');
+  useEffect(() => {
+    let open = true;
+    if (ANDROID_APP_URL) {
+      // The site answers with its own page when the file is missing: that is no JSON, so it ends in the catch.
+      fetch(ANDROID_VERSION_URL, { cache: 'no-cache' })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          const name = String(data?.versionName ?? '');
+          if (open && /^\d[\w.-]{0,15}$/.test(name)) setVersion(name);
+        })
+        .catch(() => {});
+    }
+    return () => { open = false; };
+  }, []);
+  return version;
+};
+
 function AddWidget() {
   const device = getDevice();
+  const version = useAppVersion();
   if (!ANDROID_APP_URL) {
     return (
       <Section id="add-widget" title="Add widget">
@@ -127,32 +150,53 @@ function AddWidget() {
       </Box>
       {/* An iPhone cannot install it. A computer can still open the address. */}
       {device !== 'apple' && (
-        <Button fullWidth size="large" variant="contained" href={ANDROID_APP_URL} sx={{ mt: 2.5 }}>
-          Download the widget app
-        </Button>
+        <>
+          <Button fullWidth size="large" variant="contained" href={ANDROID_APP_URL} sx={{ mt: 2.5 }}>
+            Download the widget app
+          </Button>
+          {version && (
+            <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 1 }}>Version {version}</Typography>
+          )}
+          <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+            <Typography component="h3" sx={{ fontWeight: 600, mb: 0.5 }}>Have an older version?</Typography>
+            <Typography variant="body2" color="text.secondary">
+              Download the app and open the file to install it over the old one. Your widget stays connected.
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              If Android refuses, first check in the old app that nothing is waiting to be sent. Then uninstall it,
+              install the new one and tap Connect again.
+            </Typography>
+          </Box>
+        </>
       )}
     </Section>
   );
 }
 
+const connectedOn = (connectedAt) => {
+  const date = new Date(connectedAt);
+  if (typeof connectedAt !== 'string' || !isValid(date)) return { day: 'Widget', time: 'Date not known' };
+  return { day: format(date, 'd MMM yyyy'), time: `Connected at ${format(date, 'h:mm a')}` };
+};
+
 function ConnectedWidgets() {
   const { currentUser } = useAuth();
   const { uid } = currentUser;
-  const [tokens, setTokens] = useState(null);
+  const [widgets, setWidgets] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [askedCount, setAskedCount] = useState(1); // fixed while the dialog closes
+  const [asked, setAsked] = useState([]); // the widgets to disconnect; stays while the dialog closes
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
   const latest = useRef(0);
 
+  // What is on the screen stays until there is something newer.
   const load = useCallback(async () => {
     const mine = ++latest.current;
     setLoadFailed(false);
-    setTokens(null);
     try {
-      const found = await getWidgetTokens(uid);
-      if (mine === latest.current) setTokens(found);
+      const found = await withTimeLimit(getWidgets(uid));
+      if (mine === latest.current) setWidgets(found);
     } catch (error) {
       console.error('Error loading widgets:', error);
       if (mine === latest.current) setLoadFailed(true);
@@ -164,41 +208,56 @@ function ConnectedWidgets() {
     return () => { latest.current += 1; };
   }, [load]);
 
+  useOnReturn(load); // it may have been connected meanwhile
+
+  const ask = (some) => { setAsked(some); setAsking(true); };
+
   const disconnect = async () => {
     setBusy(true);
     setMessage(null);
+    const all = asked.length > 1;
+    const work = all ? revokeAllWidgets(uid) : revokeWidget(uid, asked[0].token);
     try {
-      await revokeAllWidgets(uid);
-      setTokens([]);
-      setMessage({ severity: 'success', text: 'Disconnected. The widget can no longer add expenses.' });
+      await withTimeLimit(work);
+      latest.current += 1; // a load that is still open may hold the old list
+      setWidgets((list) => (all ? [] : list.filter(({ token }) => token !== asked[0].token)));
+      setMessage({
+        severity: 'success',
+        text: asked.length > 1
+          ? 'Disconnected. These widgets can no longer add expenses.'
+          : 'Disconnected. This widget can no longer add expenses.',
+      });
     } catch (error) {
       console.error('Error disconnecting widgets:', error);
       setMessage({ severity: 'error', text: 'Could not disconnect. Check your internet and try again.' });
-      // Some may be gone already, so show what is really left.
-      await getWidgetTokens(uid).then(setTokens).catch(() => {});
+      // Some may be gone already, or go later when the internet is back, so show what is really left.
+      load();
+      work.then(() => load()).catch(() => {});
     }
     setBusy(false);
     setAsking(false);
   };
 
-  const count = tokens ? tokens.length : 0;
-  const many = count > 1;
+  const count = widgets ? widgets.length : 0;
+  const many = asked.length > 1;
 
   return (
     <Section id="connected-widgets" title="Connected widgets">
-      {message && <Alert severity={message.severity} sx={{ mb: 2 }}>{message.text}</Alert>}
-      {loadFailed && (
+      <Box role="status">
+        {message && <Alert severity={message.severity} sx={{ mb: 2 }}>{message.text}</Alert>}
+      </Box>
+      {loadFailed && !widgets && (
         <Alert severity="error" action={<Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} onClick={load}>Try again</Button>}>
           Could not load your widgets. Check your internet.
         </Alert>
       )}
-      {!tokens && !loadFailed && (
+      {!widgets && !loadFailed && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1 }}>
           <CircularProgress size={22} aria-label="Loading your widgets" />
           <Typography color="text.secondary">Loading...</Typography>
         </Box>
       )}
-      {tokens && count === 0 && (
+      {widgets && count === 0 && (
         <>
           <Typography>No widget is connected.</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -208,13 +267,42 @@ function ConnectedWidgets() {
       )}
       {count > 0 && (
         <>
-          <Typography>{many ? `${count} widgets are connected.` : '1 widget is connected.'}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
-            {many ? 'They' : 'It'} can add expenses to your account, but cannot see, change or delete them.
+          <Typography variant="body2" color="text.secondary">
+            {count > 1 ? 'They' : 'It'} can add expenses to your account, but cannot see, change or delete them.
           </Typography>
-          <Button fullWidth variant="outlined" color="error" onClick={() => { setAskedCount(count); setAsking(true); }}>
-            {many ? 'Disconnect all' : 'Disconnect'}
-          </Button>
+          <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
+            {widgets.map((widget, i) => {
+              const { day, time } = connectedOn(widget.connectedAt);
+              return (
+                <Box
+                  component="li"
+                  key={widget.token}
+                  sx={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, py: 1.25,
+                    borderTop: i ? '1px solid' : 0, borderColor: 'divider',
+                  }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography sx={{ fontWeight: 600, lineHeight: 1.35 }}>{day}</Typography>
+                    <Typography variant="body2" color="text.secondary">{time}</Typography>
+                  </Box>
+                  <Button
+                    color="error"
+                    aria-label={`Disconnect the widget: ${day}, ${time}`}
+                    onClick={() => ask([widget])}
+                    sx={{ flex: 'none', minHeight: 44 }}
+                  >
+                    Disconnect
+                  </Button>
+                </Box>
+              );
+            })}
+          </Box>
+          {count > 1 && (
+            <Button fullWidth variant="outlined" color="error" sx={{ mt: 1 }} onClick={() => ask(widgets)}>
+              Disconnect all
+            </Button>
+          )}
         </>
       )}
       <Dialog
@@ -224,10 +312,10 @@ function ConnectedWidgets() {
         aria-describedby="disconnect-text"
         PaperProps={{ sx: { borderRadius: 4 } }}
       >
-        <DialogTitle id="disconnect-title">{askedCount > 1 ? `Disconnect ${askedCount} widgets?` : 'Disconnect the widget?'}</DialogTitle>
+        <DialogTitle id="disconnect-title">{many ? `Disconnect ${asked.length} widgets?` : 'Disconnect this widget?'}</DialogTitle>
         <DialogContent>
           <DialogContentText id="disconnect-text">
-            {askedCount > 1 ? 'They' : 'It'} can no longer add expenses until you log in from the widget again. Your saved expenses stay.
+            {many ? 'They' : 'It'} can no longer add expenses until you tap Connect on {many ? 'them' : 'it'} again. Your saved expenses stay.
           </DialogContentText>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
