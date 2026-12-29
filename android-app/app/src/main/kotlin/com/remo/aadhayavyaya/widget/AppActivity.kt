@@ -54,6 +54,7 @@ class AppActivity : Activity(), PageBridge.Screen {
     private var failed = false
     private var fromCache = false
     private var lastCrash = 0L
+    private var lateScript: String? = null
     private var lookingForUpdate = false
 
     /** Connect was tapped in the widget: open the login, unless the check finds that it is done already. */
@@ -150,9 +151,7 @@ class AppActivity : Activity(), PageBridge.Screen {
     private fun newWeb(): WebView? {
         var made: WebView? = null
         val view = try {
-            val fits = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
-                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-            if (!fits) return null.also { tooOld() }
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return null.also { tooOld() }
             WebView(this).also {
                 made = it
                 it.settings.apply {
@@ -175,7 +174,9 @@ class AppActivity : Activity(), PageBridge.Screen {
                     if (text != null) bridge.receive(text) { answer -> runCatching { reply.postMessage(answer) } }
                 }
                 val script = assets.open("page.js").use { file -> file.readBytes().toString(Charsets.UTF_8) }
-                WebViewCompat.addDocumentStartJavaScript(it, script, site)
+                // An older web view gets it a moment later, in onPageStarted.
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(it, script, site)
+                else lateScript = script
             }
         } catch (_: Exception) { // the phone's web view is missing, switched off, or being updated right now
             runCatching { made?.destroy() }
@@ -205,6 +206,8 @@ class AppActivity : Activity(), PageBridge.Screen {
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             failed = false
+            val script = lateScript
+            if (script != null && Link.of(url, APP_URL) == Link.INSIDE) view.evaluateJavascript(script, null)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
