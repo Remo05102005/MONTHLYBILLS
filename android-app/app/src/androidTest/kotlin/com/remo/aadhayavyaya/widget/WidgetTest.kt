@@ -16,8 +16,8 @@ import org.junit.Test
 
 /** The widget in a real AppWidgetHost, tapped as a launcher passes a tap on. */
 class WidgetTest : PhoneTest() {
-    private fun widget(size: WidgetSize = WidgetSize.LARGE, theme: String = "light") =
-        HostedWidget(this, open<WidgetHostActivity>(theme), size)
+    private fun widget(size: WidgetSize = WidgetSize.LARGE, theme: String = "light", font: Float = 1f) =
+        HostedWidget(this, open<WidgetHostActivity>(theme, font = font), size)
 
     // Pictures: all four sizes of one state on one sheet, with checks on the way
 
@@ -54,6 +54,17 @@ class WidgetTest : PhoneTest() {
     }
 
     @Test
+    fun picturesWithLargeText() {
+        connect()
+        val widget = widget(WidgetSize.SMALL, font = 1.5f)
+        fill(Draft("Bills", "Electricity", "1250.5", "Two packets"))
+        sheet("widget-7-large-text-bills", widget) { widget.shows(R.id.subs) }
+        fill(Draft("Milk", null, "45"))
+        widget.tap(R.id.save)
+        sheet("widget-7-large-text-saved", widget) { widget.shows(R.id.saved_text) && widget.shows(R.id.waiting_text) }
+    }
+
+    @Test
     fun picturesSavedOffline() {
         connect()
         for (theme in themes) {
@@ -86,7 +97,7 @@ class WidgetTest : PhoneTest() {
             val y = if (size == WidgetSize.TALL || size == WidgetSize.LARGE) top else gap
             canvas.drawBitmap(picture, x.toFloat(), y.toFloat(), null)
         }
-        picture(name, sheet, 0.7f)
+        picture(name, sheet, 0.6f)
     }
 
     // Taps

@@ -14,9 +14,12 @@ import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
-/** The two addresses of the web app, on the phone itself. As long as there is none, the app is offline. */
+/** The addresses of the web app that the app asks, on the phone itself. As long as there is none, the app is offline. */
 class FakeServer(@Volatile var connected: Boolean = true) : Closeable {
     class Received(val path: String, val body: JSONObject)
+
+    /** The version code that the website offers. */
+    @Volatile var newest = 1
 
     /** Every expense that came in, also twice if it was sent twice. */
     val expenses = CopyOnWriteArrayList<Received>()
@@ -61,6 +64,7 @@ class FakeServer(@Volatile var connected: Boolean = true) : Closeable {
                     "200 OK" to sent
                 } else "401 Unauthorized" to "{}"
             }
+            path == "/download/version.json" -> "200 OK" to """{"versionCode":$newest,"versionName":"9.9"}"""
             else -> "404 Not Found" to "{}"
         }
         val bytes = text.toByteArray()

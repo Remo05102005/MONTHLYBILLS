@@ -20,6 +20,9 @@ fi
 timeout 600 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 adb shell settings put global hide_error_dialogs 1
 adb shell settings put secure show_ime_with_hard_keyboard 1
+# Pictures without half-finished transitions. Animations inside a screen or the widget go on.
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb uninstall "$app" > /dev/null 2>&1 || true
 adb install -r app/build/outputs/apk/debug/app-debug.apk

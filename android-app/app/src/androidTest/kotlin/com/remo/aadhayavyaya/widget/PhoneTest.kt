@@ -2,6 +2,7 @@ package com.remo.aadhayavyaya.widget
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.app.UiAutomation
 import android.appwidget.AppWidgetHost
 import android.content.Context
 import android.content.Intent
@@ -50,12 +51,15 @@ abstract class PhoneTest {
     @Before
     open fun clean() {
         theme("light")
+        fontScale(1f)
         empty()
     }
 
     @After
     fun stop() {
-        server?.close()
+        stopServer()
+        fontScale(1f)
+        turn(landscape = false)
     }
 
     /** A new installation, not connected, without a server. */
@@ -68,6 +72,12 @@ abstract class PhoneTest {
     }
 
     fun startServer(connected: Boolean = true) = FakeServer(connected).also { server = it }
+
+    /** From now on the app is offline. */
+    fun stopServer() {
+        server?.close()
+        server = null
+    }
 
     fun connect() = store.connected(Account(FakeServer.UID, Categories.BUILT_IN))
 
@@ -99,19 +109,30 @@ abstract class PhoneTest {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) shell("cmd uimode night " + if (name == "dark") "yes" else "no")
     }
 
+    /** The text size that a person sets for the whole phone. */
+    fun fontScale(scale: Float) {
+        shell("settings put system font_scale $scale")
+    }
+
+    fun turn(landscape: Boolean) {
+        instrumentation.uiAutomation.setRotation(if (landscape) UiAutomation.ROTATION_FREEZE_90 else UiAutomation.ROTATION_FREEZE_0)
+    }
+
     private fun isDark(context: Context) =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     // Screens
 
-    inline fun <reified T : Activity> open(theme: String = "light", action: String? = null): T {
+    inline fun <reified T : Activity> open(theme: String = "light", action: String? = null, font: Float = 1f): T {
         theme(theme)
+        fontScale(font)
         app.startActivity(Intent(app, T::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        return waitForScreen(T::class.java).also { waitForTheme(it, theme) }
+        return waitForScreen(T::class.java).also { waitForLook(it, theme, font) }
     }
 
-    fun waitForTheme(screen: Activity, theme: String) =
-        waitFor("$theme mode") { isDark(screen) == (theme == "dark") && isDark(app) == (theme == "dark") }
+    fun waitForLook(screen: Activity, theme: String, font: Float) = waitFor("$theme mode, text size $font") {
+        listOf(screen, app).all { isDark(it) == (theme == "dark") && it.resources.configuration.fontScale == font }
+    }
 
     fun <T : Activity> waitForScreen(type: Class<T>): T {
         var found: T? = null
@@ -173,6 +194,6 @@ abstract class PhoneTest {
     fun picture(name: String, bitmap: Bitmap, scale: Float = 0.5f) {
         val small = Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
         val folder = File(app.filesDir, "pictures").apply { mkdirs() }
-        File(folder, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        File(folder, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 82, it) }
     }
 }
