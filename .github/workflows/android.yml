@@ -2,8 +2,6 @@ name: Android widget
 
 on:
   push:
-    branches: ["**"]
-    tags: ["widget-v*"]
     paths:
       - "android-app/**"
   workflow_dispatch:
@@ -35,9 +33,10 @@ jobs:
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-  # A tag such as widget-v1 puts the app where the web app's download button finds it.
-  release:
-    if: startsWith(github.ref, 'refs/tags/widget-v')
+  # Puts the finished app into the web app, which offers it at /download/aadhayavyaya-widget.apk.
+  # It goes to the branch, never straight to main, so that a pull request brings it live.
+  put-in-web-app:
+    if: github.ref_type == 'branch' && github.ref_name != 'main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -45,8 +44,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -62,8 +59,12 @@ jobs:
             export WIDGET_KEY_FILE="$RUNNER_TEMP/widget.jks"
           fi
           ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/aadhayavyaya-widget.apk"
-      - name: Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/aadhayavyaya-widget.apk" --repo "$GITHUB_REPOSITORY" --title "Expense widget for Android" --notes "Install it, open it, tap Connect, then Add widget to Home screen."
+          mkdir -p ../public/download
+          cp app/build/outputs/apk/release/app-release.apk ../public/download/aadhayavyaya-widget.apk
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/download/aadhayavyaya-widget.apk
+          git commit -m "build: Android widget app for the download button"
+          git push
