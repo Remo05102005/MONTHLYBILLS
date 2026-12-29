@@ -27,6 +27,7 @@ const SharedConversation = lazy(() => import('./pages/SharedConversation'));
 const SubbaraoTimeline = lazy(() => import('./pages/SubbaraoTimeline'));
 const TodoList = lazy(() => import('./pages/TodoList'));
 const Weight = lazy(() => import('./pages/Weight'));
+const ConnectWidget = lazy(() => import('./pages/ConnectWidget'));
 
 function AppContent() {
   const { mode } = useContext(ThemeContext);
@@ -145,6 +146,16 @@ function AppContent() {
                 <PrivateRoute>
                   <Layout>
                     <Profile />
+                  </Layout>
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/connect-widget"
+              element={
+                <PrivateRoute>
+                  <Layout>
+                    <ConnectWidget />
                   </Layout>
                 </PrivateRoute>
               }
