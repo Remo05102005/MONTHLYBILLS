@@ -18,8 +18,8 @@ const getDevice = () => {
 };
 
 const steps = [
-  'Install the app on your Android phone.',
-  'Open the app and log in.',
+  'Download the app and open the file to install it. If your phone asks, allow installs from your browser.',
+  'Open the app and tap Connect.',
   'Tap "Add widget to Home screen".',
 ];
 
@@ -127,8 +127,8 @@ function AddWidget() {
       </Box>
       {/* An iPhone cannot install it. A computer can still open the address. */}
       {device !== 'apple' && (
-        <Button fullWidth size="large" variant="contained" href={ANDROID_APP_URL} target="_blank" rel="noopener noreferrer" sx={{ mt: 2.5 }}>
-          Get the Android app
+        <Button fullWidth size="large" variant="contained" href={ANDROID_APP_URL} sx={{ mt: 2.5 }}>
+          Download the widget app
         </Button>
       )}
     </Section>
