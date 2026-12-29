@@ -1,4 +1,9 @@
-import { loadOrReload } from './lazyPage';
+import React, { Suspense } from 'react';
+import { createRoot } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import lazyPage, { loadOrReload } from './lazyPage';
+
+global.IS_REACT_ACT_ENVIRONMENT = true;
 
 beforeEach(() => sessionStorage.clear());
 
@@ -25,4 +30,26 @@ test('offline it does not reload, which would lose the page', async () => {
   await expect(loadOrReload(async () => { throw new Error('offline'); }, reload)).rejects.toThrow('offline');
   expect(reload).not.toHaveBeenCalled();
   online.mockRestore();
+});
+
+test('a page that was fetched before opens without a spinner', async () => {
+  const load = jest.fn(async () => ({ default: ({ name }) => <p>page {name}</p> }));
+  const show = (Page) => {
+    const box = document.createElement('div');
+    act(() => createRoot(box).render(<Suspense fallback="spinner"><Page name="one" /></Suspense>));
+    return box;
+  };
+  const Late = lazyPage(load);
+  const box = show(Late);
+  expect(box.textContent).toBe('spinner');
+  await act(async () => {});
+  expect(box.textContent).toBe('page one');
+
+  const Early = lazyPage(load);
+  await Early.preload();
+  expect(show(Early).textContent).toBe('page one');
+});
+
+test('fetching a page early never fails', async () => {
+  await expect(lazyPage(async () => { throw new Error('offline'); }).preload()).resolves.toBeUndefined();
 });

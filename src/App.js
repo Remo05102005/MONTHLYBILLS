@@ -100,6 +100,12 @@ function AppContent() {
     },
   }), [mode]);
 
+  // Once the first screen is there, get the small pages ready, so that they open at once.
+  React.useEffect(() => {
+    const timer = setTimeout(() => [TodoList, Plan, Search, Profile].forEach((page) => page.preload()), 2000);
+    return () => clearTimeout(timer);
+  }, []);
+
   const routeFallback = (
     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
       <CircularProgress />
