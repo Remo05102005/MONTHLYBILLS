@@ -1,48 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The fields scroll if there is little room above the keyboard; the buttons always stay in view. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:importantForAutofill="noExcludeDescendants"
     android:orientation="vertical"
-    android:padding="20dp">
+    android:padding="16dp">
 
-    <TextView
-        android:id="@+id/entry_heading"
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:fontFamily="sans-serif-medium"
-        android:maxLines="1"
-        android:textColor="@color/ink"
-        android:textSize="20sp" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:scrollbars="none">
 
-    <!-- Only for Others > Other -->
-    <EditText
-        android:id="@+id/entry_other"
-        style="@style/EntryField"
-        android:hint="@string/other_hint"
-        android:imeOptions="actionNext"
-        android:importantForAutofill="no"
-        android:inputType="textCapSentences"
-        android:textSize="18sp"
-        android:visibility="gone" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
-    <EditText
-        android:id="@+id/entry_amount"
-        style="@style/EntryField"
-        android:hint="@string/amount"
-        android:imeOptions="actionDone"
-        android:importantForAutofill="no"
-        android:inputType="numberDecimal"
-        android:textSize="24sp" />
+            <TextView
+                android:id="@+id/entry_heading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:accessibilityHeading="true"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/ink"
+                android:textSize="18sp" />
 
-    <EditText
-        android:id="@+id/entry_note"
-        style="@style/EntryField"
-        android:hint="@string/note"
-        android:imeOptions="actionDone"
-        android:importantForAutofill="no"
-        android:inputType="textCapSentences"
-        android:textSize="18sp" />
+            <!-- Only for Others > Other -->
+            <EditText
+                android:id="@+id/entry_other"
+                style="@style/EntryField"
+                android:hint="@string/other_hint"
+                android:imeOptions="actionNext|flagNoExtractUi|flagNoFullscreen"
+                android:importantForAutofill="no"
+                android:inputType="textCapSentences"
+                android:textSize="17sp"
+                android:visibility="gone" />
+
+            <!-- One box: it is outlined while the number in it has the focus -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:addStatesFromChildren="true"
+                android:background="@drawable/entry_field"
+                android:minHeight="68dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:importantForAccessibility="no"
+                    android:text="@string/rupee"
+                    android:textColor="@color/soft"
+                    android:textSize="32sp" />
+
+                <EditText
+                    android:id="@+id/entry_amount"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:fontFamily="sans-serif-medium"
+                    android:hint="@string/amount"
+                    android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen"
+                    android:importantForAutofill="no"
+                    android:inputType="numberDecimal"
+                    android:maxLines="1"
+                    android:minHeight="68dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="0dp"
+                    android:textColor="@color/ink"
+                    android:textColorHint="@color/soft"
+                    android:textSize="32sp" />
+            </LinearLayout>
+
+            <EditText
+                android:id="@+id/entry_note"
+                style="@style/EntryField"
+                android:hint="@string/note"
+                android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen"
+                android:importantForAutofill="no"
+                android:inputType="textCapSentences"
+                android:textSize="17sp" />
+        </LinearLayout>
+    </ScrollView>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -62,7 +112,8 @@
             style="@style/ScreenButton.Main"
             android:layout_width="0dp"
             android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:text="@string/save" />
+            android:layout_weight="2"
+            android:text="@string/save"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>
