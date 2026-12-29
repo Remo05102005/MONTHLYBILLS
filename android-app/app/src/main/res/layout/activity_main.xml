@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/app_name"
+            android:textColor="@color/ink"
+            android:textSize="28sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/status_dot"
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:background="@drawable/dot_off" />
+
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:text="@string/not_connected"
+                android:textColor="@color/ink"
+                android:textSize="17sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/waiting"
+            style="@style/ScreenNote" />
+
+        <TextView
+            android:id="@+id/others"
+            style="@style/ScreenNote" />
+
+        <TextView
+            android:id="@+id/refused"
+            style="@style/ScreenNote"
+            android:minHeight="48dp"
+            android:gravity="center_vertical"
+            android:textColor="@color/outline" />
+
+        <Button
+            android:id="@+id/connect"
+            style="@style/ScreenButton.Main"
+            android:text="@string/connect" />
+
+        <Button
+            android:id="@+id/add_widget"
+            style="@style/ScreenButton"
+            android:text="@string/add_widget" />
+
+        <Button
+            android:id="@+id/open_app"
+            style="@style/ScreenButton"
+            android:text="@string/open_app" />
+    </LinearLayout>
+</ScrollView>
