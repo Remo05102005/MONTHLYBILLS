@@ -52,6 +52,7 @@ abstract class PhoneTest {
     open fun clean() {
         theme("light")
         fontScale(1f)
+        turn(landscape = false)
         empty()
     }
 
@@ -65,7 +66,8 @@ abstract class PhoneTest {
     /** A new installation, not connected, without a server. */
     fun empty() {
         closeScreens()
-        WorkManager.getInstance(app).cancelAllWork().result.get()
+        // Only the app's own two. Without any work left, WorkManager switches itself off, and Android loads the widget anew.
+        for (name in listOf("send", "login")) WorkManager.getInstance(app).cancelUniqueWork(name).result.get()
         AppWidgetHost(app, HostedWidget.HOST).deleteHost()
         store.queue.all().forEach { store.queue.remove(it.id) }
         app.getSharedPreferences("widget", Context.MODE_PRIVATE).edit().clear().commit()
@@ -118,28 +120,29 @@ abstract class PhoneTest {
         instrumentation.uiAutomation.setRotation(if (landscape) UiAutomation.ROTATION_FREEZE_90 else UiAutomation.ROTATION_FREEZE_0)
     }
 
-    private fun isDark(context: Context) =
-        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-
     // Screens
 
-    inline fun <reified T : Activity> open(theme: String = "light", action: String? = null, font: Float = 1f): T {
+    inline fun <reified T : Activity> open(theme: String = "light", action: String? = null, font: Float = 1f, sideways: Boolean = false): T {
         theme(theme)
         fontScale(font)
         // As with a finger. With a keyboard, Android outlines or shades what has the focus.
         instrumentation.setInTouchMode(true)
         app.startActivity(Intent(app, T::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        return waitForScreen(T::class.java).also { waitForLook(it, theme, font) }
+        return waitForScreen(T::class.java, "in $theme mode, text size $font, sideways: $sideways") { screen ->
+            listOf(screen, app).all { isDark(it) == (theme == "dark") && it.resources.configuration.fontScale == font } && isSideways(screen) == sideways
+        }
     }
 
-    fun waitForLook(screen: Activity, theme: String, font: Float) = waitFor("$theme mode, text size $font") {
-        listOf(screen, app).all { isDark(it) == (theme == "dark") && it.resources.configuration.fontScale == font }
-    }
+    fun isDark(context: Context) =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
-    fun <T : Activity> waitForScreen(type: Class<T>): T {
+    fun isSideways(context: Context) = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** Looks for it each time: Android makes a new one when the phone is turned or the text size changes. */
+    fun <T : Activity> waitForScreen(type: Class<T>, how: String = "", check: (T) -> Boolean = { true }): T {
         var found: T? = null
-        waitFor("${type.simpleName} is open") {
-            found = screens(Stage.RESUMED).filterIsInstance(type).firstOrNull { it.hasWindowFocus() }
+        waitFor("${type.simpleName} is open $how") {
+            found = screens(Stage.RESUMED).filterIsInstance(type).firstOrNull { it.hasWindowFocus() && check(it) }
             found != null
         }
         return found!!
@@ -197,6 +200,6 @@ abstract class PhoneTest {
     fun picture(name: String, bitmap: Bitmap, scale: Float = 0.5f) {
         val small = Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
         val folder = File(app.filesDir, "pictures").apply { mkdirs() }
-        File(folder, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+        File(folder, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 78, it) }
     }
 }

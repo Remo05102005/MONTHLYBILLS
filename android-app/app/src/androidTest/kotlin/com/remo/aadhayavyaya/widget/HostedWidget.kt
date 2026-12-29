@@ -3,6 +3,7 @@ package com.remo.aadhayavyaya.widget
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.res.Resources
 import android.graphics.Bitmap
@@ -20,7 +21,16 @@ import com.remo.aadhayavyaya.widget.core.WidgetSize
 /** The widget on a Home screen, as a launcher has it: bound by the system, drawn in the launcher's view. */
 class HostedWidget(private val test: PhoneTest, val home: WidgetHostActivity, size: WidgetSize) {
     private val manager = AppWidgetManager.getInstance(test.app)
-    private val host = AppWidgetHost(test.app, HOST)
+    private val host = object : AppWidgetHost(test.app, HOST) {
+        override fun onProviderChanged(appWidgetId: Int, appWidget: AppWidgetProviderInfo?) {
+            super.onProviderChanged(appWidgetId, appWidget)
+            reloads++
+        }
+    }
+
+    /** How often Android took the app for changed, so that the launcher loaded the widget anew. It flickers then. */
+    @Volatile var reloads = 0
+        private set
     private val id: Int
     private val view: AppWidgetHostView
 
@@ -74,19 +84,13 @@ class HostedWidget(private val test: PhoneTest, val home: WidgetHostActivity, si
     fun waitForText(id: Int, expected: String) = test.waitFor("the widget says \"$expected\"") { shows(id) && text(id) == expected }
 
     fun tap(id: Int) {
-        test.waitFor("the widget has ${test.app.resources.getResourceEntryName(id)} to tap") {
-            shows(id) && view.findViewById<View>(id).hasOnClickListeners()
-        }
-        test.onMain { view.findViewById<View>(id).performClick() }
+        // Looks and taps at once: a moment later there can be a new view in its place.
+        test.waitFor("the widget has ${test.app.resources.getResourceEntryName(id)} to tap") { shows(id) && view.findViewById<View>(id).performClick() }
     }
-
-    /** Only on the main thread. */
-    fun taps(id: Int) = view.findViewById<View>(id)?.hasOnClickListeners() == true
 
     /** Subcategories have no fixed places, so they are found by what they say. */
     fun tapSub(name: String) {
-        test.waitFor("the widget has \"$name\" to tap") { sub(name)?.hasOnClickListeners() == true }
-        test.onMain { sub(name)!!.performClick() }
+        test.waitFor("the widget has \"$name\" to tap") { sub(name)?.performClick() == true }
     }
 
     fun sub(name: String): View? = SUBS.asSequence().mapNotNull { view.findViewById<TextView>(it) }
@@ -110,7 +114,7 @@ class HostedWidget(private val test: PhoneTest, val home: WidgetHostActivity, si
     fun picture(part: Int? = null, settle: Long = 700): Bitmap {
         val shot = test.screen(settle)
         val at = IntArray(2)
-        val view = test.onMain { (if (part == null) view else view.findViewById(part)).also { it.getLocationOnScreen(at) } }
+        val view: View = test.onMain { (if (part == null) view else view.findViewById<View>(part)).also { it.getLocationOnScreen(at) } }
         return Bitmap.createBitmap(shot, at[0].coerceAtLeast(0), at[1].coerceAtLeast(0), view.width.coerceAtMost(shot.width - at[0]), view.height.coerceAtMost(shot.height - at[1]))
     }
 
