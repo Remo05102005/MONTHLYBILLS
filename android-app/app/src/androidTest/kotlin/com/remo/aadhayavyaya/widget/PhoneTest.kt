@@ -102,9 +102,18 @@ abstract class PhoneTest {
     fun waitFor(what: String, seconds: Int = 20, check: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + seconds * 1000
         while (!onMain(check)) {
-            if (SystemClock.uptimeMillis() > end) throw AssertionError("Waited $seconds seconds: $what")
+            if (SystemClock.uptimeMillis() > end) throw AssertionError("Waited $seconds seconds: $what. Now: ${onMain { state() }}")
             SystemClock.sleep(50)
         }
+    }
+
+    /** For the message of a failure: what Android shows, and with which settings. */
+    private fun state(): String {
+        fun Context.settings() = "text ${resources.configuration.fontScale}, dark ${isDark(this)}, sideways ${isSideways(this)}"
+        val open = Stage.values().filter { it != Stage.DESTROYED }.flatMap { stage ->
+            screens(stage).map { "${it.javaClass.simpleName} $stage, focus ${it.hasWindowFocus()}, ${it.settings()}" }
+        }
+        return "app ${app.settings()}; " + open.joinToString("; ").ifEmpty { "no screen" }
     }
 
     fun theme(name: String) {
@@ -128,9 +137,19 @@ abstract class PhoneTest {
         // As with a finger. With a keyboard, Android outlines or shades what has the focus.
         instrumentation.setInTouchMode(true)
         app.startActivity(Intent(app, T::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        if (!sideways) turnBack(T::class.java)
         return waitForScreen(T::class.java, "in $theme mode, text size $font, sideways: $sideways") { screen ->
             listOf(screen, app).all { isDark(it) == (theme == "dark") && it.resources.configuration.fontScale == font } && isSideways(screen) == sideways
         }
+    }
+
+    /** Android 15 forgets a turn while no screen of the app is open, and then a new screen is still sideways. */
+    fun turnBack(type: Class<out Activity>) {
+        val screen = waitForScreen(type)
+        if (!onMain { isSideways(screen) }) return
+        instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        turn(landscape = false)
+        waitForScreen(type, "upright again") { !isSideways(it) }
     }
 
     fun isDark(context: Context) =
