@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Texts in the widget get smaller to fit, down to a size that can still be read. -->
+    <!-- Texts in the widget get smaller to fit, down to a size that can still be read. The smallest size is in dp: with a
+         large font in the phone's settings an sp size would be too large for the box, and the text would be cut. -->
     <style name="Widget" />
     <style name="Widget.Text">
         <item name="android:gravity">center</item>
@@ -15,22 +16,20 @@
         <item name="android:textColor">@color/soft</item>
         <item name="android:textSize">15sp</item>
         <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">11sp</item>
+        <item name="android:autoSizeMinTextSize">11dp</item>
         <item name="android:autoSizeMaxTextSize">15sp</item>
     </style>
     <style name="Widget.BoxText.Amount">
         <item name="android:textStyle">bold</item>
-        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
         <item name="android:autoSizeMaxTextSize">18sp</item>
     </style>
     <style name="Widget.TileText" parent="Widget.Text">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">16dp</item>
-        <item name="android:layout_marginStart">1dp</item>
-        <item name="android:layout_marginEnd">1dp</item>
         <item name="android:layout_marginBottom">4dp</item>
         <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMinTextSize">7dp</item>
         <item name="android:autoSizeMaxTextSize">12sp</item>
     </style>
     <style name="Widget.SubText" parent="Widget.Text">
@@ -39,23 +38,53 @@
         <item name="android:paddingStart">4dp</item>
         <item name="android:paddingEnd">4dp</item>
         <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">9sp</item>
-        <item name="android:autoSizeMaxTextSize">14sp</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
+        <item name="android:autoSizeMaxTextSize">16sp</item>
     </style>
     <style name="Widget.ButtonText" parent="Widget.Text">
         <item name="android:textColor">@color/soft</item>
         <item name="android:textStyle">bold</item>
         <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMinTextSize">10dp</item>
         <item name="android:autoSizeMaxTextSize">16sp</item>
     </style>
     <style name="Widget.SavedText" parent="Widget.ButtonText">
+        <item name="android:maxLines">2</item>
+        <item name="android:accessibilityLiveRegion">polite</item>
         <item name="android:textColor">@color/saved_ink</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
+    </style>
+    <!-- The words of the status, for some seconds. Two lines, so that they fit beside the status in every size. -->
+    <style name="Widget.StatusText" parent="Widget.ButtonText">
+        <item name="android:maxLines">2</item>
+        <item name="android:accessibilityLiveRegion">polite</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
+        <item name="android:autoSizeMaxTextSize">15sp</item>
+    </style>
+    <!--
+        How the widget moves. Of the views that a widget may have, only a ProgressBar starts an animated drawable by
+        itself, and the waiting circle of Android itself is made the same way, so it works from Android 8 on in every
+        launcher. The launcher draws it, on its render thread and only while the widget is in view: no alarm, no
+        update and no process of this app is behind it. Where animations are switched off, it stands still.
+        Every property is set here, because the theme that applies to it differs from phone to phone.
+    -->
+    <style name="Widget.Pulse">
+        <item name="android:indeterminate">true</item>
+        <item name="android:indeterminateOnly">true</item>
+        <item name="android:indeterminateTint">@null</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:maxWidth">96dp</item>
+        <item name="android:maxHeight">96dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:background">@null</item>
+        <item name="android:importantForAccessibility">no</item>
     </style>
     <style name="Widget.WaitingText" parent="Widget.Text">
         <item name="android:textColor">@color/soft</item>
         <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
         <item name="android:autoSizeMaxTextSize">12sp</item>
     </style>
 
@@ -64,7 +93,7 @@
         <item name="android:gravity">center_horizontal|bottom</item>
         <item name="android:textStyle">bold</item>
         <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">12sp</item>
+        <item name="android:autoSizeMinTextSize">12dp</item>
         <item name="android:autoSizeMaxTextSize">22sp</item>
     </style>
     <style name="Widget.Title.Start">
@@ -75,7 +104,7 @@
         <item name="android:paddingTop">3dp</item>
         <item name="android:textColor">@color/soft</item>
         <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMinTextSize">10dp</item>
         <item name="android:autoSizeMaxTextSize">14sp</item>
     </style>
     <style name="Widget.Line.Start">

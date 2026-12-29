@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Tells "no internet" from "the server does not answer". Android gives it without a question. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- The key and the queue stay on this phone: no backup to the cloud, and no copy to a new phone. -->
     <application
@@ -57,5 +59,11 @@
         <receiver
             android:name=".TapReceiver"
             android:exported="false" />
+
+        <!-- The check after a tap on the status in the widget. Only the system can start it. -->
+        <service
+            android:name=".StatusJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

@@ -8,8 +8,10 @@ import com.remo.aadhayavyaya.widget.core.Draft
 import com.remo.aadhayavyaya.widget.core.ExpenseQueue
 import com.remo.aadhayavyaya.widget.core.HttpApi
 import com.remo.aadhayavyaya.widget.core.Login
+import com.remo.aadhayavyaya.widget.core.Look
 import com.remo.aadhayavyaya.widget.core.Money
 import com.remo.aadhayavyaya.widget.core.Sender
+import com.remo.aadhayavyaya.widget.core.Status
 import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
@@ -79,6 +81,29 @@ class Store private constructor(context: Context) : Login {
                 .putInt("d.page", d.page)
                 .commit()
         }
+
+    /** What the widget knows about the server. */
+    val status: Status
+        get() = Status(
+            last = Look.entries.firstOrNull { it.name == prefs.getString("s.last", null) } ?: Look.ONLINE,
+            millis = prefs.getInt("s.millis", 0),
+            began = prefs.getLong("s.began", 0),
+            ended = prefs.getLong("s.ended", 0),
+            queued = prefs.getBoolean("s.queued", false),
+        )
+
+    /** One change at a time: the check runs beside the main thread. */
+    @Synchronized
+    fun changeStatus(change: (Status) -> Status) {
+        val s = change(status)
+        prefs.edit()
+            .putString("s.last", s.last.name)
+            .putInt("s.millis", s.millis)
+            .putLong("s.began", s.began)
+            .putLong("s.ended", s.ended)
+            .putBoolean("s.queued", s.queued)
+            .commit()
+    }
 
     /**
      * Puts the form in the queue and empties it, so a second tap finds nothing to save.
