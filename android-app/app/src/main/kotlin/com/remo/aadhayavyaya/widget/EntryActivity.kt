@@ -1,6 +1,7 @@
 package com.remo.aadhayavyaya.widget
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputFilter
@@ -12,6 +13,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.remo.aadhayavyaya.widget.core.Draft
 import com.remo.aadhayavyaya.widget.core.Money
@@ -39,6 +41,7 @@ class EntryActivity : Activity() {
         note = findViewById(R.id.entry_note)
         save = findViewById(R.id.entry_save)
         done = findViewById(R.id.entry_done)
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) buttonsBeside()
 
         val draft = Store.get(this).draft
         findViewById<TextView>(R.id.entry_heading).text = draft.categoryText ?: getString(R.string.entry_title)
@@ -102,6 +105,22 @@ class EntryActivity : Activity() {
         amount.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
             if (now != null) last = now
             else last.post { if (!isFinishing && currentFocus == null) last.requestFocus() }
+        }
+    }
+
+    /** On a phone held sideways, the keyboard leaves too little height for a field above the buttons. */
+    private fun buttonsBeside() {
+        val content = LinearLayout.LayoutParams.WRAP_CONTENT
+        findViewById<LinearLayout>(R.id.entry_form).orientation = LinearLayout.HORIZONTAL
+        findViewById<View>(R.id.entry_fields).layoutParams = LinearLayout.LayoutParams(0, content, 1f)
+        findViewById<View>(R.id.entry_buttons).layoutParams =
+            LinearLayout.LayoutParams(content, content).apply { gravity = Gravity.CENTER_VERTICAL }
+        for (button in listOf(done, save)) {
+            val old = button.layoutParams as LinearLayout.LayoutParams
+            button.layoutParams = LinearLayout.LayoutParams(content, old.height).apply {
+                marginStart = resources.getDimensionPixelSize(R.dimen.entry_gap)
+                gravity = Gravity.CENTER_VERTICAL
+            }
         }
     }
 

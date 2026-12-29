@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The fields scroll if there is little room above the keyboard; the buttons always stay in view. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/entry_form"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:importantForAutofill="noExcludeDescendants"
@@ -8,6 +9,7 @@
     android:padding="@dimen/entry_padding">
 
     <ScrollView
+        android:id="@+id/entry_fields"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -95,6 +97,7 @@
     </ScrollView>
 
     <LinearLayout
+        android:id="@+id/entry_buttons"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:baselineAligned="false"
