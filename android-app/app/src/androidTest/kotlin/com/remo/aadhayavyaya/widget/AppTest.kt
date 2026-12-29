@@ -113,6 +113,8 @@ class AppTest : PhoneTest() {
         screen.touchPage()
         screen.js("location.href = '/second'")
         screen.waitForPage("/second")
+        // The address changes a moment before the page does.
+        screen.waitForJs("location.pathname === '/second' && document.readyState === 'complete' && !!window.phoneBack")
         screen.js("openDialog()")
         pressBack()
         screen.waitForJs("document.title === 'closed'")
