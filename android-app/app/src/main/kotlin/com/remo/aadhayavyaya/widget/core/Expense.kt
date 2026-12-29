@@ -28,7 +28,7 @@ data class Expense(
     val refused get() = refusals >= MAX_REFUSALS
 
     /** Such as "₹45 Milk". */
-    val label get() = Money.rupees(amount) + " " + (sub?.takeIf { it != Categories.OTHER } ?: category)
+    val label get() = Money.rupees(amount) + " " + (sub ?: category)
 
     /** The body of the request. */
     fun body(key: String): String = JSONObject()

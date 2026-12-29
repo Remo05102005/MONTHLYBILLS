@@ -9,7 +9,7 @@ data class Account(val uid: String, val categories: List<Category>)
 
 object Categories {
     const val OTHERS = "Others"
-    /** The subcategory of Others that means "none of my own": the note says what it was for. */
+    /** The subcategory of Others that asks for a name to be typed, used for this one expense and not kept. */
     const val OTHER = "Other"
 
     /** The app's own list (src/constants/categories.js), used until the account sends the person's. */

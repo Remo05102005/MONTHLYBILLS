@@ -99,14 +99,32 @@ class DraftTest {
     }
 
     @Test
-    fun `for others the note says what it was for`() {
-        val other = Draft().pick("Others").pickSub("Other").type("60")
-        val named = other.write("60", "haircut").save()
-        assertEquals("haircut", named.sub)
-        assertNull(named.description)
-        assertEquals("₹60 haircut", named.label)
-        assertEquals("Other", other.save().sub)
-        assertEquals("₹60 Others", other.save().label)
+    fun `other under others asks for a name that is used once`() {
+        val others = Draft().pick("Others").type("60")
+        assertTrue("its only subcategory is not picked by itself", others.needsSub(all))
+        assertTrue(others.asksForName("Other"))
+        assertEquals("a tap alone does not pick it", others, others.pickSub("Other"))
+        val named = others.nameOther("  hair \n cut ").write("60", "with tip")
+        assertEquals("Others, hair cut", named.categoryText)
+        assertTrue(named.ready(all))
+        val e = named.save()
+        assertEquals("hair cut", e.sub)
+        assertEquals("the note stays apart", "with tip", e.description)
+        assertEquals("₹60 hair cut", e.label)
+        assertTrue("it can be picked again", named.openCategory(all).needsSub(all))
+    }
+
+    @Test
+    fun `without a name other is not picked`() {
+        val others = Draft().pick("Others").type("60")
+        assertNull(others.nameOther("  ").sub)
+        assertFalse(others.nameOther("x").nameOther("").ready(all))
+        assertEquals(100, others.nameOther("n".repeat(150)).sub!!.length)
+        val own = listOf(Category("Others", listOf("Other", "Gifts")))
+        assertEquals("Gifts", others.pickSub("Gifts").sub)
+        assertTrue(others.pickSub("Gifts").ready(own))
+        assertFalse("only under Others", Draft().pick("Petrol").asksForName("Other"))
+        assertNull(Draft().pick("Petrol").nameOther("x").sub)
     }
 
     @Test

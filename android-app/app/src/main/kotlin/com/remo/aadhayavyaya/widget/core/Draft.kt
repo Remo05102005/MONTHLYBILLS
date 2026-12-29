@@ -35,7 +35,14 @@ data class Draft(
 
     fun pick(name: String) = copy(category = name, sub = null, saved = null, page = 0)
 
-    fun pickSub(name: String) = copy(sub = name, saved = null, page = 0)
+    /** "Other" under Others is no subcategory of its own: it asks for a name, see [nameOther]. */
+    fun asksForName(sub: String) = category == Categories.OTHERS && sub == Categories.OTHER
+
+    fun pickSub(name: String) = if (asksForName(name)) this else copy(sub = name, saved = null, page = 0)
+
+    /** The name that was typed for "Other". Without one, the subcategory is still to be picked. */
+    fun nameOther(text: String) =
+        if (category != Categories.OTHERS) this else copy(sub = clean(text).ifEmpty { null }, saved = null, page = 0)
 
     /** A tap on the Category box: from the subcategories back to all categories, else to the subcategories again. */
     fun openCategory(categories: List<Category>) =
@@ -45,27 +52,23 @@ data class Draft(
 
     fun write(amount: String, note: String) = copy(
         amount = if (isAmount(amount)) amount else this.amount,
-        note = cut(note.trim().replace(Regex("\\s+"), " ")),
+        note = clean(note),
         saved = null,
     )
 
     fun withoutSaved() = copy(saved = null)
 
     /** Only for a form that is [ready]. */
-    fun toExpense(uid: String?, now: Instant, zone: ZoneId, random: Int): Expense {
-        // As in the app: for Others with "Other", the note says what it was for and becomes the subcategory.
-        val noteIsSub = category == Categories.OTHERS && sub == Categories.OTHER && note.isNotEmpty()
-        return Expense(
-            id = Expense.id(now, random),
-            month = Expense.month(now, zone),
-            uid = uid,
-            category = requireNotNull(category),
-            sub = (if (noteIsSub) note else sub)?.let { cut(it) },
-            description = if (noteIsSub || note.isEmpty()) null else cut(note),
-            amount = Money.plain(requireNotNull(Money.parse(amount))),
-            date = Expense.date(now),
-        )
-    }
+    fun toExpense(uid: String?, now: Instant, zone: ZoneId, random: Int) = Expense(
+        id = Expense.id(now, random),
+        month = Expense.month(now, zone),
+        uid = uid,
+        category = requireNotNull(category),
+        sub = sub?.let { cut(it) },
+        description = note.ifEmpty { null },
+        amount = Money.plain(requireNotNull(Money.parse(amount))),
+        date = Expense.date(now),
+    )
 
     companion object {
         /** The most that the database takes for a subcategory; notes are kept to the same length. */
@@ -75,6 +78,8 @@ data class Draft(
 
         /** Whether the Amount box takes [text]: also half typed, such as "12.". */
         fun isAmount(text: String) = AMOUNT.matches(text)
+
+        private fun clean(text: String) = cut(text.trim().replace(Regex("\\s+"), " ")).trim()
 
         /** Cuts to [TEXT_LENGTH] characters without cutting an emoji in two. */
         fun cut(text: String): String = when {
