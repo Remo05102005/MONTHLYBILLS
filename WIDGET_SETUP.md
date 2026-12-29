@@ -28,6 +28,9 @@ Check the rest while you are there: `users/$uid` should be readable and writable
 only by its owner (`auth != null && auth.uid === $uid`). If any signed-in user can
 read all of `users`, they can also read the widget keys stored in it.
 
+`database.rules.json` holds the complete rules as they were published on 29 December 2026. Change the rules there
+first, then publish them, so that there is always a copy.
+
 ## 2. The Android app
 
 GitHub Actions builds the app from `android-app/` on every branch that changes it, and commits it to that branch

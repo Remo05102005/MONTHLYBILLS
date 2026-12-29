@@ -51,7 +51,9 @@ export const saveConversation = async (userId, sessionId, query, response, timel
     }
     
     const sessionData = sessionSnapshot.val();
-    const nextConversationNumber = (sessionData.conversationCount || 0) + 1;
+    // Also look at the messages themselves: if an earlier save stopped halfway, the count is one behind.
+    const saved = Object.keys(sessionData.conversations || {}).map(Number).filter(Number.isFinite);
+    const nextConversationNumber = Math.max(sessionData.conversationCount || 0, ...saved) + 1;
     
     // Save conversation with serial number
     const conversationRef = ref(realtimeDb, `users/${userId}/sessions/${sessionId}/conversations/${nextConversationNumber}`);

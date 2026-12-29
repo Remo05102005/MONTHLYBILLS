@@ -86,5 +86,6 @@ const downloadFile = (file) => {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // Not at once: some browsers are still reading the file then, and the backup would be empty.
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 };
