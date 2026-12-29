@@ -154,10 +154,12 @@
     told = look;
   };
   const soon = () => { if (!timer) timer = setTimeout(tell, 250); };
-  document.addEventListener('DOMContentLoaded', () => {
+  const watch = () => {
     new MutationObserver(soon).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
     soon();
-  });
+  };
+  if (document.body) watch();
+  else document.addEventListener('DOMContentLoaded', watch);
   document.addEventListener('transitionend', soon, true);
   document.addEventListener('visibilitychange', soon);
   window.addEventListener('resize', soon);

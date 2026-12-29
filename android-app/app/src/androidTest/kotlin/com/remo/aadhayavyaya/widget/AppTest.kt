@@ -19,8 +19,7 @@ import java.util.concurrent.TimeUnit
 /** The app that shows the web app, with a small page in its place (FakeServer), and the window that updates it. */
 class AppTest : PhoneTest() {
     /** The emulators with an old Android also have the web view of that time, and no Play Store to renew it. */
-    private val fits = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
-        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+    private val fits = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
 
     private fun AppActivity.web() = findViewById<ViewGroup>(R.id.page).getChildAt(0) as WebView?
 
