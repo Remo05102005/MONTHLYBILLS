@@ -29,11 +29,15 @@ const WeightHabits = ({ uid, daily }) => {
 
   const save = async () => {
     const data = {};
+    const stored = (daily && daily[todayKey]) || {};
     FIELDS.forEach((f) => {
       const n = parseFloat(vals[f.key]);
-      // null removes the stored value when the field was cleared
-      data[f.key] = !Number.isNaN(n) && n >= 0 ? n : null;
+      if (!Number.isNaN(n) && n >= 0) data[f.key] = n;
+      // null removes the stored value when the field was cleared. An empty field that never showed
+      // a value is left alone: today's values may not have loaded yet.
+      else if (stored[f.key] !== undefined) data[f.key] = null;
     });
+    if (!Object.keys(data).length) return;
     try {
       await saveDailyLog(uid, todayKey, data);
       setMsg({ s: 'success', t: "Today's habits saved ✅" });

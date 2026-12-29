@@ -50,6 +50,8 @@ export const updateData = async (path, data) => {
 // Delete a record
 export const deleteData = async (path) => {
   try {
+    // An empty id at the end would delete the whole list that it belongs to.
+    if (!path || /\/\s*$|\/\//.test(path)) throw new Error('Nothing to delete at this path');
     const reference = ref(realtimeDb, path);
     await remove(reference);
     return true;
