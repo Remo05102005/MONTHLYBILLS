@@ -5,7 +5,7 @@ import { getCustomSubcategories } from '../firebase/customSubcategories';
 import { addTransactionToDB, fetchTransactionsByDateRange, fetchTransactionsForMonth, updateTransactionInDB } from '../firebase/transactions';
 import { getPlan } from '../firebase/plan';
 import { withTimeLimit } from '../firebase/widget';
-import { billsOfMonth, budgetProgress } from '../utils/monthPlan';
+import { budgetProgress } from '../utils/monthPlan';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
 
 // What the assistant can do. Each tool has a description for the model, which picks by itself.
@@ -216,10 +216,10 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
       }),
     },
     {
-      label: 'Checking your budget and bills',
+      label: 'Checking your budget',
       declaration: {
-        name: 'budget_and_bills',
-        description: 'The monthly budget with what is spent and left, and the regular bills with what is paid, unpaid or late, for this month.',
+        name: 'monthly_budget',
+        description: 'The budget of this month, in total and by category, with what is spent and left.',
       },
       run: async () => {
         const today = now();
@@ -232,9 +232,6 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         return {
           budget: whole ? { ...limits(whole), days_left: whole.daysLeft } : 'No monthly budget is set',
           category_budgets: categories.map(limits),
-          bills: billsOfMonth(plan, records, today, today).map((bill) => ({
-            name: bill.name, amount: bill.amount, due: format(bill.due, 'yyyy-MM-dd'), paid: bill.paid, late: bill.late,
-          })),
         };
       },
     },

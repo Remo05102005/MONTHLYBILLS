@@ -90,12 +90,11 @@ describe('tools', () => {
     expect(JSON.stringify(result)).not.toContain('secret');
   });
 
-  test('the budget and the bills of this month can be read', async () => {
-    mockTree.users.u1.plan = { budgets: { total: 10000, categories: { Milk: 100 } }, bills: { x: { name: 'Rent', amount: 9000, dueDay: 5 }, y: { name: 'Gas', amount: 900, dueDay: 10 } } };
-    const result = await tool('budget_and_bills').run({});
+  test('the budget of this month can be read', async () => {
+    mockTree.users.u1.plan = { budgets: { total: 10000, categories: { Milk: 100 } } };
+    const result = await tool('monthly_budget').run({});
     expect(result.budget).toMatchObject({ limit: 10000, spent: 9150.3, left: 849.7, days_left: 16 });
     expect(result.category_budgets).toEqual([{ name: 'Milk', limit: 100, spent: 150.3, left: -50.3 }]);
-    expect(result.bills.map((b) => [b.name, b.paid, b.late])).toEqual([['Rent', true, false], ['Gas', false, true]]);
   });
 
   test.each([
