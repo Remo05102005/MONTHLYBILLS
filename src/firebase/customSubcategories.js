@@ -71,56 +71,41 @@ export const saveCustomSubcategory = async (uid, category, subcategory) => {
   }
 };
 
+/** The names of a category, oldest first. Old versions of the app kept several records for one name: the latest counts. */
+const toNames = (data) => Object.entries(data || {}).map(([key, record]) => {
+  if (typeof record === 'object' && record.name) return { name: record.name, createdAt: record.createdAt || new Date().toISOString() };
+  const latest = typeof record === 'object' && Object.values(record)
+    .filter((one) => one && one.name)
+    .sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt))[0];
+  return latest ? { name: latest.name, createdAt: latest.createdAt } : { name: key, createdAt: new Date().toISOString() };
+}).sort((x, y) => new Date(x.createdAt) - new Date(y.createdAt));
+
+/** The names as this phone last saw them, at once. Undefined if it does not know them. */
+export const lastSeenSubcategories = (uid, category) => {
+  try {
+    const last = lastSeen(uid, `customSubcategories/${category}`);
+    return last && toNames(last.value);
+  } catch (error) {
+    console.error('The saved copy could not be read:', error);
+    return undefined;
+  }
+};
+
+/** Loads the names of all categories once, in one question, so that the form shows them without waiting. It never throws. */
+export const getSubcategoriesReady = async (uid, categories) => {
+  if (categories.every((category) => lastSeenSubcategories(uid, category))) return;
+  try {
+    const all = await getAllCustomSubcategories(uid);
+    categories.forEach((category) => learn(uid, `customSubcategories/${category}`, all[category] ?? null));
+  } catch {
+    // The form asks for itself.
+  }
+};
+
 // Get custom subcategories for a specific category
 export const getCustomSubcategories = async (uid, category) => {
   try {
-    const data = await readCategory(uid, category);
-    if (data) {
-      // The subcategory names are the keys at this level (e.g., "Banana", "Mango")
-      const subcategoryNames = Object.keys(data);
-      
-      // For each subcategory name, get the latest record to extract the name and createdAt
-      const processedSubcategories = await Promise.all(
-        subcategoryNames.map(async (subcatName) => {
-          const subcatData = data[subcatName];
-          
-          // If it's already a simple object with name and createdAt
-          if (typeof subcatData === 'object' && subcatData.name) {
-            return {
-              name: subcatData.name,
-              createdAt: subcatData.createdAt || new Date().toISOString()
-            };
-          }
-          // If it's an object with auto-generated keys, get the latest one
-          else if (typeof subcatData === 'object') {
-            const records = Object.values(subcatData);
-            if (records.length > 0) {
-              // Sort by createdAt and get the latest
-              const latestRecord = records
-                .filter(record => record && record.name)
-                .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
-              
-              if (latestRecord) {
-                return {
-                  name: latestRecord.name,
-                  createdAt: latestRecord.createdAt
-                };
-              }
-            }
-          }
-          
-          // Fallback
-          return {
-            name: subcatName,
-            createdAt: new Date().toISOString()
-          };
-        })
-      );
-      
-      // Sort by creation date
-      return processedSubcategories.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-    }
-    return [];
+    return toNames(await readCategory(uid, category));
   } catch (error) {
     console.error('Error getting custom subcategories:', error);
     throw error;

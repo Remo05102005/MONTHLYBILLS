@@ -158,8 +158,9 @@ const drop = (uid, path, mark) => {
 /**
  * Runs `save`, and keeps the change on the phone until it is done.
  * change: { to, also, isNew }, or { changes } for some fields of a record. null deletes.
+ * onKept is called as soon as the change is safe on the phone. From then on nobody has to wait for the internet.
  */
-export const saveSafely = async (uid, path, { to, changes, also, isNew }, save) => {
+export const saveSafely = async (uid, path, { to, changes, also, isNew, onKept }, save) => {
   const from = isNew ? null : recordBefore(uid, path);
   // Never seen on this phone: it could not be told apart from a newer one, so nothing is kept.
   if (from === undefined) return save();
@@ -169,6 +170,7 @@ export const saveSafely = async (uid, path, { to, changes, also, isNew }, save) 
   const name = `${uid}/${path}`;
   const mark = keep(uid, path, { from, to: next, also });
   begin(name);
+  if (read(uid)[path]?.mark === mark) onKept?.(); // not if the phone's storage is full or switched off
   try {
     await (isEarlierWaiting ? update(ref(realtimeDb, `users/${uid}`), { [path]: next, ...also }) : save());
   } catch (error) {

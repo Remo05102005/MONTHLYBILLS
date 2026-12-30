@@ -218,12 +218,38 @@ describe('agent', () => {
     expect((await run()).text).toBe('The answer');
   });
 
+  test('a full answer beside the charts is not replaced by a closing line, and a cut one says so', async () => {
+    const both = calls(['suggest_next', { questions: ['More?'] }]);
+    both.content.parts.unshift({ text: 'You spent most on rent, and here is why.' });
+    mockModel.mockResolvedValueOnce(both).mockResolvedValueOnce(text('That is all.'));
+    expect((await run()).text).toBe('You spent most on rent, and here is why.');
+    mockModel.mockResolvedValueOnce({ ...text('A long story. '.repeat(30)), finishReason: 'MAX_TOKENS' });
+    expect((await run()).text).toMatch(/^A long story.*….*cut/s);
+  });
+
+  test('tells what it is doing, with what it found, and strange arguments do not stop it', async () => {
+    const steps = [];
+    const first = calls(['summarize_transactions', { ...june, category: 'Milk' }], ['summarize_transactions', { start_date: 5 }], ['ask_helper', { helper: 'nobody' }]);
+    first.content.parts.unshift({ text: 'Let me look at June.' });
+    mockModel.mockResolvedValueOnce(first).mockResolvedValueOnce(calls(milk)).mockResolvedValueOnce(text('Done'));
+    await run({ onStep: (step) => steps.push(step), confirm: async () => false });
+    const last = Object.values(Object.fromEntries(steps.map((s) => [s.id, s])));
+    expect(last.map((s) => [s.state, s.label, s.detail, s.found])).toEqual([
+      ['said', 'Let me look at June.', undefined, undefined],
+      ['done', 'Adding up your records', '1 Jun 2026 to 30 Jun 2026, Milk', '2 entries, ₹150.3 spent'],
+      ['failed', 'Adding up your records', '', undefined],
+      ['failed', 'Studying this more closely', '', undefined],
+      ['failed', 'Preparing the record', '', 'not saved'],
+    ]);
+    expect(steps.filter((s) => s.id === 2).map((s) => s.state)).toEqual(['doing', 'done']);
+  });
+
   test('a helper works on its own, cannot write or ask others, and its results can be shown', async () => {
     let tried;
     mockModel.mockImplementation(async (request) => {
       if (request.job === 'think') {
         const names = request.tools[0].functionDeclarations.map((d) => d.name);
-        expect(names).toEqual(['summarize_transactions', 'find_transactions', 'list_categories']);
+        expect(names).toEqual(['summarize_transactions', 'find_transactions', 'list_categories', 'list_todos', 'weight_history']);
         if (request.contents.length === 1) {
           expect(request.contents[0].parts[0].text).toBe('Study June');
           return calls(['summarize_transactions', { ...june, group_by: 'category' }], milk);
@@ -246,6 +272,49 @@ describe('agent', () => {
     expect(JSON.stringify(mockTree)).toBe(before);
   });
 
+  test.each(["I'm looking into it.", 'Let me check your June spending…', 'One moment please', 'Nenu chustunnanu', 'Bir dakika'])('a promise is not an answer: %s', async (promise) => {
+    const steps = [];
+    mockModel.mockResolvedValueOnce(text(promise)).mockResolvedValueOnce(calls(['summarize_transactions', june])).mockResolvedValueOnce(text('You spent ₹9,150.30'));
+    expect((await run({ onStep: (s) => steps.push(s) })).text).toBe('You spent ₹9,150.30');
+    expect(steps[0]).toMatchObject({ state: 'said', label: promise });
+    expect(mockModel.mock.calls[1][0].contents[2].parts[0].text).toMatch(/DONE/);
+  });
+
+  test('a promise after a look, or beside a chart, is not the end either', async () => {
+    const beside = calls(['suggest_next', { questions: ['More?'] }]);
+    beside.content.parts.unshift({ text: 'Let me put that on a chart so that you can see all of it at once' });
+    mockModel
+      .mockResolvedValueOnce(calls(['summarize_transactions', june]))
+      .mockResolvedValueOnce(text("Now I'll compare it with May."))
+      .mockResolvedValueOnce(beside)
+      .mockResolvedValueOnce(text('May was lower.'));
+    expect((await run()).text).toBe('May was lower.');
+  });
+
+  test('a short real answer stays, also when the question whether it is done gets no reply', async () => {
+    mockModel.mockResolvedValueOnce(text('Namaste!')).mockResolvedValueOnce(text('DONE.'));
+    expect((await run()).text).toBe('Namaste!');
+    mockModel.mockResolvedValueOnce(text('Namaste!')).mockRejectedValueOnce(new Error('busy'));
+    expect((await run()).text).toBe('Namaste!');
+    mockModel.mockResolvedValueOnce(text('Which month?'));
+    expect((await run()).text).toBe('Which month?');
+  });
+
+  test('a model that only promises gives a clear message, not a promise', async () => {
+    mockModel.mockResolvedValue(text('I am looking into it'));
+    await expect(run()).rejects.toThrow('AI: unfinished');
+    expect(mockModel).toHaveBeenCalledTimes(4);
+  });
+
+  test('helpers that use up their calls leave the assistant enough to answer', async () => {
+    mockModel.mockImplementation(async ({ job, contents, toolConfig }) => {
+      if (job === 'think') return calls(['list_categories', {}]);
+      if (toolConfig || contents.length > 1) return text('This is what I found.');
+      return calls(...Array(6).fill(['ask_helper', { helper: 'researcher', task: 'x' }]));
+    });
+    expect((await run()).text).toBe('This is what I found.');
+  });
+
   test('two changes at once are asked one after the other', async () => {
     let open = 0;
     const confirm = async () => { open += 1; expect(open).toBe(1); await new Promise((r) => setTimeout(r, 5)); open -= 1; return true; };
@@ -259,14 +328,14 @@ describe('agent', () => {
       ? calls(['list_categories', {}])
       : calls(...Array(6).fill(['ask_helper', { helper: 'savings_coach', task: 'x' }]))));
     await expect(run()).rejects.toThrow('AI: failed');
-    expect(mockModel.mock.calls.length).toBeLessThanOrEqual(16);
+    expect(mockModel.mock.calls.length).toBeLessThanOrEqual(40);
   });
 
   test('it ends, also when the model never stops calling tools', async () => {
     mockModel.mockResolvedValue(calls(['list_categories', {}]));
     await expect(run()).rejects.toThrow('AI: failed');
-    expect(mockModel).toHaveBeenCalledTimes(8);
-    expect(mockModel.mock.calls[7][0].toolConfig.functionCallingConfig.mode).toBe('NONE');
+    expect(mockModel).toHaveBeenCalledTimes(20);
+    expect(mockModel.mock.calls[19][0].toolConfig.functionCallingConfig.mode).toBe('NONE');
   });
 });
 
@@ -301,11 +370,30 @@ describe('chat', () => {
     expect(document.querySelector('strong').textContent).toBe('₹50');
     expect(Object.values(mockTree.users.u1.sessions)[0].conversations[1].response).toBe('Added **₹50** for milk');
 
-    mockModel.mockResolvedValueOnce(text('Second answer'));
+    mockModel.mockResolvedValueOnce(text('Second answer')).mockResolvedValueOnce(text('DONE'));
     await type('and now?');
     await click('Send');
     expect(document.body.textContent).toContain('Second answer');
-    expect(mockModel.mock.calls[2][0].contents).toHaveLength(3);
+    expect(mockModel.mock.calls[2][0].contents.slice(0, 3).map((c) => c.parts[0].text)).toEqual(['Add ₹50 for milk today', 'Added **₹50** for milk', 'and now?']);
+  });
+
+  test('shows what it is doing while it works, then the answer with its lists and headings', async () => {
+    let answer;
+    mockModel
+      .mockResolvedValueOnce(calls(['summarize_transactions', june]))
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    await type('explain June');
+    await click('Send');
+    expect(document.body.textContent).toContain('4 entries, ₹9,150.3 spent, ₹50,000 income');
+    expect(document.querySelector('[role=status]').textContent).toBe('Putting the answer together…');
+    await act(async () => answer(text('Mostly rent.\n\n### Why\n- **Rent** ₹9,000\n1. Pay early')));
+    await settle();
+    expect(document.querySelector('[role=status]')).toBeNull();
+    expect([...document.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Why']);
+    expect(document.body.textContent).toContain('•Rent ₹9,000');
+    expect(document.body.textContent).not.toContain('###');
+    await click('1 step in 1 s');
+    expect(document.body.textContent).toContain('1 Jun 2026 to 30 Jun 2026');
   });
 
   test('a chart is drawn, kept with the chat, and there again when the chat is opened', async () => {
@@ -337,7 +425,7 @@ describe('chat', () => {
     expect(document.body.textContent).not.toContain('Show older chats');
     await act(async () => [...document.querySelectorAll('[role=button]')].find((b) => b.textContent.startsWith('Chat 49')).click());
     await settle();
-    mockModel.mockResolvedValueOnce(text('Third'));
+    mockModel.mockResolvedValueOnce(text('Third')).mockResolvedValueOnce(text('DONE'));
     await type('q3');
     await click('Send');
     const chat = mockTree.users.u1.sessions.a49;
@@ -353,10 +441,10 @@ describe('chat', () => {
     await click('Send');
     expect(document.querySelector('[role=alert]').textContent).toBe('AI: key_refused');
     expect(document.querySelector('textarea[aria-label="Your message"]').value).toBe('total?');
-    mockModel.mockResolvedValueOnce(text('Fine'));
+    mockModel.mockResolvedValueOnce(text('Fine')).mockResolvedValueOnce(text('DONE'));
     await click('Send');
     expect(document.body.textContent).toContain('Fine');
-    expect(mockModel.mock.calls[1][0].contents).toHaveLength(1);
+    expect(mockModel.mock.calls[1][0].contents.slice(0, 2).map((c) => c.parts[0].text)).toEqual(['total?', 'Fine']);
   });
 
   test('Stop at the question whether to save means no', async () => {

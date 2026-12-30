@@ -23,9 +23,11 @@ const MODELS = {
 const LIST_AGE = 10 * 60 * 1000;
 const MAX_BODY = 400_000;
 const TIME_LIMIT = 50_000; // Netlify ends a function after 60 seconds
-const DAY_LIMIT = 100; // answers of a model for one person a day; one question takes about 2 to 5
+const DAY_LIMIT = 300; // answers of a model for one person a day; one question takes about 2 to 10
 const STORE_LIMIT = 1500; // when the counter is slow or broken, the question goes through
-const TRY_LIMIT = 12_000; // for one model: some take the question and never answer
+const TRY_LIMIT = 20_000; // for one model: some take the question and never answer. A long answer takes several seconds
+// How much a model thinks first. Left out, the lite models think as little as they can and answer in a few words.
+const THINKING = { chat: 'low', think: 'medium' };
 const SILENT_FOR = 10 * 60 * 1000; // so long a model that did not answer is asked last
 
 const headers = {
@@ -128,16 +130,17 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
 
     if (!(await countOne(openStore, uid))) return reply(429, { error: 'day_used' });
 
-    const payload = JSON.stringify({
+    const job = body.job === 'think' ? 'think' : 'chat';
+    const payload = (thinking) => JSON.stringify({
       contents: body.contents,
       ...(body.systemInstruction && { systemInstruction: body.systemInstruction }),
       ...(body.tools && { tools: body.tools }),
       ...(body.toolConfig && { toolConfig: body.toolConfig }),
-      generationConfig: { maxOutputTokens: 8192 },
+      generationConfig: { maxOutputTokens: 8192, ...(thinking && { thinkingConfig: { thinkingLevel: THINKING[job] } }) },
     });
     const base = baseOf(env);
     // One question stays with the model that began it, as far as possible: models sign their own steps.
-    const wanted = body.job === 'think' ? MODELS.think : MODELS.chat;
+    const wanted = MODELS[job];
     const rank = (name) => (Date.now() - (silent.get(name) ?? -Infinity) < SILENT_FOR ? 2 : name === body.model ? 0 : 1);
     const models = [...wanted].sort((a, b) => rank(a) - rank(b));
     const end = Date.now() + TIME_LIMIT;
@@ -148,12 +151,15 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
       if (left < 1000) break;
       const signal = AbortSignal.timeout(Math.min(tryLimit, left));
       try {
-        const response = await fetchGemini(`${base}/v1beta/models/${model}:generateContent`, {
+        const send = (thinking) => fetchGemini(`${base}/v1beta/models/${model}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-          body: payload,
+          body: payload(thinking),
           signal,
         });
+        let response = await send(true);
+        // A model that does not know this way of thinking still has to answer.
+        if (response.status === 400) response = await send(false);
         if (response.ok) {
           const data = await response.json();
           silent.delete(model);

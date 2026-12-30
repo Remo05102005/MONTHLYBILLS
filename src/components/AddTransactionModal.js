@@ -114,7 +114,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
       <SaveBar
         amount={form.amount}
         saving={form.saving}
-        isEdit={!!initialData}
+        isEdit={!!initialData?.id}
         accent={accent}
         onAccent={onAccent}
         onSave={form.handleSave}
