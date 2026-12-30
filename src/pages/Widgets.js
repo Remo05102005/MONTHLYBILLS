@@ -7,6 +7,7 @@ import {
 import { alpha } from '@mui/material/styles';
 import { useAuth } from '../contexts/AuthContext';
 import { ANDROID_APP_URL, ANDROID_VERSION_URL } from '../constants/widget';
+import { androidAppVersion } from '../utils/androidApp';
 import { getWidgets, revokeAllWidgets, revokeWidget, withTimeLimit } from '../firebase/widget';
 import useOnReturn from '../hooks/useOnReturn';
 import WidgetPreview, { widgetSizes } from '../components/WidgetPreview';
@@ -21,8 +22,8 @@ const getDevice = () => {
 
 const steps = [
   'Download the app and open the file to install it. If your phone asks, allow installs from your browser.',
-  'Open the app and tap Connect.',
-  'Tap "Add widget to Home screen".',
+  'Open the app and sign in. Everything from this website is in it.',
+  'In the app, open Widgets and tap "Add widget to Home screen". Then tap Connect on the widget.',
 ];
 
 const Section = ({ id, title, children }) => (
@@ -114,9 +115,30 @@ const useAppVersion = () => {
   return version;
 };
 
+// In the Android app itself there is nothing to download. It takes these addresses itself (core/Link.kt).
+function InTheApp({ version }) {
+  return (
+    <Section id="add-widget" title="Add widget">
+      <Typography>Put the widget on your Home screen, then tap Connect on it.</Typography>
+      <Button fullWidth size="large" variant="contained" href="aadhayavyaya://add-widget" sx={{ mt: 2 }}>
+        Add widget to Home screen
+      </Button>
+      <Button fullWidth size="large" variant="outlined" href="aadhayavyaya://widget" sx={{ mt: 1.5 }}>
+        Widget settings
+      </Button>
+      <Button fullWidth size="large" href="aadhayavyaya://update" sx={{ mt: 1.5 }}>
+        Check for app updates
+      </Button>
+      <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 1 }}>Version {version}</Typography>
+    </Section>
+  );
+}
+
 function AddWidget() {
   const device = getDevice();
   const version = useAppVersion();
+  const inApp = androidAppVersion();
+  if (inApp) return <InTheApp version={inApp} />;
   if (!ANDROID_APP_URL) {
     return (
       <Section id="add-widget" title="Add widget">
@@ -152,7 +174,7 @@ function AddWidget() {
       {device !== 'apple' && (
         <>
           <Button fullWidth size="large" variant="contained" href={ANDROID_APP_URL} sx={{ mt: 2.5 }}>
-            Download the widget app
+            Download the Android app
           </Button>
           {version && (
             <Typography variant="body2" color="text.secondary" align="center" sx={{ mt: 1 }}>Version {version}</Typography>
@@ -160,7 +182,8 @@ function AddWidget() {
           <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider' }}>
             <Typography component="h3" sx={{ fontWeight: 600, mb: 0.5 }}>Have an older version?</Typography>
             <Typography variant="body2" color="text.secondary">
-              Download the app and open the file to install it over the old one. Your widget stays connected.
+              From version 1.2 on, the app updates itself. For an older one, download the app and open the file to
+              install it over the old one.
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
               If Android refuses, first check in the old app that nothing is waiting to be sent. Then uninstall it,

@@ -70,13 +70,13 @@ jobs:
           ./gradlew --no-daemon assembleRelease
           mkdir -p ../public/download
           cp app/build/outputs/apk/release/app-release.apk ../public/download/aadhayavyaya-widget.apk
-          code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          code=$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts)
           name=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
           printf '{"versionCode":%s,"versionName":"%s"}\n' "$code" "$name" > ../public/download/version.json
       - name: Commit
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "Remo05102005"
+          git config user.email "123799293+Remo05102005@users.noreply.github.com"
           git add public/download
           git commit -m "build: Android widget app for the download button"
           git push

@@ -8,6 +8,10 @@ pictures=$(cd "$1" && pwd)
 cd "$(dirname "$0")/../../.."
 app=com.remo.aadhayavyaya.widget
 
+# First the same app as a much newer version, for the test of an update.
+newer=$(mktemp -d)/newer.apk
+./gradlew --no-daemon -PtestServer=http://127.0.0.1:8099 -PtestVersion=9999 assembleDebug
+cp app/build/outputs/apk/debug/app-debug.apk "$newer"
 ./gradlew --no-daemon -PtestServer=http://127.0.0.1:8099 assembleDebug assembleDebugAndroidTest
 
 adb wait-for-device
@@ -49,7 +53,7 @@ tests -e notClass "$app.RestartTest"
 # Saved offline, killed twice (once by the tests' end, once as an app that a person has opened), and still there.
 tests -e class "$app.RestartTest#first"
 for time in 1 2; do
-  adb shell am start -W -n "$app/.MainActivity"
+  timeout 60 adb shell am start -W -n "$app/.AppActivity" || result=1 # it never answers if the app crashes
   sleep 3
   [ "$time" = 1 ] && adb shell "run-as $app kill -9 \$(pidof $app)" && sleep 2
 done
@@ -62,7 +66,18 @@ if [ "$(adb shell "run-as $app cat files/queue" | grep -c Eggs)" != 1 ]; then
 fi
 tests -e class "$app.RestartTest#second"
 
+# Before the update, which has other pictures.
 adb exec-out "run-as $app tar -c -C files pictures" | tar -x -C "$pictures" --strip-components=1
+python3 app/src/androidTest/update.py "$newer" "$pictures" || result=1
+
+# The real web app, only to look at: its login page. Nobody signs in here.
+./gradlew --no-daemon assembleDebug
+adb uninstall "$app" > /dev/null 2>&1 || true
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+timeout 60 adb shell am start -W -n "$app/.AppActivity" || result=1 # it never answers if the app crashes
+sleep 20
+screenshot page-6-real-web-app
+
 adb logcat -d -b crash > "$pictures/crashes.txt"
 ls -l "$pictures"
 exit "$result"

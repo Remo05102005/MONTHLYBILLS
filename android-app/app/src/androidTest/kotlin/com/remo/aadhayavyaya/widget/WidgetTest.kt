@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.SystemClock
+import android.view.ViewGroup
+import android.webkit.WebView
 import com.remo.aadhayavyaya.widget.core.Draft
 import com.remo.aadhayavyaya.widget.core.WidgetSize
 import org.junit.Assert.assertEquals
@@ -74,6 +76,23 @@ class WidgetTest : PhoneTest() {
             sheet("widget-6-saved-offline-$theme", widget) { widget.shows(R.id.saved_text) }
             widget.remove()
         }
+    }
+
+    @Test
+    fun picturesOfANewVersion() {
+        connect()
+        val server = startServer().apply { newest = 9_999 }
+        store.askForUpdate()
+        server.close()
+        for (theme in themes) {
+            fill(Draft("Milk", null, "45"))
+            val widget = widget(WidgetSize.SMALL, theme)
+            sheet("widget-8-new-version-$theme", widget) { widget.shows(R.id.new_version) && widget.shows(R.id.status) && widget.shows(R.id.save_text) }
+            widget.remove()
+        }
+        val widget = widget(WidgetSize.WIDE)
+        widget.tap(R.id.new_version)
+        waitForScreen(UpdateActivity::class.java)
     }
 
     private fun sheet(name: String, widget: HostedWidget, ready: () -> Boolean) {
@@ -207,7 +226,7 @@ class WidgetTest : PhoneTest() {
     fun connectOpensTheLogin() {
         startServer(connected = false)
         val browser = Instrumentation.ActivityMonitor(
-            IntentFilter(Intent.ACTION_VIEW).apply { addDataScheme("http") },
+            IntentFilter(Intent.ACTION_VIEW).apply { addDataScheme("http"); addCategory(Intent.CATEGORY_BROWSABLE) },
             Instrumentation.ActivityResult(Activity.RESULT_OK, null), true,
         )
         instrumentation.addMonitor(browser)
@@ -215,6 +234,15 @@ class WidgetTest : PhoneTest() {
             val widget = widget()
             widget.waitForText(R.id.connect_button, app.getString(R.string.connect))
             widget.tap(android.R.id.background) // the whole widget, so also the button
+            val screen = waitForScreen(AppActivity::class.java)
+            val page = { screen.findViewById<ViewGroup>(R.id.page).getChildAt(0) as WebView? }
+            waitFor("the app has the login, or cannot show it") { page()?.url == store.loginUrl || screen.shows(R.id.problem) }
+            if (onMain { page() } != null) {
+                assertEquals("no browser is asked", 0, browser.hits)
+                return
+            }
+            // With a web view that is too old, the browser still does it.
+            screen.tap(R.id.problem_browser)
             waitFor("the browser is asked for the login") { browser.hits == 1 }
         } finally {
             instrumentation.removeMonitor(browser)

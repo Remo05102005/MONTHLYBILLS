@@ -23,6 +23,7 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
         val store = Store.get(applicationContext)
         val login = inputData.getBoolean(LOGIN, false)
         val outcome = store.sender.run(check = login || checkIsDue(store), stopped = { isStopped })
+        if (store.updateIsDue && !isStopped) store.askForUpdate() // the widget tells of a new version, too
         WidgetViews.updateAll(applicationContext)
         return when (outcome) {
             Sender.Outcome.DONE -> Result.success()
@@ -52,7 +53,7 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
         fun ensure(context: Context) {
             val store = Store.get(context)
             val uid = store.uid ?: return
-            if (checkIsDue(store) || store.queue.waiting(uid).isNotEmpty()) enqueue(context, "send", ExistingWorkPolicy.KEEP, false)
+            if (checkIsDue(store) || store.updateIsDue || store.queue.waiting(uid).isNotEmpty()) enqueue(context, "send", ExistingWorkPolicy.KEEP, false)
         }
 
         private fun enqueue(context: Context, name: String, policy: ExistingWorkPolicy, login: Boolean) {

@@ -31,6 +31,8 @@ jobs:
             image: system-images;android-26;default;x86_64
           - api: 29 # Android 10, the first with dark mode
             image: system-images;android-29;default;x86_64
+          - api: 31 # Android 12, the first that updates an app without a question
+            image: system-images;android-31;google_apis;x86_64
           - api: 35 # Android 15
             image: system-images;android-35;google_apis;x86_64
     steps:
@@ -103,8 +105,8 @@ jobs:
           rm -r download
           du -sh .
           git init -q -b pictures
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "Remo05102005"
+          git config user.email "123799293+Remo05102005@users.noreply.github.com"
           git add -A
           git commit -q -m "Pictures of $GITHUB_SHA [skip ci]"
           gh auth setup-git

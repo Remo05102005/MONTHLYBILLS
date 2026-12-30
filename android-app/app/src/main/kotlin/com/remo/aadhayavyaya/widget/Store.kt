@@ -150,14 +150,27 @@ class Store private constructor(context: Context) : Login, Form {
 
     val updateIsDue get() = isDue(prefs.getLong("update.at", 0), System.currentTimeMillis(), TimeUnit.HOURS.toMillis(6))
 
-    /** Not on the main thread. Without an answer everything stays, and the next start asks again. */
-    fun askForUpdate() {
-        val found = api.update() ?: return
+    /** What the website offered, if it is newer than this app. */
+    val newVersion: Update? get() = update?.takeIf { it.code > BuildConfig.VERSION_CODE }
+
+    /** Later was tapped for this version, less than two days ago. */
+    val updateIsPutOff
+        get() = prefs.getInt("later.code", 0) == update?.code &&
+            !isDue(prefs.getLong("later.at", 0), System.currentTimeMillis(), TimeUnit.DAYS.toMillis(2))
+
+    fun updateLater() {
+        prefs.edit().putInt("later.code", update?.code ?: 0).putLong("later.at", System.currentTimeMillis()).apply()
+    }
+
+    /** Not on the main thread. Without an answer everything stays, the next start asks again, and it says false. */
+    fun askForUpdate(): Boolean {
+        val found = api.update() ?: return false
         prefs.edit()
             .putString("update.name", found.name)
             .putInt("update.code", found.code)
             .putLong("update.at", System.currentTimeMillis())
             .apply()
+        return true
     }
 
     companion object {

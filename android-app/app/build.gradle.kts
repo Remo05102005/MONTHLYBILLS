@@ -11,8 +11,10 @@ android {
         applicationId = "com.remo.aadhayavyaya.widget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
+        // Only for the test of an update (src/androidTest/update.sh).
+        providers.gradleProperty("testVersion").orNull?.let { versionCode = it.toInt() }
         testInstrumentationRunner = "com.remo.aadhayavyaya.widget.PhoneTestRunner"
         buildConfigField("String", "APP_URL", "\"https://aadhayavyaya.netlify.app\"")
     }
@@ -49,6 +51,8 @@ android {
 
 dependencies {
     implementation("androidx.work:work-runtime:2.10.0")
+    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core:1.13.1")
 
     testImplementation("junit:junit:4.13.2")
     // The phone has org.json built in; the unit tests run on the computer and need their own copy.
