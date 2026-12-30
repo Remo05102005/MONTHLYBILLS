@@ -58,5 +58,6 @@ that also removes expenses that still wait to be sent.
   whole widget, and again in the color of the answer: check mark = online, cross = no internet, exclamation mark =
   server problem, arrow = expenses wait, and the check also sends them. The launcher draws all movement (`Widget.Pulse` and
   `Widget.Wave` in `styles.xml`); the app does not run for it, and without animations in the phone's settings it stands still.
+- The widget moves once more after a save and when the small form closes, because the form may have covered it.
 - `download/version.json` of the website says which version is the newest. The app and the widget's background work read it, at
   most every 6 hours.
