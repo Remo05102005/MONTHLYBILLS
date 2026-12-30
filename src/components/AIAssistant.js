@@ -12,7 +12,7 @@ import {
 import { endOfMonth, format, startOfMonth } from 'date-fns';
 import AssistantBlocks, { nextQuestions } from './AssistantBlocks';
 import AssistantText from './AssistantText';
-import PhotoButton, { PhotoPreview } from './PhotoButton';
+import AttachButton, { Attachment, AttachmentPreview } from './AttachButton';
 import { LiveSteps, PastSteps, withStep } from './AssistantSteps';
 import runAgent from '../ai/agent';
 import callModel from '../ai/callModel';
@@ -20,11 +20,11 @@ import makeTools from '../ai/tools';
 import { useAuth } from '../contexts/AuthContext';
 import { createChatSession, deleteChatSession, getChatSession, getChatSessions, saveConversation } from '../firebase/sessions';
 import { refreshTransactionsByMonth } from '../store/transactionSlice';
-import { photoUrl } from '../utils/photo';
+import { isPicture } from '../utils/attachment';
 
 const EXAMPLES = ['Explain my spending this month in detail', 'Compare this month with last month', 'Add ₹50 for milk today'];
 
-const PHOTO_QUESTION = 'Add what is on this photo';
+const FILE_QUESTION = 'Add what is in this';
 
 const dateText = (value) => {
   const date = new Date(value);
@@ -48,9 +48,7 @@ const Bubble = ({ message }) => {
           color: mine ? 'primary.contrastText' : message.failed ? 'error.main' : 'text.primary',
         }}
       >
-        {message.photo && (
-          <Box component="img" src={photoUrl(message.photo)} alt="Your photo" sx={{ display: 'block', maxWidth: '100%', maxHeight: 200, borderRadius: 2, mb: 1 }} />
-        )}
+        {message.file && <Box sx={{ mb: 1 }}><Attachment file={message.file} sx={{ maxWidth: '100%', maxHeight: 200 }} /></Box>}
         <Typography variant="body2" component="div" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.55 }}>
           {mine ? message.content : <AssistantText text={message.content} fresh={message.fresh} />}
         </Typography>
@@ -84,9 +82,9 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const { currentUser } = useAuth();
   const uid = currentUser?.uid;
 
-  const [messages, setMessages] = useState([]); // { type, content, photo, blocks, failed, steps, seconds, fresh }
+  const [messages, setMessages] = useState([]); // { type, content, file, blocks, failed, steps, seconds, fresh }
   const [input, setInput] = useState('');
-  const [photo, setPhoto] = useState(null); // goes with the next message; never stored
+  const [file, setFile] = useState(null); // goes with the next message; never stored
   const [steps, setSteps] = useState(null); // what it has done and is doing for this question; null when idle
   const [change, setChange] = useState(null); // { title, lines, answer }
   const [sessionId, setSessionId] = useState(null);
@@ -135,17 +133,18 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     setChange({ title, lines, answer });
   });
 
-  const ask = async (text, picture = null) => {
+  const ask = async (text, attached = null) => {
     const typedText = text.trim();
-    // The stored chat has only the sign: the photo itself is not kept.
-    const question = picture ? `📷 ${typedText || PHOTO_QUESTION}` : typedText;
+    // The stored chat has only the sign and the name: the file itself is not kept.
+    const sign = attached && (isPicture(attached) ? '📎' : `📎 ${attached.name}:`);
+    const question = attached ? `${sign} ${typedText || FILE_QUESTION}` : typedText;
     if (!question || running.current || !uid) return;
     const controller = new AbortController();
     running.current = controller;
     const history = messages.filter((m) => !m.failed);
-    setMessages((all) => [...all, { type: 'user', content: question, photo: picture }]);
+    setMessages((all) => [...all, { type: 'user', content: question, file: attached }]);
     setInput('');
-    if (picture) setPhoto(null);
+    if (attached) setFile(null);
     let done = [];
     const began = Date.now();
     const onStep = (step) => { done = withStep(done, step); setSteps(done); };
@@ -154,7 +153,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     let answer;
     try {
       answer = await runAgent({
-        question, photo: picture, history, tools, callModel, confirm: confirm(controller.signal), onStep, signal: controller.signal,
+        question, file: attached, history, tools, callModel, confirm: confirm(controller.signal), onStep, signal: controller.signal,
       });
       setMessages((all) => [...all, {
         type: 'ai', content: answer.text, blocks: answer.blocks, steps: done, seconds: Math.round((Date.now() - began) / 1000), fresh: true,
@@ -164,10 +163,10 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
       if (!stopped) console.error('The assistant failed:', error);
       const content = stopped ? 'Stopped.' : error.name === 'AiError' ? error.message : 'That did not work. Please try again.';
       // The question leaves the history with its failed answer, so that two questions never follow each other.
-      setMessages((all) => [...all.slice(0, -1), { type: 'user', content: question, photo: picture, failed: true }, { type: 'ai', content, failed: true }]);
+      setMessages((all) => [...all.slice(0, -1), { type: 'user', content: question, file: attached, failed: true }, { type: 'ai', content, failed: true }]);
       if (!stopped) {
         setInput((typed) => typed || typedText);
-        if (picture) setPhoto((other) => other || picture);
+        if (attached) setFile((other) => other || attached);
       }
     }
 
@@ -190,7 +189,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   };
 
   const newChat = () => {
-    setPhoto(null);
+    setFile(null);
     setMessages([]);
     setSessionId(null);
     setShowHistory(false);
@@ -296,7 +295,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
                 <Box sx={{ textAlign: 'center', py: 4 }}>
                   <Typography variant="h6" gutterBottom>Namaste! 👋</Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-                    Ask about your money, tell me what to add, or send a photo of a bill.
+                    Ask about your money, tell me what to add, or send a bill, a payment screenshot or any file.
                   </Typography>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, maxWidth: 340, mx: 'auto' }}>
                     {EXAMPLES.map((example) => (
@@ -324,17 +323,17 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
           )}
         </DialogContent>
 
-        {!showHistory && photo && <PhotoPreview photo={photo} onRemove={() => setPhoto(null)} />}
+        {!showHistory && file && <AttachmentPreview file={file} onRemove={() => setFile(null)} />}
         {!showHistory && (
           <Box
             component="form"
-            onSubmit={(e) => { e.preventDefault(); ask(input, photo); }}
+            onSubmit={(e) => { e.preventDefault(); ask(input, file); }}
             sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: 1.5, pb: 'max(12px, env(safe-area-inset-bottom))' }}
           >
-            <PhotoButton
+            <AttachButton
               disabled={busy}
-              onPhoto={setPhoto}
-              onError={() => setNotice({ severity: 'error', text: 'This photo could not be opened. Please try another one.' })}
+              onFile={setFile}
+              onError={(text) => setNotice({ severity: 'error', text })}
             />
             <TextField
               fullWidth
@@ -345,7 +344,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
                 // Not while a word is still being composed, as with Telugu keyboards.
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input, photo); }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input, file); }
               }}
               placeholder="Ask or add something"
               inputProps={{ 'aria-label': 'Your message', maxLength: 2000 }}
@@ -353,7 +352,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
             />
             {busy
               ? <IconButton onClick={stop} aria-label="Stop"><StopIcon /></IconButton>
-              : <IconButton type="submit" color="primary" disabled={!input.trim() && !photo} aria-label="Send"><SendIcon /></IconButton>}
+              : <IconButton type="submit" color="primary" disabled={!input.trim() && !file} aria-label="Send"><SendIcon /></IconButton>}
           </Box>
         )}
       </Dialog>

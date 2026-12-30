@@ -33,7 +33,7 @@ const start = async (page) => {
 
 test('a photo of a bill becomes an expense after Save, and the photo is not kept', async ({ page }, info) => {
   const { asked, bill } = await start(page);
-  await page.getByTestId('photo').setInputFiles(bill);
+  await page.getByTestId('attachment').setInputFiles(bill);
   await expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('picked.png') });
   await page.getByRole('button', { name: 'Send' }).click();
@@ -43,7 +43,7 @@ test('a photo of a bill becomes an expense after Save, and the photo is not kept
   await page.screenshot({ path: info.outputPath('question.png') });
   // What was sent is a real, smaller picture.
   const { data } = asked[0].contents[0].parts[0].inlineData;
-  expect(asked[0].size).toBeLessThan(2_000_000);
+  expect(asked[0].size).toBeLessThan(1_300_000);
   expect(await page.evaluate(async (src) => { const i = new Image(); i.src = src; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, `data:image/jpeg;base64,${data}`)).toEqual([1162, 1549]);
   await card.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('The bill of Ratnadeep is saved')).toBeVisible();
@@ -51,40 +51,61 @@ test('a photo of a bill becomes an expense after Save, and the photo is not kept
   await page.waitForTimeout(1000);
   await page.reload();
   await page.getByRole('button', { name: 'Past chats' }).click();
-  await page.getByRole('button', { name: /^📷 Add what is on this photo/ }).click();
+  await page.getByRole('button', { name: /^📎 Add what is in this/ }).click();
   await expect(page.getByText('The bill of Ratnadeep is saved')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Your photo' })).toHaveCount(0);
 });
 
 test('a file that is no picture is refused, and a failed question keeps its photo', async ({ page }) => {
   const { bill, breakIt } = await start(page);
-  await page.getByTestId('photo').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no picture') });
-  await expect(page.getByText('This photo could not be opened')).toBeVisible();
-  await page.getByTestId('photo').setInputFiles(bill);
+  await page.getByTestId('attachment').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no picture') });
+  await expect(page.getByText('This file could not be opened')).toBeVisible();
+  await page.getByTestId('attachment').setInputFiles(bill);
   breakIt(true);
   await page.getByLabel('Your message').fill('Add this');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'busy' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Remove the photo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove the file' })).toBeVisible();
   await expect(page.getByLabel('Your message')).toHaveValue('Add this');
   breakIt(false);
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByRole('group', { name: 'Add this expense?' })).toBeVisible();
 });
 
+test('a PDF goes to the model as it is, with its name in the chat, and an Excel file is explained', async ({ page }, info) => {
+  const { asked } = await start(page);
+  const input = page.getByTestId('attachment');
+  await input.setInputFiles({ name: 'book.xlsx', mimeType: '', buffer: Buffer.from('x') });
+  await expect(page.getByText('Save an Excel or Word file as a PDF first')).toBeVisible();
+  const buffer = Buffer.from(`%PDF-1.4\n${'x'.repeat(2_900_000)}`);
+  await input.setInputFiles({ name: 'Statement June.pdf', mimeType: 'application/pdf', buffer });
+  await expect(page.getByText('Statement June.pdf')).toBeVisible();
+  await page.getByLabel('Your message').fill('What is in it?');
+  await page.screenshot({ path: info.outputPath('pdf.png') });
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByRole('group', { name: 'Add this expense?' })).toBeVisible();
+  const [{ inlineData }, { text }] = asked[0].contents[0].parts;
+  expect(inlineData.mimeType).toBe('application/pdf');
+  expect(Buffer.from(inlineData.data, 'base64').equals(buffer)).toBe(true);
+  expect(text).toBe('📎 Statement June.pdf: What is in it?');
+  expect(asked[0].size).toBeLessThan(4_400_000);
+});
+
 const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
 for (const [name, userAgent, menu] of [['browser', PHONE, true], ['app', `${PHONE} AadhayavyayaApp/1.3`, false]]) {
   test.describe(`in the Android ${name}`, () => {
     test.use({ userAgent });
-    test(menu ? 'the camera and the gallery are both offered' : 'the picker opens at once', async ({ page }) => {
+    test(menu ? 'the camera, the gallery and the files are offered' : 'the gallery and the files are offered', async ({ page }) => {
       await start(page);
-      const button = page.getByRole('button', { name: 'Add a photo' });
-      for (const item of menu ? ['Take a photo', 'Choose a photo'] : [null]) {
+      const button = page.getByRole('button', { name: 'Attach a file' });
+      for (const item of [...(menu ? ['Take a photo'] : []), 'Choose a photo', 'Choose a file']) {
         const chooser = page.waitForEvent('filechooser');
         await button.click();
-        if (item) await page.getByRole('menuitem', { name: item }).click();
-        const capture = await (await chooser).element().getAttribute('capture');
-        expect(capture).toBe(item === 'Take a photo' ? 'environment' : null);
+        expect(await page.getByRole('menuitem').count()).toBe(menu ? 3 : 2);
+        await page.getByRole('menuitem', { name: item }).click();
+        const input = (await chooser).element();
+        expect(await input.getAttribute('capture')).toBe(item === 'Take a photo' ? 'environment' : null);
+        expect(await input.getAttribute('accept')).toBe(item === 'Choose a file' ? null : 'image/*');
       }
     });
   });
