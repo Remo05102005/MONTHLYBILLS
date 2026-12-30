@@ -102,7 +102,9 @@ function AppContent() {
   // Once the first screen is there, get the small pages ready, so that they open at once.
   React.useEffect(() => {
     const timer = setTimeout(() => [TodoList, Report, Profile].forEach((page) => page.preload()), 2000);
-    return () => clearTimeout(timer);
+    // And later the one that is used without internet too, so that it is on the phone.
+    const later = setTimeout(() => Weight.preload(), 8000);
+    return () => { clearTimeout(timer); clearTimeout(later); };
   }, []);
 
   const routeFallback = (

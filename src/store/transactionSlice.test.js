@@ -112,7 +112,7 @@ test('editing a widget expense drops its key, and moving it to another month is 
   const edited = { id, type: 'expense', category: 'Eggs', amount: 70, description: undefined, date: '2027-01-15T06:00:00.000Z' };
   await store.dispatch(updateTransactionAsync({ id, transaction: edited, previousMonthYearPath: '12_2026' }));
   const { description, ...saved } = edited;
-  expect(mockUpdates).toEqual([['users/u1/transactions', { [`01_2027/${id}`]: saved, [`12_2026/${id}`]: null }]]);
+  expect(mockUpdates).toEqual([['users/u1', { [`transactions/01_2027/${id}`]: saved, [`transactions/12_2026/${id}`]: null }]]);
   const [shown] = store.getState().transactions.transactions;
   expect(shown.amount).toBe(70);
   expect(shown.description).toBeUndefined();

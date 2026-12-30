@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItem, ListItemText, Typography } from '@mui/material';
 import { format } from 'date-fns';
 import { getTrash, restoreFromTrash } from '../firebase/trash';
-import { withTimeLimit } from '../firebase/widget';
+import { withTimeLimit } from '../utils/withTimeLimit';
 
 const SHOWN = 50;
 
