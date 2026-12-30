@@ -1,6 +1,7 @@
 package com.remo.aadhayavyaya.widget
 
 import android.app.Activity
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Bundle
 import android.text.Editable
@@ -17,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.remo.aadhayavyaya.widget.core.Draft
 import com.remo.aadhayavyaya.widget.core.Money
+import com.remo.aadhayavyaya.widget.core.Status
 
 /** The small form over the Home screen: a widget cannot take text itself. */
 class EntryActivity : Activity() {
@@ -25,7 +27,11 @@ class EntryActivity : Activity() {
     private lateinit var note: EditText
     private lateinit var save: View
     private lateinit var done: Button
+    private lateinit var status: TextView
     private var saved = false
+
+    /** Kept here, because the phone does not hold on to it. */
+    private val statusChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> showStatus() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +47,7 @@ class EntryActivity : Activity() {
         note = findViewById(R.id.entry_note)
         save = findViewById(R.id.entry_save)
         done = findViewById(R.id.entry_done)
+        status = findViewById(R.id.entry_status)
         if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) buttonsBeside()
 
         val draft = Store.get(this).draft
@@ -79,6 +86,16 @@ class EntryActivity : Activity() {
         amount.addTextChangedListener(watcher)
         other.addTextChangedListener(watcher)
         showSave()
+
+        // After the first drawing, so the form never waits for the check, and not again when the phone is turned.
+        if (savedInstanceState == null && intent.getBooleanExtra(CHECK, false)) {
+            status.post {
+                StatusJob.start(this)
+                WidgetViews.updateAll(this)
+                showStatus()
+            }
+            status.postDelayed(::showStatus, Status.LIMIT) // if the system holds the check back
+        }
 
         val keyboardDone = TextView.OnEditorActionListener { _, action, _ ->
             (action == EditorInfo.IME_ACTION_DONE).also { if (it) finish() }
@@ -138,6 +155,18 @@ class EntryActivity : Activity() {
         done.setTextColor(getColor(if (ready) R.color.ink else R.color.on_accent))
     }
 
+    override fun onStart() {
+        super.onStart()
+        Store.get(this).hear(statusChanged)
+        showStatus()
+    }
+
+    private fun showStatus() {
+        val told = WidgetViews.told(this)
+        status.text = told?.first.orEmpty()
+        if (told != null) status.setTextColor(getColor(told.second))
+    }
+
     /** The manifest asks for the keyboard too, but over the Home screen some phones only bring it once the window has the focus. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -161,11 +190,13 @@ class EntryActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        Store.get(this).ignore(statusChanged)
         if (!isChangingConfigurations) finish()
     }
 
     companion object {
         private const val MAX_WIDTH_DP = 520
+        const val CHECK = "check"
         const val AMOUNT = "com.remo.aadhayavyaya.widget.AMOUNT"
         const val OTHER = "com.remo.aadhayavyaya.widget.OTHER"
         const val NOTE = "com.remo.aadhayavyaya.widget.NOTE"

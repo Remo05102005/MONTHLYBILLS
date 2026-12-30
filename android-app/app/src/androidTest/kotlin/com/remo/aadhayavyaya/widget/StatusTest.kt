@@ -13,11 +13,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** The moving status in the widget: a tap asks the server, in place. */
+/** The moving status in the widget: a tap opens the small form at once and asks the server beside it. */
 class StatusTest : PhoneTest() {
     @Test
     fun online() {
-        val server = startServer().apply { delay = 1_500 }
+        val server = startServer().apply { delay = 4_000 }
         val widget = checked("online", HALF, server) { it.shows(R.id.status_online) }
         assertTrue(told, Regex("Online [0-9.]+\u00A0m?s").matches(told))
         movesQuietly("online", widget)
@@ -27,7 +27,7 @@ class StatusTest : PhoneTest() {
     /** Save can be used, so it stays, and the words are the small line. */
     @Test
     fun onlineWithAFullForm() {
-        val server = startServer().apply { delay = 1_500 }
+        val server = startServer().apply { delay = 4_000 }
         val widget = checked("full-form", FULL, server) { it.shows(R.id.status_online) }
         assertTrue(told, told.startsWith("Online"))
         assertTrue(onMain { widget.shows(R.id.save_text) })
@@ -37,7 +37,7 @@ class StatusTest : PhoneTest() {
 
     @Test
     fun keyWasRevoked() {
-        val server = startServer(connected = false).apply { delay = 1_500 }
+        val server = startServer(connected = false).apply { delay = 4_000 }
         val widget = checked("revoked", HALF, server) { it.shows(R.id.connect_button) }
         widget.checkNoError()
         assertEquals(null, store.uid)
@@ -45,7 +45,7 @@ class StatusTest : PhoneTest() {
 
     @Test
     fun serverProblem() {
-        val server = startServer().apply { delay = 1_500; accountStatus = 500 }
+        val server = startServer().apply { delay = 4_000; accountStatus = 500 }
         val widget = checked("server-problem", HALF, server) { it.shows(R.id.status_server) }
         assertEquals(app.getString(R.string.status_server), told)
         assertEquals("still connected", FakeServer.UID, store.uid)
@@ -117,19 +117,27 @@ class StatusTest : PhoneTest() {
         widget.tap(R.id.status)
         if (server != null) {
             waitFor("it is checking") { widget.shows(R.id.status_checking) }
-            picture("status-$name-1-checking", widget.picture(settle = 200))
             widget.tap(R.id.status)
             widget.tap(R.id.status)
         }
+        val form = waitForScreen(EntryActivity::class.java)
+        if (server != null) {
+            assertTrue("$name: the form waited for the server", onMain { widget.shows(R.id.status_checking) })
+            assertEquals(app.getString(R.string.status_checking), onMain { form.text(R.id.entry_status) })
+        }
         waitFor("the result", 13) { !widget.shows(R.id.status_checking) && result(widget) }
         told = onMain { listOf(R.id.status_text, R.id.waiting_text).firstOrNull { widget.shows(it) }?.let { widget.text(it) }.orEmpty() }
-        picture("status-$name-2-result", widget.picture(settle = 300))
+        picture("status-$name-1-form", screen(settle = 300))
         if (store.uid != null) assertTrue("$name: no words for the result", told.isNotEmpty())
+        val inForm = onMain { form.text(R.id.entry_status) }
+        assertTrue("$name: the form says \"$inForm\", the widget \"$told\"", if (store.uid == null) inForm.isEmpty() else inForm.startsWith(told))
+        form.back()
+        picture("status-$name-2-result", widget.picture(settle = 100))
 
         val end = SystemClock.uptimeMillis() + Status.SHOW + 1_500
         while (SystemClock.uptimeMillis() < end) {
             assertTrue("$name: it is checking again", onMain { !widget.shows(R.id.status_checking) })
-            assertTrue("$name: a screen opened", onMain { widget.home.hasWindowFocus() })
+            assertTrue("$name: another screen opened", onMain { widget.home.hasWindowFocus() })
             SystemClock.sleep(200)
         }
         waitFor("the words are gone") { !widget.shows(R.id.status_text) }

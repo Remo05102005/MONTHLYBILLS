@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An icon in the wave through the widget, place 4: see Widget.Wave in styles.xml. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <objectAnimator
+            android:duration="460"
+            android:interpolator="@android:anim/linear_interpolator"
+            android:startOffset="400">
+            <propertyValuesHolder
+                android:propertyName="scaleX"
+                android:valueType="floatType">
+                <keyframe
+                    android:fraction="0"
+                    android:value="1"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="0.3"
+                    android:value="0.7"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="0.65"
+                    android:value="1.12"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="1"
+                    android:value="1"
+                    android:valueType="floatType" />
+            </propertyValuesHolder>
+            <propertyValuesHolder
+                android:propertyName="scaleY"
+                android:valueType="floatType">
+                <keyframe
+                    android:fraction="0"
+                    android:value="1"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="0.3"
+                    android:value="0.7"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="0.65"
+                    android:value="1.12"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="1"
+                    android:value="1"
+                    android:valueType="floatType" />
+            </propertyValuesHolder>
+            <propertyValuesHolder
+                android:propertyName="rotation"
+                android:valueType="floatType">
+                <keyframe
+                    android:fraction="0"
+                    android:value="0"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="0.25"
+                    android:value="14"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="0.6"
+                    android:value="-9"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="1"
+                    android:value="0"
+                    android:valueType="floatType" />
+            </propertyValuesHolder>
+        </objectAnimator>
+    </item>
+    <item>
+        <set>
+            <objectAnimator
+                android:duration="150"
+                android:propertyName="scaleX"
+                android:valueTo="1"
+                android:valueType="floatType" />
+            <objectAnimator
+                android:duration="150"
+                android:propertyName="scaleY"
+                android:valueTo="1"
+                android:valueType="floatType" />
+            <objectAnimator
+                android:duration="150"
+                android:propertyName="rotation"
+                android:valueTo="0"
+                android:valueType="floatType" />
+        </set>
+    </item>
+</selector>

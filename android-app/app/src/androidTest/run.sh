@@ -78,6 +78,13 @@ timeout 60 adb shell am start -W -n "$app/.AppActivity" || result=1 # it never a
 sleep 20
 screenshot page-6-real-web-app
 
+# The icon among the other apps.
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell input swipe 540 1900 540 500 200
+sleep 3
+screenshot icon-1-all-apps
+
 adb logcat -d -b crash > "$pictures/crashes.txt"
 ls -l "$pictures"
 exit "$result"

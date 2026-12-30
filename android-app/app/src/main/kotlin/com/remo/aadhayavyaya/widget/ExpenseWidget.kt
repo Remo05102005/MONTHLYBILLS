@@ -57,7 +57,6 @@ class TapReceiver : BroadcastReceiver() {
             CATEGORY -> store.draft = draft.openCategory()
             MORE -> store.draft = draft.nextPage()
             SAVE -> save(context)
-            STATUS -> StatusJob.start(context)
         }
         WidgetViews.updateAll(context)
     }
@@ -68,7 +67,6 @@ class TapReceiver : BroadcastReceiver() {
         const val CATEGORY = "category"
         const val MORE = "more"
         const val SAVE = "save"
-        const val STATUS = "status"
 
         /** Saves the form, from the widget or from the small form. False if it is not complete or the phone is full. */
         fun save(context: Context): Boolean {

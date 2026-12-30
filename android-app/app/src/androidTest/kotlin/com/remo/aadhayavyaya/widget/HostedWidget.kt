@@ -75,6 +75,8 @@ class HostedWidget(private val test: PhoneTest, val home: WidgetHostActivity, si
 
     fun shows(id: Int) = view.findViewById<View>(id)?.isShown == true
 
+    fun <T> part(id: Int, read: (View) -> T): T? = view.findViewById<View>(id)?.let(read)
+
     fun text(id: Int) = view.findViewById<TextView>(id)?.text?.toString()
 
     /** The layout for this size: each has another number of places for subcategories. */

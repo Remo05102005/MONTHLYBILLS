@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/ground" />
-    <corners android:radius="@android:dimen/system_app_widget_background_radius" />
-</shape>
+<!-- The launcher answers a tap beside the tiles at once, before the form is there. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/pressed">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/ground" />
+            <corners android:radius="@android:dimen/system_app_widget_background_radius" />
+        </shape>
+    </item>
+</ripple>
