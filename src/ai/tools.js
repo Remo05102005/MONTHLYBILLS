@@ -8,6 +8,7 @@ import { getMonthYearPath } from '../utils/transactionPathUtils';
 
 // What the assistant can do. Each tool has a description for the model, which picks by itself.
 //   run(args, context)  reads, and may run freely
+//   about(args), found(result)  a few words for the person on what is read and what came out
 //   prepare(args)       checks a change and returns { title, lines, done, save }; the app saves it only after a yes
 // There is no tool that deletes, on purpose.
 // The model sees totals and a few records, never all of them. What was found stays in the app under a result_id,
@@ -77,6 +78,19 @@ const describe = (t) => [
   ...(t.description ? [{ label: 'Note', value: t.description }] : []),
 ];
 
+// What the person sees of a reading step while the assistant works.
+const dayText = (value, name) => format(toDay(value, name), 'd MMM yyyy');
+const periodOf = (args) => [
+  args.start_date === args.end_date ? dayText(args.start_date, 'start_date') : `${dayText(args.start_date, 'start_date')} to ${dayText(args.end_date, 'end_date')}`,
+  toText(args.subcategory || args.category, 40),
+  args.text && `"${toText(args.text, 40)}"`,
+].filter(Boolean).join(', ');
+const entries = (count, spent, earned) => [
+  count === 1 ? '1 entry' : `${count.toLocaleString('en-IN')} entries`,
+  spent > 0 && `${rupees(spent)} spent`,
+  earned > 0 && `${rupees(earned)} income`,
+].filter(Boolean).join(', ');
+
 // One record as show_records shows it.
 const shown = (t) => ({
   date: format(new Date(t.date), 'yyyy-MM-dd'),
@@ -142,6 +156,8 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
   return [
     {
       label: 'Adding up your records',
+      about: periodOf,
+      found: (r) => entries(r.count, r.expenses, r.income),
       declaration: {
         name: 'summarize_transactions',
         description: 'Totals of expenses and income in a period, with optional groups. Use it for how much, comparisons, trends and savings. Call it once per period to compare periods.',
@@ -179,6 +195,8 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
     },
     {
       label: 'Looking through your records',
+      about: periodOf,
+      found: (r) => entries(r.found, r.total_of_all_found.expenses, r.total_of_all_found.income),
       declaration: {
         name: 'find_transactions',
         description: 'Single records with their id. Use it for what, when, the largest or latest ones, and to find the id of a record before changing it.',
@@ -232,6 +250,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
     },
     {
       label: 'Checking your to-dos',
+      found: (r) => `${r.count} found`,
       declaration: {
         name: 'list_todos',
         description: 'The to-do list of this person.',
@@ -253,6 +272,8 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
     },
     {
       label: 'Checking your weight',
+      about: periodOf,
+      found: (r) => (r.count === 1 ? '1 entry' : `${r.count} entries`),
       declaration: {
         name: 'weight_history',
         description: 'Body weight entries in kg in a period, and the target weight.',
