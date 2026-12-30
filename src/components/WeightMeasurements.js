@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   Box, Card, CardContent, Typography, Button, Dialog, DialogTitle, DialogContent, DialogActions,
-  TextField, Grid, Table, TableHead, TableBody, TableRow, TableCell, IconButton, Snackbar, Alert,
+  TextField, Grid, IconButton, Snackbar, Alert,
 } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { addMeasurementToDB, deleteMeasurementFromDB } from '../firebase/weight';
+import useSaving from '../hooks/useSaving';
+import WaitingNote from './WaitingNote';
 import { MEASURE_FIELDS, summarizeMeasurements, parseLocalDate } from '../utils/weightAnalytics';
 
 const emptyForm = () => ({
@@ -17,9 +19,11 @@ const WeightMeasurements = ({ uid, measurements }) => {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState(null);
+  const [toDelete, setToDelete] = useState(null);
+  const { save: keep, waiting } = useSaving();
   const summary = useMemo(() => summarizeMeasurements(measurements), [measurements]);
 
-  const save = async () => {
+  const save = () => {
     if (!form.date || form.date > format(new Date(), 'yyyy-MM-dd')) {
       setError('Pick today or an earlier date');
       return;
@@ -31,34 +35,30 @@ const WeightMeasurements = ({ uid, measurements }) => {
       if (!Number.isNaN(v) && v > 0) { data[key] = v; any = true; }
     });
     if (!any) { setError('Enter at least one measurement'); return; }
-    try {
-      await addMeasurementToDB(uid, data);
-      setOpen(false);
-      setForm(emptyForm());
-    } catch (e) {
-      console.error('Error saving measurements:', e);
-      setError('Failed to save measurements. Please try again.');
-    }
+    setOpen(false);
+    setForm(emptyForm());
+    keep(addMeasurementToDB(uid, data), () => {
+      setForm(form);
+      setError('Not saved. Tap Add to try again.');
+    });
   };
 
-  const remove = async (id) => {
-    try {
-      await deleteMeasurementFromDB(uid, id);
-    } catch (e) {
-      console.error('Error deleting measurement:', e);
-      setError('Failed to delete entry.');
-    }
+  const remove = () => {
+    setToDelete(null);
+    keep(deleteMeasurementFromDB(uid, toDelete.id), () => setError('Not deleted. Please try again.'));
   };
 
   const recent = [...(measurements || [])].reverse().slice(0, 5);
 
   return (
-    <Card sx={{ mb: 3, borderRadius: 2 }}>
+    <Card sx={{ mb: 2 }}>
       <CardContent>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-          <Typography variant="h6" sx={{ fontWeight: 'bold' }}>📏 Body Measurements</Typography>
+          <Typography variant="h6">Body measurements</Typography>
           <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={() => setOpen(true)}>Add</Button>
         </Box>
+
+        <WaitingNote show={waiting} />
 
         {summary.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
@@ -82,36 +82,21 @@ const WeightMeasurements = ({ uid, measurements }) => {
                 </Grid>
               ))}
             </Grid>
-            <Box sx={{ overflowX: 'auto' }}>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Date</TableCell>
-                    {MEASURE_FIELDS.map((f) => <TableCell key={f.key} align="right">{f.label}</TableCell>)}
-                    <TableCell />
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {recent.map((m) => (
-                    <TableRow key={m.id}>
-                      <TableCell>{format(parseLocalDate(m.date), 'd MMM yy')}</TableCell>
-                      {MEASURE_FIELDS.map((f) => <TableCell key={f.key} align="right">{m[f.key] ?? '–'}</TableCell>)}
-                      <TableCell padding="none">
-                        <IconButton size="small" onClick={() => remove(m.id)} aria-label="Delete measurement">
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </Box>
+            {recent.map((m) => (
+              <Box key={m.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, borderTop: 1, borderColor: 'divider' }}>
+                <Typography variant="body2" sx={{ flex: 1, py: 1 }}>
+                  <Box component="span" sx={{ color: 'text.secondary' }}>{format(parseLocalDate(m.date), 'd MMM yyyy')}: </Box>
+                  {MEASURE_FIELDS.filter((f) => m[f.key]).map((f) => `${f.label} ${m[f.key]}`).join(', ')}
+                </Typography>
+                <IconButton onClick={() => setToDelete(m)} aria-label="Delete measurement"><DeleteIcon fontSize="small" /></IconButton>
+              </Box>
+            ))}
           </>
         )}
       </CardContent>
 
       <Dialog open={open} onClose={() => setOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 'bold' }}>📏 Add measurements</DialogTitle>
+        <DialogTitle>Add measurements</DialogTitle>
         <DialogContent>
           <TextField
             fullWidth type="date" label="Date" value={form.date}
@@ -136,6 +121,15 @@ const WeightMeasurements = ({ uid, measurements }) => {
         <DialogActions sx={{ p: 3, pt: 2 }}>
           <Button onClick={() => setOpen(false)}>Cancel</Button>
           <Button variant="contained" onClick={save}>Save</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!toDelete} onClose={() => setToDelete(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Delete these measurements?</DialogTitle>
+        <DialogContent>{toDelete && format(parseLocalDate(toDelete.date), 'd MMM yyyy')}</DialogContent>
+        <DialogActions>
+          <Button onClick={() => setToDelete(null)}>Keep them</Button>
+          <Button color="error" variant="contained" onClick={remove}>Delete</Button>
         </DialogActions>
       </Dialog>
 
