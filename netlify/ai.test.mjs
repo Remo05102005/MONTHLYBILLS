@@ -10,7 +10,8 @@ const google = (...answers) => {
   const fetchGemini = async (url, options) => { seen.push({ url, options }); const [status, body] = answers.shift(); return new Response(JSON.stringify(body), { status }); };
   return { seen, fetchGemini };
 };
-const make = (g, env = { GEMINI_API_KEY: 'k3y' }) => createHandler({ verify: async () => {}, env, fetchGemini: g?.fetchGemini });
+const memory = (saved = new Map()) => () => ({ get: async (key) => saved.get(key) ?? null, setJSON: async (key, value) => { saved.set(key, value); } });
+const make = (g, env = { GEMINI_API_KEY: 'k3y' }) => createHandler({ verify: async () => ({ uid: 'u1' }), openStore: memory(), env, fetchGemini: g?.fetchGemini });
 const read = async (response) => [response.status, await response.json()];
 const good = [200, { candidates: [{ content: { role: 'model', parts: [{ text: 'hello' }] }, finishReason: 'STOP' }] }];
 console.error = () => {};
@@ -79,7 +80,7 @@ test('a model that never answers is left quickly, and asked last after that', as
     if (model !== 'gemini-3.8-flash') return Promise.resolve(new Response(JSON.stringify(good[1])));
     return never(url, { signal });
   };
-  const handle = createHandler({ verify: async () => {}, env: { GEMINI_API_KEY: 'k' }, fetchGemini, tryLimit: 30 });
+  const handle = createHandler({ verify: async () => ({ uid: 'u1' }), openStore: memory(), env: { GEMINI_API_KEY: 'k' }, fetchGemini, tryLimit: 30 });
   for (const job of ['chat', 'think']) {
     const [status, body] = await read(await handle(post({ ...ask, job, model: 'gemini-3.8-flash' })));
     assert.equal(status, 200);
@@ -89,8 +90,23 @@ test('a model that never answers is left quickly, and asked last after that', as
 });
 
 test('when no model answers, it says so instead of hanging', async () => {
-  const handle = createHandler({ verify: async () => {}, env: { GEMINI_API_KEY: 'k' }, fetchGemini: never, tryLimit: 10 });
+  const handle = createHandler({ verify: async () => ({ uid: 'u1' }), openStore: memory(), env: { GEMINI_API_KEY: 'k' }, fetchGemini: never, tryLimit: 10 });
   assert.deepEqual(await read(await handle(post(ask))), [502, { error: 'busy' }]);
+});
+
+test('each person has 100 answers a day, and a broken counter stops nobody', async () => {
+  const saved = new Map();
+  const asking = (uid, openStore = memory(saved)) => createHandler({ verify: async () => ({ uid }), openStore, env: { GEMINI_API_KEY: 'k' }, fetchGemini: google(good).fetchGemini })(post(ask));
+  assert.equal((await asking('u1')).status, 200);
+  assert.equal(saved.get('u1').count, 1);
+  saved.set('u1', { ...saved.get('u1'), count: 100 });
+  assert.deepEqual(await read(await asking('u1')), [429, { error: 'day_used' }]);
+  assert.equal((await asking('u2')).status, 200);
+  saved.set('u1', { day: '2020-01-01', count: 100 });
+  assert.equal((await asking('u1')).status, 200);
+  assert.equal(saved.get('u1').count, 1);
+  assert.equal((await asking('u3', () => { throw new Error('no store'); })).status, 200);
+  assert.equal((await asking('u3', () => ({ get: () => new Promise(() => {}) }))).status, 200);
 });
 
 test('a refused key is told as such, once', async () => {

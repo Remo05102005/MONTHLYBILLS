@@ -1,8 +1,8 @@
 [build]
   # Build command
-  # The old AI key is kept out of the public site, even while it is still set in Netlify
-  # build.txt names the commit that is live; the script below reads it
-  command = "env -u REACT_APP_GEMINI_API_KEY npm run build && echo $COMMIT_REF > build/build.txt"
+  # Settings that begin with REACT_APP_ would be built into the public site. The app needs none of them.
+  # build.txt names the commit that is live; the script below reads it.
+  command = "unset $(env | grep -o '^REACT_APP_[A-Za-z0-9_]*'); npm run build && echo $COMMIT_REF > build/build.txt"
 
   # Skips builds that cannot change the live site, so that real updates do not wait for them
   ignore = "./scripts/netlify-skip-build.sh"
