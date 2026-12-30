@@ -193,3 +193,4 @@ For support and questions, please open an issue in the repository.
 ---
 
 **Built with ❤️ for better financial management**
+<!-- Dummy commit to test the pull request workflow -->
