@@ -170,7 +170,7 @@ test('coming from the Android app, there is a way back to it', async () => {
 
 test('a new account from the widget is asked, then connected', async () => {
   await open(`/connect-widget?from=app#${TOKEN}`);
-  await act(async () => [...box.querySelectorAll('a')].find((a) => a.textContent.includes('Sign Up')).click());
+  await act(async () => [...box.querySelectorAll('a')].find((a) => a.textContent.includes('Create an account')).click());
   await signIn();
   expect(mockDb[`widgetOwners/${TOKEN}`]).toBeUndefined();
   await press('Connect');

@@ -17,9 +17,9 @@ const WeightWhatIf = ({ journey }) => {
   const goalDateOk = proj && journey.goalDate ? proj.date <= journey.goalDate : null;
 
   return (
-    <Card sx={{ mb: 3, borderRadius: 2 }}>
+    <Card sx={{ mb: 2 }}>
       <CardContent>
-        <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 0.5 }}>🔮 What if…</Typography>
+        <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 0.5 }}>What if…</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           If I lose <strong>{rate.toFixed(2)} kg</strong> every week from now on
         </Typography>
