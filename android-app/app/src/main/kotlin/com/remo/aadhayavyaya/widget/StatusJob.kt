@@ -17,8 +17,8 @@ import com.remo.aadhayavyaya.widget.core.StatusCheck
 import kotlin.concurrent.thread
 
 /**
- * The check after a tap on the status in the widget: it asks the server, shows the result for a few seconds, and
- * goes back to the quiet animation.
+ * The check after a tap in the widget that opens the small form: it asks the server, shows the result for a few
+ * seconds in the widget and in the form, and goes back to the quiet animation. The form never waits for it.
  *
  * It is a job of the system and not work in the receiver of the tap: while a receiver is at work, the taps after it
  * have to wait, and the form would stand still. It is also not a WorkManager job: when WorkManager gets its first
@@ -89,6 +89,8 @@ class StatusJob : JobService() {
         private fun look(context: Context, token: Long) {
             val store = Store.get(context)
             val ping = StatusCheck(APP_URL) { hasInternet(context) }.run(store.key, ANSWER_LIMIT)
+            // A fast answer lets the wave through the widget end first.
+            Thread.sleep((token + WidgetViews.WAVE - System.currentTimeMillis()).coerceIn(0, WidgetViews.WAVE))
             if (store.status.began != token) return
             when (ping) {
                 is Ping.Online -> store.connected(ping.account)

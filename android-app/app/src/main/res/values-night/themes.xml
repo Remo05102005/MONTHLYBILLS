@@ -8,5 +8,7 @@
     <style name="EntryTheme" parent="android:Theme.Material.Dialog.NoActionBar">
         <item name="android:colorAccent">@color/outline</item>
         <item name="android:windowBackground">@drawable/dialog_ground</item>
+        <!-- Light, so that the wave through the widget is seen behind the form -->
+        <item name="android:backgroundDimAmount">0.25</item>
     </style>
 </resources>

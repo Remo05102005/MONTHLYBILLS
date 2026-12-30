@@ -9,6 +9,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -35,6 +38,9 @@ object WidgetViews {
         R.id.sub_0, R.id.sub_1, R.id.sub_2, R.id.sub_3, R.id.sub_4, R.id.sub_5, R.id.sub_6, R.id.sub_7,
         R.id.sub_8, R.id.sub_9, R.id.sub_10, R.id.sub_11, R.id.sub_12, R.id.sub_13, R.id.sub_14,
     )
+
+    /** What moves with the wave, in every layout. Nothing here may listen for a tap: it would miss it meanwhile. */
+    private val MOVES = intArrayOf(R.id.move_category, R.id.move_amount, R.id.move_note, R.id.move_last, R.id.wave_tap) + TILE_ROWS + ICONS
 
     private fun layout(size: WidgetSize) = when (size) {
         WidgetSize.SMALL -> R.layout.widget_small
@@ -74,24 +80,58 @@ object WidgetViews {
         else -> R.drawable.tile_others
     }
 
+    /** As long as the wave in res/animator takes, in milliseconds. */
+    const val WAVE = 900L
+
+    /** Until when the wave runs without a check. Not kept: after a restart there is nothing to move. */
+    @Volatile private var waveUntil = 0L
+
+    /** Draws the widget and moves all of it once: after a save, and when the small form that may have covered it closes. */
+    fun wave(context: Context) {
+        val app = context.applicationContext
+        waveUntil = SystemClock.uptimeMillis() + WAVE
+        updateAll(app)
+        Handler(Looper.getMainLooper()).postDelayed({ updateAll(app) }, WAVE + 50)
+    }
+
     /** From any thread. One at a time, and each reads the newest state, so the last one drawn is the right one. */
     @Synchronized
     fun updateAll(context: Context) {
         val manager = AppWidgetManager.getInstance(context) ?: return
         val ids = manager.getAppWidgetIds(ComponentName(context, ExpenseWidget::class.java))
         if (ids.isEmpty()) return
-        val store = Store.get(context)
-        val waiting = store.queue.waiting(store.uid).size
-        val status = store.status
-        val now = System.currentTimeMillis()
-        val state = State(
-            store.draft, store.categories, store.uid != null, waiting,
-            status, status.look(now, waiting, store.checkedAt), status.checking(now) || status.fresh(now), store.newVersion?.name,
-        )
+        val state = state(Store.get(context))
         for (id in ids) manager.updateAppWidget(id, responsive(context, state, manager.getAppWidgetOptions(id)))
     }
 
-    /** @param speaks the status is told in words, too: during a check and for some seconds after it */
+    private fun state(store: Store): State {
+        val waiting = store.queue.waiting(store.uid).size
+        val status = store.status
+        val now = System.currentTimeMillis()
+        return State(
+            store.draft, store.categories, store.uid != null, waiting,
+            status, status.look(now, waiting, store.checkedAt), status.checking(now), status.fresh(now),
+            status.checking(now) || SystemClock.uptimeMillis() < waveUntil, store.newVersion?.name,
+        )
+    }
+
+    /** The status for the small form, in words and with a color. None while the widget is not connected. */
+    fun told(context: Context): Pair<String, Int>? {
+        val state = state(Store.get(context))
+        if (!state.connected) return null
+        val color = when (state.look) {
+            Look.CHECKING -> R.color.soft
+            Look.ONLINE -> R.color.status_good
+            Look.WAITING -> R.color.status_wait
+            Look.NO_INTERNET, Look.SERVER_PROBLEM -> R.color.status_bad
+        }
+        return words(context, state, short = false) to color
+    }
+
+    /**
+     * @param moving the server is being asked, or something was just done: the wave runs through the widget
+     * @param fresh the answer has just come: the wave runs once more, in its color
+     */
     private class State(
         val draft: Draft,
         val categories: List<Category>,
@@ -99,9 +139,14 @@ object WidgetViews {
         val waiting: Int,
         val status: Status,
         val look: Look,
-        val speaks: Boolean,
+        val checking: Boolean,
+        val fresh: Boolean,
+        val moving: Boolean,
         val newVersion: String?,
-    )
+    ) {
+        /** The status is told in words, too: during a check and for some seconds after it. */
+        val speaks get() = checking || fresh
+    }
 
     private fun responsive(context: Context, state: State, options: Bundle): RemoteViews {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -125,6 +170,9 @@ object WidgetViews {
         drawStatus(context, views, state)
         drawUpdate(context, views, state)
         drawSave(context, views, state, size)
+        drawWave(views, state, size)
+        // Beside the tiles. What has a tap of its own keeps it.
+        views.setOnClickPendingIntent(android.R.id.background, entry(context, EntryActivity.AMOUNT, 1))
         return views
     }
 
@@ -260,7 +308,25 @@ object WidgetViews {
                 Look.CHECKING -> context.getString(R.string.status_checking_long)
             },
         )
-        views.setOnClickPendingIntent(R.id.status, tap(context, TapReceiver.STATUS))
+        views.setOnClickPendingIntent(R.id.status, entry(context, EntryActivity.AMOUNT, 1))
+    }
+
+    /**
+     * The whole widget moves once after a tap, and the color of the answer runs over it. A view plays its part when it
+     * is switched off (see Widget.Wave in styles.xml). An update that changes nothing here does not start it again.
+     */
+    private fun drawWave(views: RemoteViews, state: State, size: WidgetSize) {
+        for (id in MOVES) views.setBoolean(id, "setEnabled", !state.moving)
+        for (row in 0 until size.subRows) views.setBoolean(SUB_ROWS[row], "setEnabled", !state.moving)
+        views.setImageViewResource(
+            R.id.wave_result,
+            when (state.look) {
+                Look.ONLINE, Look.CHECKING -> R.drawable.wave_good
+                Look.WAITING -> R.drawable.wave_wait
+                Look.NO_INTERNET, Look.SERVER_PROBLEM -> R.drawable.wave_bad
+            },
+        )
+        views.setBoolean(R.id.wave_result, "setEnabled", !state.fresh)
     }
 
     /** A new version of the app: one more button, which opens the small window that updates it. */
@@ -360,9 +426,11 @@ object WidgetViews {
         return PendingIntent.getBroadcast(context, address.hashCode(), intent, FLAGS)
     }
 
+    /** The small form. It opens at once, and only then asks the server. */
     private fun entry(context: Context, field: String, code: Int): PendingIntent {
         val intent = Intent(context, EntryActivity::class.java)
             .setAction(field)
+            .putExtra(EntryActivity.CHECK, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         return PendingIntent.getActivity(context, code, intent, FLAGS)
     }

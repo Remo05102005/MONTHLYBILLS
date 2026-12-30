@@ -205,6 +205,17 @@ class WidgetTest : PhoneTest() {
         waitFor("the typed name is in the widget") { widget.sub("gift") != null }
     }
 
+    /** Also in the frame around the tiles. The app itself stays closed. */
+    @Test
+    fun aTapBesideTheTilesOpensTheForm() {
+        connect()
+        val widget = widget()
+        waitFor("the form in the widget, connected: ${store.uid}") { widget.shows(R.id.box_amount) }
+        widget.tap(android.R.id.background)
+        waitForScreen(EntryActivity::class.java).back()
+        waitForScreen(WidgetHostActivity::class.java)
+    }
+
     @Test
     fun savedExpenseIsSentOnce() {
         val server = startServer()

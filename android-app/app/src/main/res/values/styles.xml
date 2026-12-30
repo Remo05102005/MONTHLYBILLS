@@ -81,6 +81,20 @@
         <item name="android:background">@null</item>
         <item name="android:importantForAccessibility">no</item>
     </style>
+    <!--
+        The wave through the whole widget after a tap, and once more in the color of the result. Widgets may not start an
+        animation, but a view with a stateListAnimator plays it by itself when its state changes, and "enabled" is a
+        state that the app may set. So the app sends two ordinary updates, and the launcher moves the views, for less
+        than a second each. Only views that nobody taps are ever disabled. At rest the wave is transparent and costs
+        nothing, and where animations are switched off, everything goes to its end at once.
+    -->
+    <style name="Widget.Wave">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_gravity">bottom|start</item>
+        <item name="android:alpha">0</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
     <style name="Widget.WaitingText" parent="Widget.Text">
         <item name="android:textColor">@color/soft</item>
         <item name="android:autoSizeTextType">uniform</item>

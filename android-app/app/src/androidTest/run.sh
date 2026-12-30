@@ -68,6 +68,7 @@ tests -e class "$app.RestartTest#second"
 
 # Before the update, which has other pictures.
 adb exec-out "run-as $app tar -c -C files pictures" | tar -x -C "$pictures" --strip-components=1
+python3 app/src/androidTest/offline.py "$pictures" || result=1
 python3 app/src/androidTest/update.py "$newer" "$pictures" || result=1
 
 # The real web app, only to look at: its login page. Nobody signs in here.
@@ -77,6 +78,21 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 timeout 60 adb shell am start -W -n "$app/.AppActivity" || result=1 # it never answers if the app crashes
 sleep 20
 screenshot page-6-real-web-app
+# And once more without internet: the page that sw.js has saved.
+adb shell 'svc wifi disable; svc data disable'
+sleep 5
+adb shell am force-stop "$app"
+timeout 60 adb shell am start -W -n "$app/.AppActivity" || result=1
+sleep 15
+screenshot page-7-real-web-app-no-internet
+adb shell 'svc wifi enable; svc data enable'
+
+# The icon among the other apps.
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell input swipe 540 1900 540 500 200
+sleep 3
+screenshot icon-1-all-apps
 
 adb logcat -d -b crash > "$pictures/crashes.txt"
 ls -l "$pictures"

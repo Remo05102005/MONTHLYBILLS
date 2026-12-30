@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tap: the wave starts at the status and runs over the whole widget. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <objectAnimator
+            android:duration="850"
+            android:interpolator="@android:anim/decelerate_interpolator">
+            <propertyValuesHolder
+                android:propertyName="scaleX"
+                android:valueType="floatType">
+                <keyframe
+                    android:fraction="0"
+                    android:value="0.5"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="1"
+                    android:value="26"
+                    android:valueType="floatType" />
+            </propertyValuesHolder>
+            <propertyValuesHolder
+                android:propertyName="scaleY"
+                android:valueType="floatType">
+                <keyframe
+                    android:fraction="0"
+                    android:value="0.5"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="1"
+                    android:value="26"
+                    android:valueType="floatType" />
+            </propertyValuesHolder>
+            <propertyValuesHolder
+                android:propertyName="alpha"
+                android:valueType="floatType">
+                <keyframe
+                    android:fraction="0"
+                    android:value="0.3"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="0.5"
+                    android:value="0.21"
+                    android:valueType="floatType" />
+                <keyframe
+                    android:fraction="1"
+                    android:value="0"
+                    android:valueType="floatType" />
+            </propertyValuesHolder>
+        </objectAnimator>
+    </item>
+    <item>
+        <set>
+            <objectAnimator
+                android:duration="150"
+                android:propertyName="alpha"
+                android:valueTo="0"
+                android:valueType="floatType" />
+        </set>
+    </item>
+</selector>

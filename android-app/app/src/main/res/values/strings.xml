@@ -86,12 +86,12 @@
     <string name="status_server">Server problem</string>
     <!-- The same for screen readers -->
     <string name="status_checking_long">Status: checking now</string>
-    <string name="status_online_long">Status: online and connected. Tap to check now</string>
-    <string name="status_offline_long">Status: no internet. New expenses are kept. Tap to check again</string>
-    <string name="status_server_long">Status: the server has a problem. New expenses are kept. Tap to check again</string>
+    <string name="status_online_long">Status: online and connected. Tap to check and add an expense</string>
+    <string name="status_offline_long">Status: no internet. New expenses are kept. Tap to check again and add one</string>
+    <string name="status_server_long">Status: the server has a problem. New expenses are kept. Tap to check again and add one</string>
     <plurals name="status_waiting_long">
-        <item quantity="one">Status: %1$d expense is waiting. Tap to send it now</item>
-        <item quantity="other">Status: %1$d expenses are waiting. Tap to send them now</item>
+        <item quantity="one">Status: %1$d expense is waiting. Tap to send it and add one</item>
+        <item quantity="other">Status: %1$d expenses are waiting. Tap to send them and add one</item>
     </plurals>
     <!-- Save for screen readers, while something is missing -->
     <string name="save_needs_category">Save. First choose a category</string>
@@ -137,7 +137,7 @@
     <string name="update_no_room">The storage of your phone is full. Free some space and try again.</string>
     <string name="update_bad_file">The new version is not ready yet. Try again later.</string>
     <string name="update_other_key">This version was installed from another source. Uninstall it and install the new one from the Widgets page. First check that no expense is waiting.</string>
-    <string name="update_refused">Your phone did not allow it. Try again, or install the new version from the Widgets page.</string>
+    <string name="update_refused">Your phone did not allow it. Try again. If it says no again, switch on \"Allow apps from unverified developers\" in the Developer options of your phone.</string>
     <!-- After an update, such as: Aadhayavyaya is now version 1.3 -->
     <string name="updated">Aadhayavyaya is now version %1$s</string>
 </resources>

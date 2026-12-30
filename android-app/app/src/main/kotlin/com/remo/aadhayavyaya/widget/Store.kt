@@ -1,6 +1,7 @@
 package com.remo.aadhayavyaya.widget
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.remo.aadhayavyaya.widget.core.Account
 import com.remo.aadhayavyaya.widget.core.Categories
 import com.remo.aadhayavyaya.widget.core.Category
@@ -110,6 +111,11 @@ class Store private constructor(context: Context) : Login, Form {
             ended = prefs.getLong("s.ended", 0),
             queued = prefs.getBoolean("s.queued", false),
         )
+
+    /** [heard] is called on the main thread. The phone does not hold on to it, so the caller has to. */
+    fun hear(heard: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.registerOnSharedPreferenceChangeListener(heard)
+
+    fun ignore(heard: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.unregisterOnSharedPreferenceChangeListener(heard)
 
     /** One change at a time: the check runs beside the main thread. */
     @Synchronized
