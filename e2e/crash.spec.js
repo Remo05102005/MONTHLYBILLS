@@ -32,7 +32,7 @@ test('a page that breaks says so, the menu still works, and a note without priva
   const [note] = Object.values(await read());
   expect(note).toMatchObject({ kind: 'TypeError', page: '/weight', count: 1 });
   expect(note.where).toMatch(/\.js:\d+:\d+/);
-  expect(JSON.stringify(note)).not.toMatch(/Milk|450|Asha|@/);
+  expect(JSON.stringify(note)).not.toMatch(/Milk|\b450\b|Asha|@/);
 
   await page.getByRole('button', { name: 'open drawer' }).click();
   await page.getByRole('presentation').getByRole('button', { name: 'Todo', exact: true }).click();

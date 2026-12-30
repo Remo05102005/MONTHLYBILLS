@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import { recordError } from '../utils/appErrors';
+import { forgetSaved } from '../firebase/savedCopy';
 
 /** One broken page must not leave a white screen. Nothing that is saved is touched. */
 export default class ErrorBoundary extends React.Component {
@@ -13,6 +14,8 @@ export default class ErrorBoundary extends React.Component {
   componentDidCatch(error) {
     console.error('This page stopped working:', error);
     recordError(error);
+    // If the copy on this phone is the reason, loading again must not start with it. What is not sent yet stays.
+    if (error?.name !== 'ChunkLoadError') forgetSaved();
   }
 
   componentDidUpdate(previous) {

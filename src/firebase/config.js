@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence } from 'firebase/auth';
 import { getDatabase } from 'firebase/database';
-import { limitAccountCheck } from '../utils/quickStart';
+import { checkAccount, skipAccountCheck } from '../utils/quickStart';
 
 // Your web app's Firebase configuration
 const firebaseConfig = {
@@ -19,11 +19,11 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 // The same as getAuth, but without its helper for sign-in windows (Google and others). The app signs in with an
 // email address only, and on phones every start waited for that helper to load from Google.
-const endLimit = limitAccountCheck();
+const endSkipping = skipAccountCheck();
 export const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
 });
-auth.authStateReady().finally(endLimit);
+auth.authStateReady().finally(endSkipping).then(() => checkAccount(auth));
 export const realtimeDb = getDatabase(app);
 
 // Initialize Analytics (only in supported environments)
