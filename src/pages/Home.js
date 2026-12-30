@@ -66,7 +66,6 @@ import { getMonthYearPath } from '../utils/transactionPathUtils';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfYear, endOfYear, isWithinInterval, eachDayOfInterval, addMonths, parseISO } from 'date-fns';
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
-import MonthPlanCard from '../components/MonthPlanCard';
 import { useAuth } from '../contexts/AuthContext';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -1114,7 +1113,6 @@ const Home = () => {
           {FinancialSummaryCard()}
         </Grid>
       </Grid>
-      <MonthPlanCard transactions={filteredTransactions} month={selectedMonth} />
 
 
       <Box sx={{ mt: 4, mb: 3 }}>
