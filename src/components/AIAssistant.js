@@ -22,6 +22,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { createChatSession, deleteChatSession, getChatSession, getChatSessions, saveConversation } from '../firebase/sessions';
 import { refreshTransactionsByMonth } from '../store/transactionSlice';
 import { isPicture } from '../utils/attachment';
+import { withShortLimit } from '../utils/withTimeLimit';
 
 const EXAMPLES = ['Explain my spending this month in detail', 'Compare this month with last month', 'Add ₹50 for milk today'];
 
@@ -130,13 +131,15 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const [change, setChange] = useState(null); // see confirm in src/ai/agent.js, and rejected
   const [queued, setQueued] = useState([]); // written while it works, and not read by it yet
   const [followUp, setFollowUp] = useState(null); // written too late for the last answer
-  const [sessionId, setSessionId] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [older, setOlder] = useState(null); // where the next past chats begin
   const [showHistory, setShowHistory] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [notice, setNotice] = useState(null);
   const running = useRef(null); // { controller, said, queue }
+  // The chat in the database: its id, once it has one, and its last save. One save waits for the one before, also when
+  // that one takes longer than anybody waits for it: two at once would give two messages the same number.
+  const stored = useRef({ id: null, saved: Promise.resolve() });
   const cards = useRef(0);
   const field = useRef(null);
   const bottom = useRef(null);
@@ -258,13 +261,14 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     if (answer) {
       // The answer is on the screen already. A chat that could not be stored is no reason to show an error.
       try {
-        let id = sessionId;
-        if (!id) {
-          id = await createChatSession(uid);
-          setSessionId(id);
-        }
+        const chat = stored.current;
         const { text: content, blocks } = answer;
-        await saveConversation(uid, id, work.said.join('\n'), content, null, blocks.length ? { blocks } : null);
+        chat.saved = chat.saved.catch(() => {}).then(async () => {
+          if (!chat.id) chat.id = await createChatSession(uid);
+          await saveConversation(uid, chat.id, work.said.join('\n'), content, null, blocks.length ? { blocks } : null);
+        });
+        // Without internet the database never answers. The next question must not wait for that.
+        await withShortLimit(chat.saved, 8);
       } catch (error) {
         console.error('This chat was not stored:', error);
       }
@@ -289,7 +293,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const newChat = () => {
     setFile(null);
     setMessages([]);
-    setSessionId(null);
+    stored.current = { id: null, saved: Promise.resolve() };
     setShowHistory(false);
   };
 
@@ -300,7 +304,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
 
   const loadSessions = async (before = null) => {
     try {
-      const page = await getChatSessions(uid, before);
+      const page = await withShortLimit(getChatSessions(uid, before));
       setSessions((all) => (before ? [...all, ...page.chats] : page.chats));
       setOlder(page.older);
     } catch (error) {
@@ -310,7 +314,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   };
 
   const openSession = async (id) => {
-    const session = await getChatSession(uid, id);
+    const session = await withShortLimit(getChatSession(uid, id)).catch(() => null);
     if (!session) {
       setNotice({ severity: 'error', text: 'This chat could not be opened. Please try again.' });
       return;
@@ -319,7 +323,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
       { type: 'user', content: c.query },
       { type: 'ai', content: c.response, blocks: c.blocks },
     ]));
-    setSessionId(id);
+    stored.current = { id, saved: Promise.resolve() };
     setShowHistory(false);
   };
 
@@ -327,11 +331,11 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     const { id } = toDelete;
     setToDelete(null);
     try {
-      await deleteChatSession(uid, id);
+      await withShortLimit(deleteChatSession(uid, id));
       setSessions((all) => all.filter((s) => s.id !== id));
-      if (id === sessionId) { setMessages([]); setSessionId(null); }
+      if (id === stored.current.id) newChat();
     } catch (error) {
-      setNotice({ severity: 'error', text: 'The chat was not deleted. Please try again.' });
+      setNotice({ severity: 'error', text: error.timedOut ? 'No answer from the database. Look again later whether the chat is gone.' : 'The chat was not deleted. Please try again.' });
     }
   };
 

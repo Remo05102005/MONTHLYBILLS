@@ -15,6 +15,7 @@ export const preloadChart = () => ExpenditureChart.preload();
 const MonthChartDialog = ({ open, month, chart, statistics, isMobile, onClose, onDone, onError }) => {
   // Handle graph sharing as image
   const handleGraphShare = async () => {
+    let tempContainer = null;
     try {
       // Find the graph container element
       const graphContainer = document.querySelector('.MuiDialog-root .MuiDialogContent-root');
@@ -24,7 +25,7 @@ const MonthChartDialog = ({ open, month, chart, statistics, isMobile, onClose, o
       }
 
       // Create a temporary container to capture the graph with its background
-      const tempContainer = document.createElement('div');
+      tempContainer = document.createElement('div');
       tempContainer.style.position = 'fixed';
       tempContainer.style.top = '0';
       tempContainer.style.left = '0';
@@ -53,59 +54,56 @@ const MonthChartDialog = ({ open, month, chart, statistics, isMobile, onClose, o
         allowTaint: true
       });
 
-      // Remove the temporary container
-      document.body.removeChild(tempContainer);
-
       // Convert canvas to blob
-      canvas.toBlob(async (blob) => {
-        if (!blob) {
-          onError('Failed to create image. Please try again.');
-          return;
-        }
+      const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/png', 0.9); });
+      if (!blob) {
+        onError('Failed to create image. Please try again.');
+        return;
+      }
 
-        // Create a filename
-        const dateStr = format(month, 'yyyy-MM');
-        const fileName = `expenditure-analysis-${dateStr}.png`;
+      // Create a filename
+      const dateStr = format(month, 'yyyy-MM');
+      const fileName = `expenditure-analysis-${dateStr}.png`;
 
-        // Check if Web Share API is available (mobile devices)
-        if (navigator.share && navigator.canShare) {
-          try {
-            // Create a File object for sharing
-            const file = new File([blob], fileName, { type: 'image/png' });
+      // Check if Web Share API is available (mobile devices)
+      if (navigator.share && navigator.canShare) {
+        try {
+          // Create a File object for sharing
+          const file = new File([blob], fileName, { type: 'image/png' });
+          
+          // Check if we can share this file
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: 'Expenditure Analysis',
+              text: `Expenditure analysis for ${format(month, 'MMMM yyyy')}`,
+              files: [file]
+            });
             
-            // Check if we can share this file
-            if (navigator.canShare({ files: [file] })) {
-              await navigator.share({
-                title: 'Expenditure Analysis',
-                text: `Expenditure analysis for ${format(month, 'MMMM yyyy')}`,
-                files: [file]
-              });
-              
-              onDone('Graph shared successfully! 📱');
-              return;
-            }
-          } catch (shareError) {
-            console.log('Web Share API failed, falling back to download:', shareError);
+            onDone('Graph shared successfully! 📱');
+            return;
           }
+        } catch (shareError) {
+          if (shareError.name === 'AbortError') return; // the share window was closed: they do not want it
+          console.log('Web Share API failed, falling back to download:', shareError);
         }
+      }
 
-        // Fallback to download if Web Share API is not available or fails
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        
-        onDone('Graph downloaded successfully! 📱');
-        
-      }, 'image/png', 0.9);
+      // Fallback to download if Web Share API is not available or fails
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 60 * 1000); // some browsers read it only after the click
       
+      onDone('Graph downloaded successfully! 📱');
     } catch (err) {
       console.error('Graph sharing error:', err);
       onError(`Failed to share graph: ${err.message}`);
+    } finally {
+      tempContainer?.remove();
     }
   };
 

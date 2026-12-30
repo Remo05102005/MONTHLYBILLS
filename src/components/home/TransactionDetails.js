@@ -83,7 +83,7 @@ const TransactionDetails = ({ open, transaction, onClose, onEdit, onDelete, onDo
           {transaction && (
             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', gap: 2 }}>
               <Chip
-                label={transaction.type.charAt(0).toUpperCase() + transaction.type.slice(1)}
+                label={transaction.type === 'income' ? 'Income' : 'Expense'}
                 color={transaction.type === 'income' ? 'success' : 'error'}
                 sx={{ fontWeight: 700, fontSize: 15, mb: 1 }}
               />

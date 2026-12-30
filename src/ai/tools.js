@@ -233,6 +233,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
   // That day, at the present time of day, as in the add form.
   const dateFor = (value) => {
     const moment = now();
+    if (value === '') throw new Error('Choose a date'); // emptied on the card: not silently today
     if (!value) return moment.toISOString();
     const day = toDay(value, 'date');
     day.setHours(moment.getHours(), moment.getMinutes(), moment.getSeconds());
@@ -684,13 +685,13 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
       prepare: async ({ records, for_all: forAll }) => {
         const all = await each(records, (record) => prepareChange({ ...forAll, ...record }));
         if (new Set(all.map((c) => c.id)).size < all.length) throw new Error('A record is in the list twice');
-        const changes = all.map((c) => ({ ...c, lines: changedLines(c) })).filter((c) => c.lines.some((line) => line.was));
+        const changes = all.map((c, i) => ({ ...c, number: i + 1, lines: changedLines(c) })).filter((c) => c.lines.some((line) => line.was));
         if (!changes.length) throw new Error('Nothing would change');
         const join = (lines, field) => lines.filter((line) => line.was).map((line) => line[field]).join(', ');
         return {
           title: changes.length === 1 ? 'Change this record?' : `Change these ${changes.length} records?`,
-          lines: changes.map(({ before, lines }, i) => ({
-            label: `${i + 1}. ${shortDay(before)}, ${rupees(amountOf(before))} ${toText(before.description, 40) || GROUPS.subcategory(before)}`,
+          lines: changes.map(({ before, lines, number }) => ({
+            label: `${number}. ${shortDay(before)}, ${rupees(amountOf(before))} ${toText(before.description, 40) || GROUPS.subcategory(before)}`,
             was: join(lines, 'was'),
             value: join(lines, 'value'),
           })),

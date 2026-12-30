@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { updateData, getData } from '../firebase/database';
 import { syncWidgets } from '../firebase/widget';
+import { withShortLimit } from '../utils/withTimeLimit';
 import { shareBackupJson, downloadBackupJson } from '../services/backupService';
 import { ADMIN_UID } from '../constants/admin';
 import { realtimeDb } from '../firebase/config';
@@ -55,7 +56,7 @@ export default function Profile() {
   useEffect(() => {
     const loadUserData = async () => {
       try {
-        const values = await Promise.all(FIELDS.map((name) => getData(`users/${currentUser.uid}/${name}`)));
+        const values = await withShortLimit(Promise.all(FIELDS.map((name) => getData(`users/${currentUser.uid}/${name}`))));
         setUserData(Object.fromEntries(FIELDS.map((name, i) => [name, values[i] ?? ''])));
         setLoaded(true);
       } catch (error) {
@@ -79,15 +80,15 @@ export default function Profile() {
     setSuccess('');
 
     try {
-      await updateData(`users/${currentUser.uid}`, {
+      await withShortLimit(updateData(`users/${currentUser.uid}`, {
         ...userData,
         telegramUserId: null, // no longer used: remove what was saved
         email: currentUser.email,
         updatedAt: new Date().toISOString()
-      });
+      }));
       setSuccess('Profile updated successfully!');
     } catch (error) {
-      setError('Failed to update profile. Please try again.');
+      setError(error.timedOut ? 'No answer from the database. Check your internet and try again.' : 'Failed to update profile. Please try again.');
       console.error('Error updating profile:', error);
     }
     setLoading(false);

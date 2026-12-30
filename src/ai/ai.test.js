@@ -176,6 +176,18 @@ describe('tools', () => {
     await expect(tool('change_transactions').prepare({ records: [twice, twice] })).rejects.toThrow(/twice/);
   });
 
+  test('a record that would stay as it is keeps its number, so the card and its form name the same ones', async () => {
+    const change = await tool('change_transactions').prepare({
+      records: [{ id: 'a', current_date: '2026-06-01' }, { id: 'd', current_date: '2026-06-30', category: 'Eggs' }],
+    });
+    expect(change.lines.map((line) => line.label)).toEqual(['2. 30 Jun 2026, ₹50.2 Milk']);
+    expect(change.fields.find((field) => field.name === 'records.1.amount').group).toMatch(/^2\. /);
+  });
+
+  test('a date that was emptied on the card is asked for, and does not become today', async () => {
+    await expect(tool('add_transaction').prepare({ type: 'expense', amount: 50, category: 'Milk', date: '' })).rejects.toThrow('Choose a date');
+  });
+
   test('a subcategory is added and renamed, and its records stay', async () => {
     const before = JSON.stringify(records());
     await (await tool('add_subcategory').prepare({ category: 'groceries', name: 'BigBasket' })).save();
