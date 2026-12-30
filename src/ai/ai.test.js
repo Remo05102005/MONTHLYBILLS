@@ -75,21 +75,115 @@ beforeEach(() => {
 describe('tools', () => {
   test('none of them deletes, and every one that writes asks first', () => {
     const names = tools().map((t) => t.declaration.name);
-    expect(names.some((n) => /delete|remove/.test(n))).toBe(false);
-    expect(tools().filter((t) => t.prepare).map((t) => t.declaration.name)).toEqual(['add_transaction', 'change_transaction', 'add_todo']);
+    expect(names.some((n) => /delete|remove|todo|weight/.test(n))).toBe(false);
+    expect(tools().filter((t) => t.prepare).map((t) => t.declaration.name)).toEqual(['add_transaction', 'add_transactions', 'change_transaction', 'change_transactions', 'add_subcategory', 'rename_subcategory']);
     expect(tools().every((t) => Boolean(t.run) !== Boolean(t.prepare))).toBe(true);
   });
 
   test('totals cover the first and last day, keep income apart, and skip broken dates', async () => {
     expect(await tool('summarize_transactions').run({ ...june, group_by: 'subcategory' }, context)).toEqual({
       result_id: 'r1',
-      expenses: 9150.3, income: 50000, income_minus_expenses: 40849.7, count: 4,
+      expenses: 9150.3, income: 50000, income_minus_expenses: 40849.7, count: 4, days_so_far: 15, expenses_a_day: 610.02,
       groups: [
-        { name: 'Salary', expenses: 0, income: 50000, count: 1 },
-        { name: 'Bills - Rent', expenses: 9000, income: 0, count: 1 },
-        { name: 'Milk', expenses: 150.3, income: 0, count: 2 },
+        { name: 'Salary', expenses: 0, income: 50000, count: 1, percent_of_expenses: 0 },
+        { name: 'Bills - Rent', expenses: 9000, income: 0, count: 1, percent_of_expenses: 98.4 },
+        { name: 'Milk', expenses: 150.3, income: 0, count: 2, percent_of_expenses: 1.6 },
       ],
     });
+  });
+
+  test('several names, other words, amounts and things to leave out', async () => {
+    const count = async (args) => (await tool('summarize_transactions').run({ ...june, ...args }, context)).count;
+    expect(await count({ category: 'milk, Bills' })).toBe(3);
+    expect(await count({ text: 'electricity, rent june' })).toBe(1);
+    expect(await count({ type: 'expense', leave_out: 'rent' })).toBe(2);
+    expect(await count({ min_amount: 60, max_amount: 9000 })).toBe(2);
+  });
+
+  test('an unknown category is not told as nothing spent, and an empty search says what there is', async () => {
+    await expect(tool('summarize_transactions').run({ ...june, category: 'Milk, Food' }, context)).rejects.toThrow(/no category Food.*Milk/);
+    expect((await tool('find_transactions').run({ ...june, text: 'cinema' }, context)).hint).toMatch(/4 other records, in: Milk, Bills - Rent, Salary/);
+  });
+
+  test('two periods are compared, the largest change first, and both can be drawn', async () => {
+    const result = await tool('compare_periods').run({ start_date: '2026-06-01', end_date: '2026-06-15', before_start_date: '2026-05-01', before_end_date: '2026-05-31', type: 'expense' }, context);
+    expect(result).toMatchObject({ expenses_change: 9070.1, this_period: { days_so_far: 15 }, earlier_period: { expenses: 30 }, note: expect.stringMatching(/same number/) });
+    expect(result.changes).toEqual([
+      { name: 'Bills', of: 'expenses', was: 0, is: 9000, change: 9000 },
+      { name: 'Milk', of: 'expenses', was: 30, is: 100.1, change: 70.1 },
+    ]);
+    expect(kept[Number(result.compare_result_id.slice(1)) - 1].groups[0].name).toBe('Milk');
+  });
+
+  test('a trend has every month, also one without records', async () => {
+    const result = await tool('spending_trend').run({ start_date: '2026-04-01', end_date: '2026-06-30' }, context);
+    expect(result).toMatchObject({ months: ['2026-04', '2026-05', '2026-06'], all: [0, 30, 9150.3], average_a_month: 3060.1 });
+    expect(result.trends[1]).toEqual({ name: 'Milk', amounts: [0, 30, 150.3], average_a_month: 60.1 });
+  });
+
+  test('repeated and unusual spending', async () => {
+    mockTree.users.u1.transactions['05_2026'] = Object.fromEntries([5, 15, 25].map((day) => [`g${day}`, { type: 'expense', category: 'Milk', amount: 20, date: at(2026, 5, day) }]));
+    const { repeated } = await tool('repeated_expenses').run({ start_date: '2026-05-01', end_date: '2026-06-10' }, context);
+    expect(repeated).toEqual([{ name: 'Milk', times: 4, total: 160.1, average_amount: 40.03, average_days_between: 9, first: { date: '2026-05-05', amount: 20 }, last: { date: '2026-06-01', amount: 100.1, days_ago: 14 } }]);
+    const unusual = await tool('unusual_expenses').run({ ...june, times_larger: 3, min_amount: 60 }, context);
+    expect(unusual.unusual).toEqual([expect.objectContaining({ id: 'a', usual_amount: 20 })]);
+    expect(unusual.without_enough_earlier_records.map((t) => t.id)).toEqual(['b']);
+  });
+
+  test('records entered twice are found', async () => {
+    records()['06_2026'].a2 = { ...records()['06_2026'].a };
+    expect((await tool('find_transactions').run({ ...june, doubles_only: true }, context)).records.map((t) => t.id).sort()).toEqual(['a', 'a2']);
+  });
+
+  test.each([['(45000-31250)/12', 1145.8333], ['₹1,200 * 18%', 216], ['-2^2 + 2*3', 2], ['2^3^2', 512], ['0.1+0.2', 0.3]])('calculates %s', async (sum, result) => {
+    expect((await tool('calculate').run({ sums: [sum] })).results).toEqual([{ sum, result }]);
+  });
+
+  test.each(['1/0', '2+', 'alert(1)', '12 5', '(1+2', '', '('.repeat(290), null])('refuses the sum %s', async (sum) => {
+    expect((await tool('calculate').run({ sums: [sum] })).results[0].error).toEqual(expect.any(String));
+  });
+
+  test('several records are added with one question, and one mistake stops all of them', async () => {
+    const list = [{ type: 'expense', amount: 50, category: 'Milk' }, { type: 'expense', amount: 500, category: 'Petrol', subcategory: 'Bike', note: 'full tank' }];
+    await expect(tool('add_transactions').prepare({ records: [...list, { type: 'expense', amount: 5, category: 'Bills' }] })).rejects.toThrow(/^Record 3: .*Rent/);
+    const change = await tool('add_transactions').prepare({ records: list });
+    expect(change.lines.map((l) => [l.label, l.value])).toEqual([['1. 15 Jun 2026', '₹50 Milk'], ['2. 15 Jun 2026', '₹500 Petrol - Bike (full tank)'], ['Total spent', '₹550']]);
+    expect(JSON.stringify(records())).not.toContain('"new');
+    await change.save();
+    expect(JSON.stringify(records()).match(/"new/g)).toHaveLength(2);
+  });
+
+  test('when one of several is not saved, it says which one', async () => {
+    const change = await tool('add_transactions').prepare({ records: [milk[1], { type: 'expense', amount: 70, category: 'Eggs' }] });
+    mockSaveFails = 'No answer from the database in time';
+    const saving = change.save();
+    mockSaveFails = null;
+    await expect(saving).rejects.toMatchObject({ uncertain: true, message: expect.stringMatching(/^(Saved: .*)?No sure answer for: ₹/) });
+  });
+
+  test('several records are changed with one question, and what stays the same is left out', async () => {
+    const change = await tool('change_transactions').prepare({
+      records: [{ id: 'a', current_date: '2026-06-01', amount: 90 }, { id: 'd', current_date: '2026-06-30' }],
+      for_all: { category: 'Eggs' },
+    });
+    expect(change.lines).toEqual([
+      { label: '1. 1 Jun 2026, ₹100.1 Milk', was: '₹100.1, Milk', value: '₹90, Eggs' },
+      { label: '2. 30 Jun 2026, ₹50.2 Milk', was: 'Milk', value: 'Eggs' },
+    ]);
+    await change.save();
+    expect(records()['06_2026']).toMatchObject({ a: { category: 'Eggs', amount: 90 }, b: { category: 'Bills' }, d: { category: 'Eggs', amount: 50.2 } });
+    const twice = { id: 'a', current_date: '2026-06-01', amount: 1 };
+    await expect(tool('change_transactions').prepare({ records: [twice, twice] })).rejects.toThrow(/twice/);
+  });
+
+  test('a subcategory is added and renamed, and its records stay', async () => {
+    const before = JSON.stringify(records());
+    await (await tool('add_subcategory').prepare({ category: 'groceries', name: 'BigBasket' })).save();
+    await (await tool('rename_subcategory').prepare({ category: 'Groceries', name: 'dmart', new_name: 'D Mart' })).save();
+    expect(Object.values(mockTree.users.u1.customSubcategories.Groceries).map((s) => s.name).sort()).toEqual(['BigBasket', 'D Mart']);
+    expect(JSON.stringify(records())).toBe(before);
+    await expect(tool('add_subcategory').prepare({ category: 'Groceries', name: 'bigbasket' })).rejects.toThrow(/already/);
+    await expect(tool('rename_subcategory').prepare({ category: 'Bills', name: 'Rent', new_name: 'House' })).rejects.toThrow(/none/);
   });
 
   test('records can be searched, and the widget token never leaves the app', async () => {
@@ -251,7 +345,7 @@ describe('agent', () => {
     mockModel.mockImplementation(async (request) => {
       if (request.job === 'think') {
         const names = request.tools[0].functionDeclarations.map((d) => d.name);
-        expect(names).toEqual(['summarize_transactions', 'find_transactions', 'list_categories', 'list_todos', 'weight_history']);
+        expect(names).toEqual(['summarize_transactions', 'compare_periods', 'spending_trend', 'repeated_expenses', 'unusual_expenses', 'find_transactions', 'calculate', 'list_categories']);
         if (request.contents.length === 1) {
           expect(request.contents[0].parts[0].text).toBe('Study June');
           return calls(['summarize_transactions', { ...june, group_by: 'category' }], milk);
@@ -363,7 +457,7 @@ describe('agent', () => {
     mockModel
       .mockResolvedValueOnce(text('Namaste!'))
       .mockImplementationOnce(async () => { words.queue.push('and my to-dos?'); return text('DONE'); })
-      .mockResolvedValueOnce(calls(['list_todos', {}]))
+      .mockResolvedValueOnce(calls(['list_categories', {}]))
       .mockResolvedValueOnce(text('You have none.'));
     expect((await run({ words })).text).toBe('You have none.');
     expect(mockModel.mock.calls[2][0].contents.slice(0, 2).map((c) => c.parts[0].text)).toEqual(['q', 'and my to-dos?']);
