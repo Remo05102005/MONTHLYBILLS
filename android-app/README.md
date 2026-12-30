@@ -58,8 +58,9 @@ that also removes expenses that still wait to be sent.
   `logo_moving.xml`). The first tap shows the form with everything that was in it, and asks the server once. Ten seconds after the
   last use the logo comes back (`Store.openFor`), by an alarm that never wakes the phone. Without a login, Connect stays in view.
 - After Save the widget says only "Saved": the status sign and its words are away, and the sending goes on quietly.
-- A tap on the moving sign beside Save, on Amount or Note, or beside the tiles opens the small form at once. The form then
-  starts one check of the server and the key (`StatusJob`, `core/StatusCheck.kt`) and never waits for it. A wave runs through the
+- A tap on the moving sign beside Save, on Amount or Note, or beside the tiles opens the small form at once, without a check.
+- Only the tap on the logo starts a check of the server and the key (`StatusJob`, `core/StatusCheck.kt`), once, and nothing waits
+  for it: everything works without internet. A wave runs through the
   whole widget, and again in the color of the answer: check mark = online, cross = no internet, exclamation mark =
   server problem, arrow = expenses wait, and the check also sends them. The launcher draws all movement (`Widget.Pulse` and
   `Widget.Wave` in `styles.xml`); the app does not run for it, and without animations in the phone's settings it stands still.

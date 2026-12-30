@@ -40,7 +40,7 @@ class WaveTest : PhoneTest() {
         val parts = BLOCKS + TILES + ICONS
         onMain { parts.forEach { assertFalse(name(it) + " would miss a tap", widget.part(it) { v -> v.isClickable }!!) } }
 
-        widget.tap(R.id.status)
+        check()
         val moved = mutableSetOf<Int>()
         val all = parts + R.id.wave_tap + R.id.wave_result
         try {
@@ -53,6 +53,7 @@ class WaveTest : PhoneTest() {
             throw AssertionError("These did not move: ${(all - moved).map(::name)}", e)
         }
         // The form may have covered the widget, so it moves once more when the form closes.
+        widget.tap(R.id.status)
         val form = waitForScreen(EntryActivity::class.java)
         waitFor("the answer is no longer new") { !store.status.checking(System.currentTimeMillis()) && !store.status.fresh(System.currentTimeMillis()) }
         SystemClock.sleep(1_000)
@@ -75,7 +76,7 @@ class WaveTest : PhoneTest() {
         startServer().delay = 4_500
         connect()
         val widget = widget(WidgetSize.LARGE, Draft("Bills"))
-        widget.tap(R.id.status)
+        check()
         val moved = mutableSetOf<Int>()
         waitFor("every row moves") {
             SUBS.filterTo(moved) { widget.part(it) { v -> abs(v.scaleX - 1) > 0.01f }!! }
@@ -90,7 +91,7 @@ class WaveTest : PhoneTest() {
         startServer().delay = 2_000
         connect()
         val widget = widget(WidgetSize.LARGE, Draft())
-        widget.tap(R.id.status)
+        check()
         var answered = false
         val end = SystemClock.uptimeMillis() + 20_000
         while (!answered && SystemClock.uptimeMillis() < end) {
@@ -100,7 +101,6 @@ class WaveTest : PhoneTest() {
         assertTrue("no answer", answered)
         SystemClock.sleep(300)
         assertAtRest(widget)
-        waitForScreen(EntryActivity::class.java)
     }
 
     /** Slowed down five times, and without the form, so that the pictures show the way of the wave. */
@@ -111,10 +111,7 @@ class WaveTest : PhoneTest() {
             speed("5")
             val server = startServer().apply { delay = 5_000 }
             val widget = widget(WidgetSize.LARGE, Draft(), theme)
-            onMain {
-                StatusJob.start(app)
-                WidgetViews.updateAll(app)
-            }
+            check()
             waitFor("the wave begins") { widget.part(R.id.wave_tap) { it.alpha > 0.05f }!! }
             strip("wave-1-tap-$theme", List(5) { widget.picture(settle = 200) })
             waitFor("the answer") { widget.part(R.id.wave_result) { it.alpha > 0.05f }!! }
@@ -124,6 +121,12 @@ class WaveTest : PhoneTest() {
             SystemClock.sleep(6_000)
             widget.remove()
         }
+    }
+
+    /** What the tap on the logo does once the form is there. */
+    private fun check() = onMain {
+        StatusJob.start(app)
+        WidgetViews.updateAll(app)
     }
 
     private fun strip(name: String, frames: List<Bitmap>) {

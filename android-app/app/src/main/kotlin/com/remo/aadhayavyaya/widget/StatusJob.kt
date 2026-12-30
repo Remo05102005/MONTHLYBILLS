@@ -17,7 +17,7 @@ import com.remo.aadhayavyaya.widget.core.StatusCheck
 import kotlin.concurrent.thread
 
 /**
- * The check after a tap in the widget that opens the small form: it asks the server, shows the result for a few
+ * The one check after the tap on the logo, and never later: it asks the server, shows the result for a few
  * seconds in the widget and in the form, and goes back to the quiet animation. The form never waits for it.
  *
  * It is a job of the system and not work in the receiver of the tap: while a receiver is at work, the taps after it

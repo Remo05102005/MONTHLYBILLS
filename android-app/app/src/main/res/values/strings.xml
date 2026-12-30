@@ -86,12 +86,12 @@
     <string name="status_server">Server problem</string>
     <!-- The same for screen readers -->
     <string name="status_checking_long">Status: checking now</string>
-    <string name="status_online_long">Status: online and connected. Tap to check and add an expense</string>
-    <string name="status_offline_long">Status: no internet. New expenses are kept. Tap to check again and add one</string>
-    <string name="status_server_long">Status: the server has a problem. New expenses are kept. Tap to check again and add one</string>
+    <string name="status_online_long">Status: online and connected. Tap to add an expense</string>
+    <string name="status_offline_long">Status: no internet. New expenses are kept. Tap to add one</string>
+    <string name="status_server_long">Status: the server has a problem. New expenses are kept. Tap to add one</string>
     <plurals name="status_waiting_long">
-        <item quantity="one">Status: %1$d expense is waiting. Tap to send it and add one</item>
-        <item quantity="other">Status: %1$d expenses are waiting. Tap to send them and add one</item>
+        <item quantity="one">Status: %1$d expense is waiting. Tap to add one</item>
+        <item quantity="other">Status: %1$d expenses are waiting. Tap to add one</item>
     </plurals>
     <!-- For screen readers: the widget while it shows only the logo -->
     <string name="logo_long">Aadhayavyaya. Tap to add an expense</string>

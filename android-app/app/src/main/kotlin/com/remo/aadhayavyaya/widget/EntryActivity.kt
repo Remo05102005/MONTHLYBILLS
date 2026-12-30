@@ -18,7 +18,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.remo.aadhayavyaya.widget.core.Draft
 import com.remo.aadhayavyaya.widget.core.Money
-import com.remo.aadhayavyaya.widget.core.Status
 
 /** The small form over the Home screen: a widget cannot take text itself. */
 class EntryActivity : Activity() {
@@ -87,14 +86,10 @@ class EntryActivity : Activity() {
         other.addTextChangedListener(watcher)
         showSave()
 
-        // After the first drawing, so the form never waits for the check, and not again when the phone is turned.
-        if (savedInstanceState == null && intent.getBooleanExtra(CHECK, false)) {
-            status.post {
-                StatusJob.start(this)
-                WidgetViews.updateAll(this)
-                showStatus()
-            }
-            status.postDelayed(::showStatus, Status.LIMIT) // if the system holds the check back
+        // It never asks the server: that happens once, when the logo opens. What was saved before is no longer told.
+        if (savedInstanceState == null && draft.saved != null) {
+            Store.get(this).draft = draft.withoutSaved()
+            WidgetViews.updateAll(this)
         }
 
         val keyboardDone = TextView.OnEditorActionListener { _, action, _ ->
@@ -161,10 +156,15 @@ class EntryActivity : Activity() {
         showStatus()
     }
 
+    private val showStatusLater = Runnable { showStatus() }
+
     private fun showStatus() {
         val told = WidgetViews.told(this)
         status.text = told?.first.orEmpty()
-        if (told != null) status.setTextColor(getColor(told.second))
+        status.removeCallbacks(showStatusLater)
+        if (told == null) return
+        status.setTextColor(getColor(told.second))
+        status.postDelayed(showStatusLater, 1_000) // the words go away when the answer is no longer new
     }
 
     /** The manifest asks for the keyboard too, but over the Home screen some phones only bring it once the window has the focus. */
@@ -210,7 +210,6 @@ class EntryActivity : Activity() {
 
     companion object {
         private const val MAX_WIDTH_DP = 520
-        const val CHECK = "check"
         const val AMOUNT = "com.remo.aadhayavyaya.widget.AMOUNT"
         const val OTHER = "com.remo.aadhayavyaya.widget.OTHER"
         const val NOTE = "com.remo.aadhayavyaya.widget.NOTE"

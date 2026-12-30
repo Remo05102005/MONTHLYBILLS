@@ -134,10 +134,10 @@ object WidgetViews {
         )
     }
 
-    /** The status for the small form, in words and with a color. None while the widget is not connected. */
+    /** The status for the small form, in words and with a color. Only during the check that the logo began, and just after it. */
     fun told(context: Context): Pair<String, Int>? {
         val state = state(Store.get(context))
-        if (!state.connected) return null
+        if (!state.connected || !state.speaks) return null
         val color = when (state.look) {
             Look.CHECKING -> R.color.soft
             Look.ONLINE -> R.color.status_good
@@ -459,11 +459,10 @@ object WidgetViews {
         return PendingIntent.getBroadcast(context, address.hashCode(), intent, FLAGS)
     }
 
-    /** The small form. It opens at once, and only then asks the server. */
+    /** The small form. It opens at once and never asks the server. */
     private fun entry(context: Context, field: String, code: Int): PendingIntent {
         val intent = Intent(context, EntryActivity::class.java)
             .setAction(field)
-            .putExtra(EntryActivity.CHECK, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         return PendingIntent.getActivity(context, code, intent, FLAGS)
     }
