@@ -15,80 +15,39 @@ import {
   Backdrop,
   Typography,
   Grid,
-  Card,
-  CardContent,
   Button,
   Fab,
   Snackbar,
   Alert,
   useTheme,
   useMediaQuery,
-  ToggleButtonGroup,
-  ToggleButton,
   CircularProgress,
-  TextField,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogContentText,
   DialogActions,
-  Divider,
-  Fade,
-  Chip,
-  Stack,
-  Tooltip,
-  Collapse,
-  List,
-  ListItem,
-  ListItemText,
-  IconButton,
-  Paper,
-  Slider,
 } from '@mui/material';
-import {
-  Add as AddIcon,
-  CalendarToday as CalendarIcon,
-  Insights as InsightsIcon,
-  Assessment as ReportIcon,
-  TrendingUp as TrendingUpIcon,
-  TrendingDown as TrendingDownIcon,
-  Equalizer as EqualizerIcon,
-  Share as ShareIcon,
-  Close as CloseIcon,
-} from '@mui/icons-material';
+import { Add as AddIcon } from '@mui/icons-material';
 import { addTransactionAsync, setTransactions, deleteTransactionAsync, updateTransactionAsync, fetchTransactionsByMonth, refreshTransactionsByMonth } from '../store/transactionSlice';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
-// jsPDF, jspdf-autotable, html2canvas, and the report/PDF generator utils are
-// all dynamically imported at their point of use below — they're only needed
-// when the user actually shares/downloads something, and are heavy enough
-// (~150KB+ combined) that shipping them in the main bundle on every page load
-// isn't worth it.
-import { format, startOfMonth, endOfMonth, addMonths, parseISO } from 'date-fns';
+import { format, startOfMonth, endOfMonth } from 'date-fns';
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
-import { monthView, spentByCategory } from '../core/monthView';
+import { monthView } from '../core/monthView';
 import EmptyMonth from '../components/EmptyMonth';
+import MonthSummary from '../components/home/MonthSummary';
+import MonthInsights from '../components/home/MonthInsights';
+import QuickActions from '../components/home/QuickActions';
+import MonthDialog from '../components/home/MonthDialog';
+import TransactionDetails from '../components/home/TransactionDetails';
+import MonthChartDialog, { preloadChart } from '../components/home/MonthChartDialog';
+import DayDialog from '../components/home/DayDialog';
 import { useAuth } from '../contexts/AuthContext';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import EditIcon from '@mui/icons-material/Edit';
-import DeleteIcon from '@mui/icons-material/Delete';
-import SmartToyIcon from '@mui/icons-material/SmartToy';
 
-// Large, and not needed for the first screen: the chat, the chart library and the PDF viewer.
+// Large, and not needed for the first screen: the chat and the PDF viewer.
 const SubbaraoChat = lazyPage(() => import('../components/AIAssistant'));
-const ExpenditureChart = lazyPage(() => import('../components/ExpenditureChart'));
 const PdfPreviewDialog = lazyPage(() => import('../components/PdfPreviewDialog'));
-
-// 'yyyy-MM-dd' as a day here, and not as midnight in London.
-const toDay = (date) => (typeof date === 'string' ? parseISO(date) : date);
-
-const isMonth = (date) => !!date && !isNaN(date);
 
 // getMonthYearPath throws on a missing/invalid date. Callers here only use the
 // result as an optimization hint (the backend has its own fallback for a
@@ -126,20 +85,15 @@ const Home = () => {
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const [openMonthDialog, setOpenMonthDialog] = useState(false);
   const [editTransaction, setEditTransaction] = useState(null);
-  const [selectedInsight, setSelectedInsight] = useState('');
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState(null);
   const [deletedId, setDeletedId] = useState(null); // the last one deleted, for Undo
-  const [customSubcategoryAdded, setCustomSubcategoryAdded] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [showDescription, setShowDescription] = useState(false);
   const [dayModalOpen, setDayModalOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState(null);
   const [subbaraoOpen, setSubbaraoOpen] = useState(false);
   const [graphModalOpen, setGraphModalOpen] = useState(false);
-  const shareRef = useRef();
-  const dayShareRef = useRef();
 
   useEffect(() => {
     if (currentUser) {
@@ -156,8 +110,6 @@ const Home = () => {
 
   // Until the chosen month is there, from this phone or from the database, its totals are not known. They are not 0.
   const isKnown = loadedMonth === format(selectedMonth, 'MM_yyyy');
-  const note = (text) => (isKnown ? text : (listLoading && 'Loading') || '\u00a0');
-  const rupees = (value) => (isKnown ? `₹${value.toLocaleString('en-IN')}` : '–');
 
   // Fetch transactions when selected month changes. Before the screen is drawn, so that a month that this phone
   // has seen before shows at once.
@@ -194,7 +146,7 @@ const Home = () => {
   useEffect(() => {
     const timer = setTimeout(() => {
       SubbaraoChat.preload();
-      ExpenditureChart.preload();
+      preloadChart();
     }, 5000);
     return () => clearTimeout(timer);
   }, []);
@@ -227,7 +179,11 @@ const Home = () => {
     return { pendingCount };
   }, [todos]);
 
-  const openReport = () => navigate(`/report?month=${format(selectedMonth, 'yyyy-MM')}`);
+  // These keep their identity, so that the parts of the page are only drawn again when their own data changes.
+  const openReport = useCallback(() => navigate(`/report?month=${format(selectedMonth, 'yyyy-MM')}`), [navigate, selectedMonth]);
+  const openChart = useCallback(() => setGraphModalOpen(true), []);
+  const openChat = useCallback(() => setSubbaraoOpen(true), []);
+  const pickMonth = useCallback(() => setOpenMonthDialog(true), []);
 
   // Refresh the viewed month, so the table reflects a transaction that moved in or out of it.
   // It can run long after the tap, so it asks which month is shown by then.
@@ -292,369 +248,15 @@ const Home = () => {
 
   // Handle custom subcategory addition
   const handleCustomSubcategoryAdded = () => {
-    setCustomSubcategoryAdded(true);
     // Refresh the currently viewed month (not necessarily today's real month)
     // so new subcategories appear without stomping the displayed data.
     dispatch(fetchTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
-    // Reset the flag after a short delay
-    setTimeout(() => setCustomSubcategoryAdded(false), 1000);
   };
 
   const handleCloseSnackbar = () => {
     setError(null);
     setSuccess(null);
     setNotice(null);
-  };
-
-  const FinancialSummaryCard = () => (
-    <Card sx={{ height: '100%', overflow: 'hidden', boxShadow: 3 }}>
-      <Box sx={{ 
-        background: 'linear-gradient(135deg, #1f2937 0%, #111827 100%)',
-        color: 'white',
-        p: 2,
-        borderBottom: '1px solid rgba(255,255,255,0.1)'
-      }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <InsightsIcon sx={{ fontSize: 24, mr: 1, display: { xs: 'none', sm: 'block' } }} />
-            <Typography variant="h6" sx={{ fontWeight: 'bold', letterSpacing: '0.5px', fontSize: { xs: '0.875rem', sm: '1.25rem' }, lineHeight: 1.3 }}>
-              FINANCIAL SUMMARY
-            </Typography>
-          </Box>
-          <Box
-            onClick={() => setOpenMonthDialog(true)}
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1,
-              opacity: 0.8,
-              fontSize: '0.8rem',
-              fontFamily: 'monospace',
-              cursor: 'pointer',
-              backgroundColor: 'rgba(255,255,255,0.1)',
-              borderRadius: 2,
-              px: { xs: 1, sm: 1.5 },
-              py: 0.5,
-              transition: 'all 0.3s ease',
-              border: '1px solid rgba(255,255,255,0.2)',
-              '&:hover': {
-                opacity: 1,
-                backgroundColor: 'rgba(255,255,255,0.2)',
-                transform: 'translateY(-1px)',
-                boxShadow: '0 4px 12px rgba(255,255,255,0.1)',
-                borderColor: 'rgba(255,255,255,0.4)'
-              },
-              '&:active': {
-                transform: 'translateY(0)',
-                boxShadow: 'none'
-              }
-            }}
-          >
-            <CalendarIcon sx={{ fontSize: 16, opacity: 0.8 }} />
-            <Typography noWrap sx={{ fontWeight: 'bold', fontSize: { xs: '0.875rem', sm: '1rem' } }}>
-              {format(selectedMonth, 'MMM yyyy').toUpperCase()}
-            </Typography>
-            <Box
-              component="span"
-              sx={{
-                width: 6,
-                height: 6,
-                borderRadius: '50%',
-                backgroundColor: 'rgba(255,255,255,0.6)',
-                ml: 0.5,
-                animation: 'pulse 2s infinite'
-              }}
-            />
-          </Box>
-        </Box>
-      </Box>
-      
-      <Box sx={{ p: 2 }}>
-        <Grid container spacing={2}>
-          {/* Total Income */}
-          <Grid item xs={6}>
-            <Box sx={{ 
-              p: 2, 
-              borderRadius: 4, 
-              backgroundColor: 'rgba(34, 197, 94, 0.08)',
-              border: '1px solid rgba(34, 197, 94, 0.2)',
-              minHeight: 90,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              transition: 'all 0.2s ease',
-              '&:hover': {
-                backgroundColor: 'rgba(34, 197, 94, 0.12)',
-                transform: 'translateY(-2px)',
-                boxShadow: '0 4px 12px rgba(34, 197, 94, 0.15)'
-              }
-            }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography variant="caption" color="success.main" sx={{ fontWeight: 'bold', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  Total Income
-                </Typography>
-                <TrendingUpIcon color="success" sx={{ fontSize: 16 }} />
-              </Box>
-              <Typography 
-                variant="h5" 
-                color="success.main" 
-                sx={{ 
-                  fontWeight: 'bold',
-                  fontSize: { xs: '0.9rem', sm: '1.2rem' },
-                  overflow: 'visible',
-                  textOverflow: 'clip',
-                  whiteSpace: 'normal',
-                  fontFamily: 'monospace',
-                  lineHeight: 1.1,
-                  minHeight: { xs: '20px', sm: '26px' },
-                  wordBreak: 'break-word',
-                  textAlign: 'right',
-                  width: '100%'
-                }}
-              >
-                {rupees(statistics.income)}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {note(`${filteredTransactions.length} transactions`)}
-              </Typography>
-            </Box>
-          </Grid>
-
-          {/* Total Expenditure */}
-          <Grid item xs={6}>
-            <Box sx={{ 
-              p: 2, 
-              borderRadius: 4, 
-              backgroundColor: 'rgba(239, 68, 68, 0.08)',
-              border: '1px solid rgba(239, 68, 68, 0.2)',
-              minHeight: 90,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              transition: 'all 0.2s ease',
-              '&:hover': {
-                backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                transform: 'translateY(-2px)',
-                boxShadow: '0 4px 12px rgba(239, 68, 68, 0.15)'
-              }
-            }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography variant="caption" color="error.main" sx={{ fontWeight: 'bold', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  Total Expense
-                </Typography>
-                <TrendingDownIcon color="error" sx={{ fontSize: 16 }} />
-              </Box>
-              <Typography 
-                variant="h5" 
-                color="error.main" 
-                sx={{ 
-                  fontWeight: 'bold',
-                  fontSize: { xs: '0.9rem', sm: '1.2rem' },
-                  overflow: 'visible',
-                  textOverflow: 'clip',
-                  whiteSpace: 'normal',
-                  fontFamily: 'monospace',
-                  lineHeight: 1.1,
-                  minHeight: { xs: '20px', sm: '26px' },
-                  wordBreak: 'break-word',
-                  textAlign: 'right',
-                  width: '100%'
-                }}
-              >
-                {rupees(statistics.expenses)}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {note(`${statistics.activeDays} active days`)}
-              </Typography>
-            </Box>
-          </Grid>
-
-          {/* Average Expenditure */}
-          <Grid item xs={6}>
-            <Box sx={{ 
-              p: 2, 
-              borderRadius: 4, 
-              backgroundColor: 'rgba(245, 158, 11, 0.08)',
-              border: '1px solid rgba(245, 158, 11, 0.2)',
-              minHeight: 90,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              transition: 'all 0.2s ease',
-              '&:hover': {
-                backgroundColor: 'rgba(245, 158, 11, 0.12)',
-                transform: 'translateY(-2px)',
-                boxShadow: '0 4px 12px rgba(245, 158, 11, 0.15)'
-              }
-            }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography variant="caption" color="warning.main" sx={{ fontWeight: 'bold', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  Avg Daily Expense
-                </Typography>
-                <TrendingDownIcon color="warning" sx={{ fontSize: 16 }} />
-              </Box>
-              <Typography 
-                variant="h5" 
-                color="warning.main" 
-                sx={{ 
-                  fontWeight: 'bold',
-                  fontSize: { xs: '0.9rem', sm: '1.2rem' },
-                  overflow: 'visible',
-                  textOverflow: 'clip',
-                  whiteSpace: 'normal',
-                  fontFamily: 'monospace',
-                  lineHeight: 1.1,
-                  minHeight: { xs: '20px', sm: '26px' },
-                  wordBreak: 'break-word',
-                  textAlign: 'right',
-                  width: '100%'
-                }}
-              >
-                {rupees(Math.round(statistics.avgDailyExpense))}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                Per day
-              </Typography>
-            </Box>
-          </Grid>
-
-          {/* Remaining Balance */}
-          <Grid item xs={6}>
-            <Box sx={{ 
-              p: 2, 
-              borderRadius: 4, 
-              backgroundColor: statistics.savings >= 0 ? 'rgba(34, 197, 94, 0.08)' : 'rgba(239, 68, 68, 0.08)',
-              border: `1px solid ${statistics.savings >= 0 ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
-              minHeight: 90,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              transition: 'all 0.2s ease',
-              '&:hover': {
-                backgroundColor: statistics.savings >= 0 ? 'rgba(34, 197, 94, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                transform: 'translateY(-2px)',
-                boxShadow: statistics.savings >= 0 ? '0 4px 12px rgba(34, 197, 94, 0.15)' : '0 4px 12px rgba(239, 68, 68, 0.15)'
-              }
-            }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography variant="caption" color={statistics.savings >= 0 ? 'success.main' : 'error.main'} sx={{ fontWeight: 'bold', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  Remaining Balance
-                </Typography>
-                <EqualizerIcon color={statistics.savings >= 0 ? 'success' : 'error'} sx={{ fontSize: 16 }} />
-              </Box>
-              <Typography 
-                variant="h5" 
-                color={statistics.savings >= 0 ? 'success.main' : 'error.main'} 
-                sx={{ 
-                  fontWeight: 'bold',
-                  fontSize: { xs: '0.9rem', sm: '1.2rem' },
-                  overflow: 'visible',
-                  textOverflow: 'clip',
-                  whiteSpace: 'normal',
-                  fontFamily: 'monospace',
-                  lineHeight: 1.1,
-                  minHeight: { xs: '20px', sm: '26px' },
-                  wordBreak: 'break-word',
-                  textAlign: 'right',
-                  width: '100%'
-                }}
-              >
-                {rupees(statistics.savings)}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {note(`${statistics.savings >= 0 ? 'Surplus' : 'Deficit'} • ${statistics.savingsRate.toFixed(1)}% rate`)}
-              </Typography>
-            </Box>
-          </Grid>
-        </Grid>
-      </Box>
-    </Card>
-  );
-
-  const renderInsightContent = () => {
-    switch (selectedInsight) {
-      case 'category-breakdown':
-        const categoryExpenses = spentByCategory(filteredTransactions);
-        
-        return (
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="h6" gutterBottom>Expense Category Analysis</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Detailed breakdown of expenses by category and subcategory
-            </Typography>
-            {categoryExpenses
-              .map(([category, amount]) => (
-                <Box key={category} sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, p: 1, borderRadius: 1, backgroundColor: 'action.hover' }}>
-                  <Typography variant="body2">{category}</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 'medium' }}>₹{amount.toLocaleString('en-IN')}</Typography>
-                </Box>
-              ))}
-          </Box>
-        );
-
-      case 'top-categories':
-        const topCategories = spentByCategory(filteredTransactions).slice(0, 3);
-
-        return (
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="h6" gutterBottom>Top Expense Categories</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Categories with highest expenditure for targeted cost optimization
-            </Typography>
-            {topCategories.map(([category, amount], index) => (
-              <Box key={category} sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, p: 1, borderRadius: 1, backgroundColor: 'action.hover' }}>
-                <Typography variant="body2">{index + 1}. {category}</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 'medium' }}>₹{amount.toLocaleString('en-IN')}</Typography>
-              </Box>
-            ))}
-          </Box>
-        );
-
-      case 'savings-analysis':
-        const totalIncome = filteredTransactions
-          .filter(t => t.type === 'income')
-          .reduce((sum, t) => sum + Number(t.amount), 0);
-        const totalExpenses = filteredTransactions
-          .filter(t => t.type === 'expense')
-          .reduce((sum, t) => sum + Number(t.amount), 0);
-        const savings = totalIncome - totalExpenses;
-        const savingsRate = totalIncome > 0
-          ? (savings / totalIncome) * 100
-          : (totalExpenses > 0 ? -100 : 0);
-
-        return (
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="h6" gutterBottom>Savings Analysis</Typography>
-            <Typography>Savings Rate: {savingsRate.toFixed(2)}%</Typography>
-            <Typography>Total Savings: ₹{savings.toLocaleString('en-IN')}</Typography>
-            <Typography>Income: ₹{totalIncome.toLocaleString('en-IN')}</Typography>
-            <Typography>Expenses: ₹{totalExpenses.toLocaleString('en-IN')}</Typography>
-          </Box>
-        );
-
-      default:
-        return null;
-    }
-  };
-
-  const handleShare = async () => {
-    if (!shareRef.current) return;
-    const { default: html2canvas } = await import('html2canvas');
-    const canvas = await html2canvas(shareRef.current, { backgroundColor: null, useCORS: true });
-    canvas.toBlob(async (blob) => {
-      if (blob && navigator.clipboard) {
-        try {
-          await navigator.clipboard.write([
-            new window.ClipboardItem({ 'image/png': blob })
-          ]);
-          setSuccess('Image copied to clipboard!');
-        } catch (err) {
-          setError('Failed to copy image.');
-        }
-      } else {
-        setError('Clipboard not supported.');
-      }
-    });
   };
 
   // These keep their identity, so that opening something does not draw the whole list again.
@@ -673,268 +275,24 @@ const Home = () => {
     setSelectedDay(null);
   };
 
-  const handleDayShare = async () => {
-    if (!selectedDay) return;
-    
-    try {
-      // Show loading state
-      setSuccess('Generating PDF...');
-
-      const { default: dayPdf } = await import('../utils/dayPdf');
-      const preview = dayPdf(selectedDay);
-      // Show the summary in the preview; download/share happens from there
-      setSuccess(null);
-      setPdfPreview(preview);
-
-    } catch (err) {
-      console.error('PDF generation error:', err);
-      setError(`Failed to generate PDF: ${err.message}`);
-    }
-  };
-
-  // Handle graph sharing as image
-  const handleGraphShare = async () => {
-    try {
-      // Find the graph container element
-      const graphContainer = document.querySelector('.MuiDialog-root .MuiDialogContent-root');
-      if (!graphContainer) {
-        setError('Graph not found. Please try again.');
-        return;
-      }
-
-      // Create a temporary container to capture the graph with its background
-      const tempContainer = document.createElement('div');
-      tempContainer.style.position = 'fixed';
-      tempContainer.style.top = '0';
-      tempContainer.style.left = '0';
-      tempContainer.style.zIndex = '-9999';
-      tempContainer.style.width = '800px';
-      tempContainer.style.height = '500px';
-      tempContainer.style.backgroundColor = 'white';
-      tempContainer.style.padding = '20px';
-      tempContainer.style.boxSizing = 'border-box';
-      tempContainer.style.fontFamily = 'Arial, sans-serif';
-      
-      // Clone the graph container
-      const graphClone = graphContainer.cloneNode(true);
-      tempContainer.appendChild(graphClone);
-      document.body.appendChild(tempContainer);
-
-      // Wait for the clone to be fully rendered
-      await new Promise(resolve => setTimeout(resolve, 500));
-
-      // Capture the graph as an image
-      const { default: html2canvas } = await import('html2canvas');
-      const canvas = await html2canvas(tempContainer, {
-        backgroundColor: 'white',
-        scale: 2, // Higher resolution
-        useCORS: true,
-        allowTaint: true
-      });
-
-      // Remove the temporary container
-      document.body.removeChild(tempContainer);
-
-      // Convert canvas to blob
-      canvas.toBlob(async (blob) => {
-        if (!blob) {
-          setError('Failed to create image. Please try again.');
-          return;
-        }
-
-        // Create a filename
-        const dateStr = format(selectedMonth, 'yyyy-MM');
-        const fileName = `expenditure-analysis-${dateStr}.png`;
-
-        // Check if Web Share API is available (mobile devices)
-        if (navigator.share && navigator.canShare) {
-          try {
-            // Create a File object for sharing
-            const file = new File([blob], fileName, { type: 'image/png' });
-            
-            // Check if we can share this file
-            if (navigator.canShare({ files: [file] })) {
-              await navigator.share({
-                title: 'Expenditure Analysis',
-                text: `Expenditure analysis for ${format(selectedMonth, 'MMMM yyyy')}`,
-                files: [file]
-              });
-              
-              setSuccess('Graph shared successfully! 📱');
-              return;
-            }
-          } catch (shareError) {
-            console.log('Web Share API failed, falling back to download:', shareError);
-          }
-        }
-
-        // Fallback to download if Web Share API is not available or fails
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        
-        setSuccess('Graph downloaded successfully! 📱');
-        
-      }, 'image/png', 0.9);
-      
-    } catch (err) {
-      console.error('Graph sharing error:', err);
-      setError(`Failed to share graph: ${err.message}`);
-    }
-  };
-
   return (
     <Box sx={{ p: isMobile ? 2 : 3, pb: isMobile ? 10 : 3 }}>
       {noAnswer && <Alert severity="info" sx={{ mb: 2 }}>{isKnown ? 'No internet. This is what this phone saw last.' : 'No internet. This month shows as soon as it is back.'}</Alert>}
       <Grid container spacing={3}>
         <Grid item xs={12}>
-          {/* Called and not rendered as a component: declared in Home, it would be built anew each time */}
-          {FinancialSummaryCard()}
+          <MonthSummary
+            month={selectedMonth}
+            statistics={statistics}
+            count={filteredTransactions.length}
+            isKnown={isKnown}
+            loading={listLoading}
+            onPickMonth={pickMonth}
+          />
         </Grid>
       </Grid>
       {monthEmpty && <EmptyMonth month={selectedMonth} onAdd={() => setIsAddModalOpen(true)} />}
 
-
-      <Box sx={{ mt: 4, mb: 3 }}>
-        <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
-          Quick Actions
-        </Typography>
-        <Grid container spacing={2}>
-          {/* Mobile: Compact action cards */}
-          {isMobile ? (
-            <>
-      <Grid item xs={12}>
-        <Button
-          fullWidth
-          variant="contained"
-          onClick={() => setGraphModalOpen(true)}
-          sx={{
-            borderRadius: 2,
-            textTransform: 'none',
-            py: 1.25,
-            px: 1,
-            minHeight: 48,
-            fontSize: '0.85rem',
-            fontWeight: 700,
-            background: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
-            '&:hover': {
-              background: 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%)',
-              transform: 'translateY(-2px)',
-              boxShadow: '0 4px 15px rgba(37, 99, 235, 0.4)',
-            },
-            transition: 'all 0.3s ease',
-            boxShadow: '0 4px 15px rgba(37, 99, 235, 0.3)',
-          }}
-        >
-          📈 View Analytics
-        </Button>
-      </Grid>
-              <Grid item xs={12}>
-                <Button
-                  fullWidth
-                  variant="outlined"
-                  startIcon={<ReportIcon sx={{ fontSize: 20 }} />}
-                  onClick={openReport}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    py: 1.25,
-                    px: 1,
-                    minHeight: 48,
-                    fontSize: '0.85rem',
-                    fontWeight: 600,
-                    borderColor: 'primary.light',
-                    color: 'primary.main',
-                    backgroundColor: 'rgba(33, 150, 243, 0.05)',
-                    '&:hover': {
-                      backgroundColor: 'rgba(33, 150, 243, 0.1)',
-                      borderColor: 'primary.main',
-                      transform: 'translateY(-1px)',
-                    },
-                    transition: 'all 0.2s ease',
-                    boxShadow: '0 2px 8px rgba(33, 150, 243, 0.15)',
-                  }}
-                >
-                  Monthly report
-                </Button>
-              </Grid>
-              <Grid item xs={12}>
-                <Button
-                  fullWidth
-                  variant="contained"
-                  startIcon={<SmartToyIcon sx={{ fontSize: 20 }} />}
-                  onClick={() => setSubbaraoOpen(true)}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    py: 1.25,
-                    px: 1,
-                    minHeight: 48,
-                    fontSize: '0.85rem',
-                    fontWeight: 700,
-                    background: 'linear-gradient(135deg, #9c27b0 0%, #e91e63 100%)',
-                    '&:hover': {
-                      background: 'linear-gradient(135deg, #7b1fa2 0%, #c2185b 100%)',
-                      transform: 'translateY(-2px)',
-                      boxShadow: '0 4px 15px rgba(156, 39, 176, 0.4)',
-                    },
-                    transition: 'all 0.3s ease',
-                    boxShadow: '0 4px 15px rgba(156, 39, 176, 0.3)',
-                  }}
-                >
-                  AI Assistant
-                </Button>
-              </Grid>
-            </>
-          ) : (
-            /* Desktop: Original layout */
-            <>
-              <Grid item xs={12} md={6}>
-                <Button
-                  fullWidth
-                  variant="outlined"
-                  startIcon={<ReportIcon />}
-                  onClick={openReport}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    py: 1.5
-                  }}
-                >
-                  Monthly report
-                </Button>
-              </Grid>
-              <Grid item xs={12} md={6}>
-                <Button
-                  fullWidth
-                  variant="contained"
-                  startIcon={<SmartToyIcon />}
-                  onClick={() => setSubbaraoOpen(true)}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    py: 1.5,
-                    background: 'linear-gradient(45deg, #9c27b0 30%, #e91e63 90%)',
-                    '&:hover': {
-                      background: 'linear-gradient(45deg, #7b1fa2 30%, #c2185b 90%)',
-                      transform: 'translateY(-2px)',
-                      boxShadow: '0 6px 25px rgba(156, 39, 176, 0.5)',
-                    },
-                    transition: 'all 0.3s ease',
-                  }}
-                >
-                  AI Assistant
-                </Button>
-              </Grid>
-            </>
-          )}
-        </Grid>
-      </Box>
+      <QuickActions isMobile={isMobile} onChart={openChart} onReport={openReport} onChat={openChat} />
       
       {!monthEmpty && (isKnown || listLoading) && <Box sx={{ mt: 4 }}>
         <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
@@ -951,29 +309,7 @@ const Home = () => {
         />
       </Box>}
 
-      <Box sx={{ mt: 4 }}>
-        <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
-          Professional Financial Analysis
-        </Typography>
-        <FormControl fullWidth>
-          <InputLabel>Select Insight Type</InputLabel>
-          <Select
-            value={selectedInsight}
-            label="Select Insight Type"
-            onChange={(e) => setSelectedInsight(e.target.value)}
-            sx={{
-              borderRadius: 2,
-              backgroundColor: 'background.paper',
-            }}
-          >
-            <MenuItem value="category-breakdown">Expense Category Analysis</MenuItem>
-            <MenuItem value="top-categories">Top Expense Categories</MenuItem>
-            <MenuItem value="savings-analysis">Savings & Investment Analysis</MenuItem>
-          </Select>
-        </FormControl>
-        {renderInsightContent()}
-      </Box>
-
+      <MonthInsights transactions={filteredTransactions} />
 
       <Fab
         color="primary"
@@ -1113,7 +449,6 @@ const Home = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Add the ReportMonthDialog to the JSX */}
       {/* Preview any generated PDF before it is downloaded or shared */}
       {pdfPreview && (
       <Suspense fallback={<Backdrop open sx={{ zIndex: 1300 }}><CircularProgress color="inherit" /></Backdrop>}>
@@ -1129,692 +464,38 @@ const Home = () => {
       </Suspense>
       )}
 
-      {/* Add the MonthDialog to the JSX */}
-      <Dialog 
-        open={openMonthDialog} 
-        onClose={() => setOpenMonthDialog(false)} 
-        maxWidth="xs" 
-        fullWidth
-        PaperProps={{
-          sx: {
-            borderRadius: 2,
-            boxShadow: 3
-          }
-        }}
-      >
-        <DialogTitle sx={{ textAlign: 'center', fontWeight: 'bold', fontSize: '1.1rem', pb: 1 }}>
-          Select Month & Year
-        </DialogTitle>
-        <DialogContent sx={{ p: 2 }}>
-          <LocalizationProvider dateAdapter={AdapterDateFns}>
-            <DatePicker
-              views={["year", "month"]}
-              label="Choose Month"
-              minDate={new Date('2000-01-01')}
-              maxDate={new Date('2100-12-31')}
-              value={selectedMonth}
-              onChange={(newDate) => {
-                // Empty or half typed: keep the month that is shown
-                if (isMonth(newDate)) setSelectedMonth(newDate);
-              }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  fullWidth
-                  sx={{ 
-                    mt: 1,
-                    '& .MuiOutlinedInput-root': {
-                      borderRadius: 1,
-                      '&:hover': {
-                        backgroundColor: 'grey.50',
-                      },
-                      '&.Mui-focused': {
-                        backgroundColor: 'grey.50',
-                      }
-                    }
-                  }}
-                />
-              )}
-            />
-          </LocalizationProvider>
-          
-          {/* Navigation buttons - simple layout */}
-          <Box sx={{ mt: 2, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1 }}>
-            <Button
-              variant="outlined"
-              onClick={() => {
-                // addMonths, because from the 31st setMonth skips the shorter months
-                setSelectedMonth(addMonths(startOfMonth(selectedMonth), -1));
-              }}
-              sx={{
-                minWidth: 40,
-                px: 1,
-                py: 0.5,
-                fontSize: '1rem'
-              }}
-            >
-              ←
-            </Button>
-            <Typography variant="body1" sx={{ fontWeight: 'bold', minWidth: 120, textAlign: 'center' }}>
-              {format(selectedMonth, 'MMM - yyyy')}
-            </Typography>
-            <Button
-              variant="outlined"
-              onClick={() => {
-                setSelectedMonth(addMonths(startOfMonth(selectedMonth), 1));
-              }}
-              sx={{
-                minWidth: 40,
-                px: 1,
-                py: 0.5,
-                fontSize: '1rem'
-              }}
-            >
-              →
-            </Button>
-          </Box>
-        </DialogContent>
-        <DialogActions sx={{ p: 2, justifyContent: 'space-between' }}>
-          <Button 
-            onClick={() => setOpenMonthDialog(false)} 
-            color="inherit"
-            variant="outlined"
-            sx={{
-              borderRadius: 1,
-              px: 2,
-              py: 0.75,
-              fontWeight: 'bold'
-            }}
-          >
-            Cancel
-          </Button>
-          <Button 
-            onClick={() => setOpenMonthDialog(false)} 
-            variant="contained"
-            sx={{
-              borderRadius: 1,
-              px: 2,
-              py: 0.75,
-              fontWeight: 'bold',
-              backgroundColor: 'primary.main',
-              color: 'white'
-            }}
-          >
-            Apply
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <MonthDialog open={openMonthDialog} month={selectedMonth} onChange={setSelectedMonth} onClose={() => setOpenMonthDialog(false)} />
 
-      {/* Transaction Details Modal */}
-      <Dialog
+      <TransactionDetails
         open={detailsModalOpen}
+        transaction={selectedTransaction}
         onClose={() => setDetailsModalOpen(false)}
-        maxWidth="xs"
-        fullWidth
-        TransitionComponent={Fade}
-        PaperProps={{ sx: { borderRadius: 3, overflow: 'hidden', boxShadow: 6 }, onClick: (e) => e.stopPropagation() }}
-        BackdropProps={{
-          onClick: (e) => {
-            // Only close if not clicking inside the dialog or on action buttons
-            if (e.target.classList.contains('MuiBackdrop-root')) {
-              setDetailsModalOpen(false);
-            }
-          },
-          style: { cursor: 'pointer' },
-        }}
-      >
-        {/* Accent bar */}
-        <Box sx={{ height: 6, bgcolor: selectedTransaction?.type === 'income' ? 'success.main' : 'error.main' }} />
-        <div
-          ref={shareRef}
-          style={{ background: 'white' }}
-          onClick={e => {
-            // If the click is on the dialog but not on Edit, Delete, or Share buttons, close the popup
-            const isActionBtn = e.target.closest('.popup-action-btn');
-            if (!isActionBtn) {
-              setDetailsModalOpen(false);
-            }
-          }}
-        >
-          <DialogTitle sx={{ textAlign: 'center', fontWeight: 700, fontSize: 22, mt: 1 }}>
-            Transaction Details
-            {selectedTransaction && (
-              <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 0.5 }}>
-                {selectedTransaction.category}
-                {selectedTransaction.subCategory && ` / ${selectedTransaction.subCategory}`}
-              </Typography>
-            )}
-          </DialogTitle>
-          <DialogContent sx={{ p: 3, bgcolor: 'background.paper', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
-            {selectedTransaction && (
-              <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', gap: 2 }}>
-                <Chip
-                  label={selectedTransaction.type.charAt(0).toUpperCase() + selectedTransaction.type.slice(1)}
-                  color={selectedTransaction.type === 'income' ? 'success' : 'error'}
-                  sx={{ fontWeight: 700, fontSize: 15, mb: 1 }}
-                />
-                <Box sx={{
-                  background: selectedTransaction.type === 'income'
-                    ? 'linear-gradient(90deg, #e0ffe0, #fff)'
-                    : 'linear-gradient(90deg, #ffe0e0, #fff)',
-                  borderRadius: 2,
-                  px: 2,
-                  py: 1,
-                  textAlign: 'center',
-                  minWidth: 120,
-                  boxShadow: 1,
-                  animation: 'pulse 1.2s infinite alternate',
-                  mb: 1.5,
-                }}>
-                  <Typography fontWeight={900} color={selectedTransaction.type === 'income' ? 'success.main' : 'error.main'} fontSize={28}>
-                    ₹{Number(selectedTransaction.amount).toLocaleString('en-IN')}
-                  </Typography>
-                </Box>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                  {format(new Date(selectedTransaction.date), 'dd MMM yyyy, HH:mm')}
-                </Typography>
-                <Stack direction="row" spacing={1} justifyContent="center" flexWrap="wrap" sx={{ mb: 1 }}>
-                  <Chip label={selectedTransaction.category} variant="outlined" />
-                  {selectedTransaction.subCategory && <Chip label={selectedTransaction.subCategory} variant="outlined" color="default" />}
-                </Stack>
-                {selectedTransaction.description && (
-                  <Box sx={{ bgcolor: 'grey.100', borderRadius: 1, p: 2, mt: 1, width: '100%', maxWidth: 400, textAlign: 'center', boxSizing: 'border-box' }}>
-                    <Typography fontStyle="italic" color="text.secondary">{selectedTransaction.description}</Typography>
-                  </Box>
-                )}
-              </Box>
-            )}
-          </DialogContent>
-        </div>
-        <DialogActions sx={{ p: 2, pt: 1, bgcolor: 'background.paper' }}>
-          <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: 'center', width: '100%', justifyContent: 'space-between' }}>
-            {/* Edit: leftmost */}
-            <Tooltip title="Edit">
-              <Fab size="small" color="primary" className="popup-action-btn" sx={{ ml: { xs: 0, sm: 2 } }} onClick={e => { e.stopPropagation(); setDetailsModalOpen(false); setEditTransaction(selectedTransaction); setIsAddModalOpen(true); }} aria-label="Edit transaction">
-                <EditIcon />
-              </Fab>
-            </Tooltip>
-            {/* Delete: center */}
-            <Box sx={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
-              <Tooltip title="Delete">
-                <Fab size="small" color="error" className="popup-action-btn" onClick={e => { e.stopPropagation(); setDetailsModalOpen(false); setTransactionToDelete(selectedTransaction); setDeleteDialogOpen(true); }} aria-label="Delete transaction">
-                  <DeleteIcon />
-                </Fab>
-              </Tooltip>
-            </Box>
-            {/* Share: rightmost */}
-            <Tooltip title="Share">
-              <Fab size="small" color="secondary" className="popup-action-btn" sx={{ mr: { xs: 0, sm: 2 } }} onClick={async e => { e.stopPropagation(); await handleShare(); }} aria-label="Share transaction">
-                <ShareIcon />
-              </Fab>
-            </Tooltip>
-          </Box>
-        </DialogActions>
-      </Dialog>
+        onEdit={openEdit}
+        onDelete={openDelete}
+        onDone={setSuccess}
+        onError={setError}
+      />
 
-      {/* Graph Modal - Professional Recharts Implementation */}
-      <Dialog
+      <MonthChartDialog
         open={graphModalOpen}
+        month={selectedMonth}
+        chart={chartData}
+        statistics={statistics}
+        isMobile={isMobile}
         onClose={() => setGraphModalOpen(false)}
-        maxWidth="md"
-        fullWidth
-        PaperProps={{
-          sx: {
-            borderRadius: 3,
-            overflow: 'hidden',
-            maxWidth: isMobile ? '95vw' : '900px',
-            maxHeight: isMobile ? '90vh' : '80vh'
-          }
-        }}
-        BackdropProps={{
-          onClick: (e) => {
-            if (e.target.classList.contains('MuiBackdrop-root')) {
-              setGraphModalOpen(false);
-            }
-          },
-        }}
-      >
-        <DialogTitle sx={{ 
-          display: 'flex', 
-          justifyContent: 'space-between', 
-          alignItems: 'center',
-          pb: 1,
-          bgcolor: 'primary.main',
-          color: 'white'
-        }}>
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 'bold', fontSize: isMobile ? '16px' : '18px' }}>
-              Expenditure Analysis
-            </Typography>
-            <Typography variant="body2" sx={{ opacity: 0.9, fontSize: isMobile ? '11px' : '12px' }}>
-              {format(selectedMonth, 'MMMM yyyy')}
-            </Typography>
-          </Box>
-          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-            <IconButton 
-              onClick={() => setGraphModalOpen(false)} 
-              sx={{ color: 'white' }}
-              size="small"
-            >
-              <CloseIcon />
-            </IconButton>
-          </Box>
-        </DialogTitle>
+        onDone={setSuccess}
+        onError={setError}
+      />
 
-        <DialogContent sx={{ p: isMobile ? 2 : 3, bgcolor: 'background.paper' }}>
-          {/* Professional Recharts Graph */}
-          <Box sx={{ 
-            height: isMobile ? 300 : 400, 
-            width: '100%',
-            mb: 2
-          }}>
-            <Suspense fallback={<Box sx={{ height: '100%', display: 'grid', placeItems: 'center' }}><CircularProgress /></Box>}>
-              <ExpenditureChart data={chartData} isMobile={isMobile} />
-            </Suspense>
-          </Box>
-
-          {/* Graph Stats */}
-          <Box sx={{ 
-            display: 'flex', 
-            justifyContent: 'space-between', 
-            alignItems: 'center', 
-            mt: 1,
-            pt: 1,
-            borderTop: '1px solid',
-            borderColor: 'divider',
-            flexWrap: 'wrap',
-            gap: 1
-          }}>
-            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Chip 
-                label={`Max: ₹${Math.round(statistics.maxDailyExpense).toLocaleString('en-IN')}`}
-                variant="outlined"
-                size="small"
-                color="error"
-                sx={{ fontSize: isMobile ? '10px' : '11px' }}
-              />
-              <Chip 
-                label={`Avg: ₹${Math.round(statistics.avgDailyExpense).toLocaleString('en-IN')}`}
-                variant="outlined"
-                size="small"
-                color="warning"
-                sx={{ fontSize: isMobile ? '10px' : '11px' }}
-              />
-              <Chip 
-                label={`Days: ${statistics.activeDays}`}
-                variant="outlined"
-                size="small"
-                color="info"
-                sx={{ fontSize: isMobile ? '10px' : '11px' }}
-              />
-              <Chip 
-                label={`Total: ₹${Math.round(statistics.expenses).toLocaleString('en-IN')}`}
-                variant="outlined"
-                size="small"
-                color="primary"
-                sx={{ fontSize: isMobile ? '10px' : '11px' }}
-              />
-            </Box>
-            <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: isMobile ? '10px' : '12px' }}>
-              Click points to view day details
-            </Typography>
-          </Box>
-        </DialogContent>
-
-        {/* Graph Modal Actions */}
-        <DialogActions sx={{ 
-          p: isMobile ? 2 : 3, 
-          bgcolor: 'background.paper',
-          justifyContent: 'space-between',
-          borderTop: '1px solid',
-          borderColor: 'divider'
-        }}>
-          <Button 
-            onClick={() => setGraphModalOpen(false)} 
-            color="inherit"
-            sx={{ 
-              textTransform: 'none',
-              fontSize: isMobile ? '12px' : '14px',
-              fontWeight: 600
-            }}
-          >
-            Close
-          </Button>
-          <Button 
-            onClick={handleGraphShare} 
-            variant="contained" 
-            startIcon={<ShareIcon />}
-            sx={{ 
-              textTransform: 'none',
-              fontSize: isMobile ? '12px' : '14px',
-              fontWeight: 600,
-              bgcolor: '#1976d2',
-              '&:hover': {
-                bgcolor: '#1565c0'
-              },
-              px: isMobile ? 2 : 3,
-              py: isMobile ? 1 : 1.25
-            }}
-          >
-            {isMobile ? '📱 Share Image' : 'Share Image'}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Day Details Modal */}
-      <Dialog
+      <DayDialog
         open={dayModalOpen}
+        day={selectedDay}
+        isMobile={isMobile}
         onClose={handleCloseDayModal}
-        maxWidth="sm"
-        fullWidth
-        fullScreen={isMobile}
-        TransitionComponent={Fade}
-        PaperProps={{ 
-          sx: { 
-            borderRadius: isMobile ? 0 : 3, 
-            overflow: 'hidden',
-            maxHeight: '90vh'
-          } 
-        }}
-        BackdropProps={{
-          onClick: (e) => {
-            if (e.target.classList.contains('MuiBackdrop-root')) {
-              handleCloseDayModal();
-            }
-          },
-        }}
-      >
-        <DialogTitle sx={{ 
-          display: 'flex', 
-          justifyContent: 'space-between', 
-          alignItems: 'center',
-          pb: 1,
-          bgcolor: 'primary.main',
-          color: 'white'
-        }}>
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 'bold', fontSize: isMobile ? '18px' : '20px' }}>
-              {selectedDay && selectedDay.date && (() => {
-                try {
-                  return format(toDay(selectedDay.date), 'dd MMM yyyy');
-                } catch (e) {
-                  return 'Invalid Date';
-                }
-              })()}
-            </Typography>
-            <Typography variant="body2" sx={{ opacity: 0.9, fontSize: isMobile ? '12px' : '14px' }}>
-              {selectedDay && selectedDay.transactions.length} transaction{selectedDay && selectedDay.transactions.length !== 1 ? 's' : ''}
-            </Typography>
-          </Box>
-          <IconButton 
-            onClick={handleCloseDayModal} 
-            sx={{ color: 'white' }}
-            size="small"
-          >
-            <CloseIcon />
-          </IconButton>
-        </DialogTitle>
-
-        <DialogContent sx={{ p: 0, bgcolor: 'background.paper', maxHeight: '75vh', overflow: 'auto' }}>
-          <div ref={dayShareRef} style={{ 
-            background: 'white', 
-            padding: isMobile ? '8px' : '16px',
-            minHeight: '400px',
-            maxWidth: '100%',
-            overflow: 'hidden'
-          }}>
-            {/* Day Summary Header - optimized for any number of transactions */}
-            <Box sx={{ 
-              textAlign: 'center', 
-              mb: selectedDay && selectedDay.transactions.length > 5 ? 1.5 : 2,
-              p: isMobile ? 1.2 : 2,
-              bgcolor: 'grey.50',
-              borderRadius: 2,
-              border: '1px solid #e0e0e0'
-            }}>
-              <Typography variant="h5" sx={{ 
-                fontWeight: 'bold', 
-                mb: 1,
-                fontSize: isMobile ? '16px' : '18px',
-                color: '#1976d2'
-              }}>
-                {selectedDay && selectedDay.date && (() => {
-                  try {
-                    return format(toDay(selectedDay.date), 'dd MMM yyyy');
-                  } catch (e) {
-                    return 'Invalid Date';
-                  }
-                })()}
-              </Typography>
-              
-              {/* Compact summary for many transactions, detailed for few */}
-              {selectedDay && selectedDay.transactions.length <= 5 ? (
-                <Stack 
-                  direction={isMobile ? "column" : "row"} 
-                  spacing={isMobile ? 1 : 2} 
-                  justifyContent="center" 
-                  sx={{ mb: 1 }}
-                >
-                  <Box sx={{ textAlign: 'center', minWidth: isMobile ? 'auto' : '70px' }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? '11px' : '12px' }}>
-                      Income
-                    </Typography>
-                    <Typography variant="h6" color="success.main" sx={{ 
-                      fontWeight: 'bold',
-                      fontSize: isMobile ? '14px' : '16px'
-                    }}>
-                      ₹{selectedDay && Math.round(Number(selectedDay.dayIncome)).toLocaleString('en-IN')}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ textAlign: 'center', minWidth: isMobile ? 'auto' : '70px' }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? '11px' : '12px' }}>
-                      Expense
-                    </Typography>
-                    <Typography variant="h6" color="error.main" sx={{ 
-                      fontWeight: 'bold',
-                      fontSize: isMobile ? '14px' : '16px'
-                    }}>
-                      ₹{selectedDay && Math.round(Number(selectedDay.dayExpense)).toLocaleString('en-IN')}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ textAlign: 'center', minWidth: isMobile ? 'auto' : '70px' }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? '11px' : '12px' }}>
-                      Balance
-                    </Typography>
-                    <Typography 
-                      variant="h6" 
-                      sx={{ 
-                        fontWeight: 'bold',
-                        fontSize: isMobile ? '14px' : '16px',
-                        color: selectedDay && (selectedDay.dayIncome - selectedDay.dayExpense) >= 0 ? 'success.main' : 'error.main'
-                      }}
-                    >
-                      ₹{selectedDay && Math.round(Number(selectedDay.dayIncome - selectedDay.dayExpense)).toLocaleString('en-IN')}
-                    </Typography>
-                  </Box>
-                </Stack>
-              ) : (
-                <Box sx={{ textAlign: 'center' }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? '11px' : '12px', mb: 0.5 }}>
-                    {selectedDay && selectedDay.transactions.length} transactions
-                  </Typography>
-                  <Typography variant="h6" sx={{ 
-                    fontWeight: 'bold',
-                    fontSize: isMobile ? '14px' : '16px',
-                    color: selectedDay && (selectedDay.dayIncome - selectedDay.dayExpense) >= 0 ? 'success.main' : 'error.main'
-                  }}>
-                    Net: ₹{selectedDay && Math.round(Number(selectedDay.dayIncome - selectedDay.dayExpense)).toLocaleString('en-IN')}
-                  </Typography>
-                </Box>
-              )}
-            </Box>
-
-            {/* Transactions List - optimized for any number of transactions */}
-            {selectedDay && selectedDay.transactions.length > 0 ? (
-              <Box sx={{ 
-                maxHeight: selectedDay.transactions.length > 10 ? '300px' : 'none',
-                overflowY: selectedDay.transactions.length > 10 ? 'auto' : 'visible'
-              }}>
-                {selectedDay.transactions.map((transaction, index) => (
-                  <Box
-                    key={transaction.id}
-                    sx={{
-                      p: isMobile ? 1 : 1.5,
-                      mb: index < selectedDay.transactions.length - 1 ? 0.5 : 0,
-                      borderRadius: 1,
-                      backgroundColor: index % 2 === 0 ? 'white' : '#fafafa',
-                      border: '1px solid #e0e0e0',
-                      borderLeft: `3px solid ${transaction.type === 'income' ? '#4caf50' : '#f44336'}`,
-                      minHeight: isMobile ? '60px' : '70px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'center'
-                    }}
-                  >
-                    {/* Main transaction info - compact layout */}
-                    <Box sx={{ 
-                      display: 'flex', 
-                      justifyContent: 'space-between', 
-                      alignItems: 'flex-start',
-                      width: '100%',
-                      mb: 0.3
-                    }}>
-                      <Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
-                        <Typography variant="body1" sx={{ 
-                          fontWeight: 600,
-                          fontSize: isMobile ? '13px' : '14px',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          lineHeight: 1.2,
-                          color: '#333'
-                        }}>
-                          {transaction.subCategory ? `${transaction.category} - ${transaction.subCategory}` : transaction.category}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary" sx={{ 
-                          fontSize: isMobile ? '10px' : '11px',
-                          mt: 0.1,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 0.5
-                        }}>
-                          <span>{format(new Date(transaction.date), 'HH:mm')}</span>
-                          <span>•</span>
-                          <span style={{ 
-                            color: transaction.type === 'income' ? '#4caf50' : '#f44336',
-                            fontWeight: 600,
-                            textTransform: 'capitalize'
-                          }}>
-                            {transaction.type}
-                          </span>
-                        </Typography>
-                      </Box>
-                      <Box sx={{ 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        gap: 0.5,
-                        flexShrink: 0
-                      }}>
-                        <Typography 
-                          variant="h6" 
-                          sx={{ 
-                            color: transaction.type === 'income' ? 'success.main' : 'error.main',
-                            fontWeight: 'bold',
-                            fontSize: isMobile ? '13px' : '14px'
-                          }}
-                        >
-                          ₹{Math.round(Number(transaction.amount)).toLocaleString('en-IN')}
-                        </Typography>
-                      </Box>
-                    </Box>
-
-                    {/* Description - only show if exists and not too many transactions */}
-                    {transaction.description && selectedDay.transactions.length <= 15 && (
-                      <Box sx={{ 
-                        display: 'flex', 
-                        justifyContent: 'space-between', 
-                        alignItems: 'center',
-                        width: '100%',
-                        mt: 0.2
-                      }}>
-                        <Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
-                          <Typography 
-                            variant="body2" 
-                            color="text.secondary" 
-                            sx={{ 
-                              fontSize: isMobile ? '10px' : '11px',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              lineHeight: 1.1,
-                              fontStyle: 'italic'
-                            }}
-                          >
-                            {transaction.description}
-                          </Typography>
-                        </Box>
-                      </Box>
-                    )}
-                  </Box>
-                ))}
-              </Box>
-            ) : (
-              <Box sx={{ 
-                textAlign: 'center', 
-                py: 4,
-                color: 'text.secondary'
-              }}>
-                <Typography variant="body1" sx={{ fontSize: isMobile ? '14px' : '16px' }}>
-                  No transactions for this day
-                </Typography>
-              </Box>
-            )}
-          </div>
-        </DialogContent>
-
-        <DialogActions sx={{ 
-          p: isMobile ? 1.5 : 2, 
-          bgcolor: 'background.paper',
-          justifyContent: 'space-between',
-          flexDirection: isMobile ? 'column' : 'row',
-          gap: isMobile ? 1 : 0,
-          borderTop: '1px solid #e0e0e0'
-        }}>
-          <Button 
-            onClick={handleCloseDayModal} 
-            color="inherit"
-            sx={{ 
-              textTransform: 'none',
-              width: isMobile ? '100%' : 'auto',
-              order: isMobile ? 2 : 1,
-              minHeight: isMobile ? '44px' : '36px',
-              fontSize: isMobile ? '14px' : '13px',
-              fontWeight: 600
-            }}
-          >
-            Close
-          </Button>
-          <Button 
-            onClick={handleDayShare} 
-            variant="contained" 
-            startIcon={<ShareIcon />}
-            sx={{ 
-              textTransform: 'none',
-              width: isMobile ? '100%' : 'auto',
-              order: isMobile ? 1 : 2,
-              minHeight: isMobile ? '44px' : '36px',
-              fontSize: isMobile ? '14px' : '13px',
-              fontWeight: 600,
-              bgcolor: '#1976d2',
-              '&:hover': {
-                bgcolor: '#1565c0'
-              }
-            }}
-          >
-            {isMobile ? '📱 Share PDF' : 'Download PDF'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        onPdf={setPdfPreview}
+        onDone={setSuccess}
+        onError={setError}
+      />
     </Box>
   );
 };
