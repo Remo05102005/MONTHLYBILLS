@@ -1,6 +1,7 @@
 [build]
   # Build command
-  command = "npm run build"
+  # Settings that begin with REACT_APP_ would be built into the public site. The app needs none of them.
+  command = "unset $(env | grep -o '^REACT_APP_[A-Za-z0-9_]*'); npm run build"
   
   # Directory to publish
   publish = "build"

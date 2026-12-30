@@ -40,7 +40,7 @@ export const createChatSession = async (userId) => {
   }
 };
 
-export const saveConversation = async (userId, sessionId, query, response, timelineData = null) => {
+export const saveConversation = async (userId, sessionId, query, response, timelineData = null, extras = null) => {
   try {
     // Get current session to determine next conversation number
     const sessionRef = ref(realtimeDb, `users/${userId}/sessions/${sessionId}`);
@@ -64,7 +64,8 @@ export const saveConversation = async (userId, sessionId, query, response, timel
       timestamp: new Date().toISOString(),
       sessionId: sessionId,
       sessionNumber: sessionData.sessionNumber,
-      userId: userId
+      userId: userId,
+      ...extras // the charts and lists of the assistant's answer
     };
     
     await set(conversationRef, conversationData);

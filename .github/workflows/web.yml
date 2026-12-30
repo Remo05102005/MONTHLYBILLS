@@ -34,6 +34,7 @@ jobs:
       - run: npm test
         env:
           CI: "true"
+      - run: node --test netlify/ai.test.mjs # the server part of the assistant
 
   build:
     name: Web build
