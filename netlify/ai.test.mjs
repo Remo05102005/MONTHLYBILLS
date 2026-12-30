@@ -37,6 +37,18 @@ test('passes the question on, and the key only to Google', async () => {
   assert.match(g.seen[0].url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
 });
 
+test('asks for some thinking, and goes on without it when a model does not know it', async () => {
+  const sent = (g) => g.seen.map((s) => JSON.parse(s.options.body).generationConfig.thinkingConfig?.thinkingLevel);
+  const g = google([400, {}], good);
+  assert.equal((await make(g)(post(ask))).status, 200);
+  assert.deepEqual(sent(g), ['low', undefined]);
+  const helper = google(good);
+  await make(helper)(post({ ...ask, job: 'think' }));
+  assert.deepEqual(sent(helper), ['medium']);
+  const wrong = google([400, {}], [400, {}]);
+  assert.deepEqual(await read(await make(wrong)(post(ask))), [502, { error: 'failed' }]);
+});
+
 test('uses the address of Netlify when Netlify gives the key', async () => {
   const g = google(good);
   await make(g, { GEMINI_API_KEY: 'k', GOOGLE_GEMINI_BASE_URL: 'https://gateway.test/' })(post(ask));

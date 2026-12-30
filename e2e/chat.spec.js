@@ -2,7 +2,8 @@ const { test, expect, signIn } = require('./helpers');
 const { newAccount, fill, addChats } = require('./data');
 
 // The assistant with a pretend model. Everything else is real: the tools, the chart, the database and its rules.
-const model = async (page) => {
+const FULL = 'Most of your money went to **milk**.\n\n### What stands out\n- You bought them often, in small amounts.\n- The rest is spread over many small things.\n\n### What you could do\n1. Buy milk for two days at a time.\n2. Look at this again next month.';
+const model = async (page, { wait = 0 } = {}) => {
   await page.route('**/api/ai', async (route) => {
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
     if (route.request().method() === 'OPTIONS') { await route.fulfill({ status: 204, headers: cors }); return; }
@@ -10,15 +11,17 @@ const model = async (page) => {
     const { contents } = route.request().postDataJSON();
     const last = contents[contents.length - 1].parts[0];
     const call = (name, args) => [{ functionCall: { name, args } }];
-    let parts = [{ text: 'That is all.' }];
+    if (wait) await new Promise((r) => { setTimeout(r, wait); });
+    let parts = [{ text: wait ? FULL : 'That is all.' }];
     if (last.text === 'Show my spending') parts = call('summarize_transactions', { start_date: `${year - 1}-01-01`, end_date: `${year}-12-31`, type: 'expense', group_by: 'category' });
+    if (last.text === 'Explain my spending') parts = [{ text: 'Let me look at what you bought.' }, ...call('summarize_transactions', { start_date: `${year - 1}-01-01`, end_date: `${year}-12-31`, type: 'expense', group_by: 'category' })];
     if (last.functionResponse?.response.result_id) parts = call('show_chart', { title: 'By category', result_id: last.functionResponse.response.result_id });
     await route.fulfill({ headers: cors, json: { content: { role: 'model', parts }, finishReason: 'STOP', model: 'pretend' } });
   });
 };
 
-const open = async (page, account) => {
-  await model(page);
+const open = async (page, account, options) => {
+  await model(page, options);
   await signIn(page, account);
   await page.goto('/subbarao/timeline');
 };
@@ -67,4 +70,23 @@ test('old chats come 30 at a time, and a new message goes to the end of a long c
   await expect(page.getByText(/^(Question \d+|One more)$/)).toHaveText([...Array(12).keys()].map((i) => `Question ${i + 1}`).concat('One more'));
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page).toHaveURL('/');
+});
+
+test('it shows what it is doing while it works, and then a full answer', async ({ page }, info) => {
+  const account = await newAccount();
+  await fill(account.uid);
+  await open(page, account, { wait: 1500 });
+  await ask(page, 'Explain my spending');
+  await expect(page.getByRole('status')).toHaveText('Reading your question…');
+  await expect(page.getByText('Let me look at what you bought.')).toBeVisible();
+  await expect(page.getByText(/\d+ entries, ₹.* spent/)).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Putting the answer together…');
+  await page.screenshot({ path: info.outputPath('working.png') });
+  await expect(page.getByRole('heading', { name: 'What stands out' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: info.outputPath('answer.png') });
+  await page.getByRole('button', { name: /^2 steps in/ }).click();
+  await expect(page.getByText('Drawing the chart')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });

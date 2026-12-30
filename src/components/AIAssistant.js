@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
   IconButton, List, ListItem, ListItemButton, ListItemText, Paper, Snackbar, TextField, Tooltip, Typography,
   useMediaQuery, useTheme,
 } from '@mui/material';
@@ -11,6 +11,8 @@ import {
 } from '@mui/icons-material';
 import { endOfMonth, format, startOfMonth } from 'date-fns';
 import AssistantBlocks, { nextQuestions } from './AssistantBlocks';
+import AssistantText from './AssistantText';
+import { LiveSteps, PastSteps, withStep } from './AssistantSteps';
 import runAgent from '../ai/agent';
 import callModel from '../ai/callModel';
 import makeTools from '../ai/tools';
@@ -18,16 +20,12 @@ import { useAuth } from '../contexts/AuthContext';
 import { createChatSession, deleteChatSession, getChatSession, getChatSessions, saveConversation } from '../firebase/sessions';
 import { refreshTransactionsByMonth } from '../store/transactionSlice';
 
-const EXAMPLES = ['Where did my money go this month?', 'Compare this month with last month', 'Add ₹50 for milk today'];
+const EXAMPLES = ['Explain my spending this month in detail', 'Compare this month with last month', 'Add ₹50 for milk today'];
 
 const dateText = (value) => {
   const date = new Date(value);
   return value && !isNaN(date) ? format(date, 'd MMM yyyy') : '';
 };
-
-// The model marks important words with **stars**.
-const RichText = ({ text }) =>
-  String(text ?? '').split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
 
 const Bubble = ({ message }) => {
   const mine = message.type === 'user';
@@ -39,15 +37,15 @@ const Bubble = ({ message }) => {
         sx={{
           px: 1.75,
           py: 1.25,
-          maxWidth: '85%',
+          maxWidth: mine ? '85%' : '94%',
           borderRadius: 3,
           boxShadow: 'none',
           bgcolor: mine ? 'primary.main' : 'action.hover',
           color: mine ? 'primary.contrastText' : message.failed ? 'error.main' : 'text.primary',
         }}
       >
-        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.55 }}>
-          <RichText text={message.content} />
+        <Typography variant="body2" component="div" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.55 }}>
+          {mine ? message.content : <AssistantText text={message.content} fresh={message.fresh} />}
         </Typography>
       </Paper>
     </Box>
@@ -79,9 +77,9 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const { currentUser } = useAuth();
   const uid = currentUser?.uid;
 
-  const [messages, setMessages] = useState([]); // { type, content, blocks, failed }
+  const [messages, setMessages] = useState([]); // { type, content, blocks, failed, steps, seconds, fresh }
   const [input, setInput] = useState('');
-  const [step, setStep] = useState(''); // what it is doing now; empty when idle
+  const [steps, setSteps] = useState(null); // what it has done and is doing for this question; null when idle
   const [change, setChange] = useState(null); // { title, lines, answer }
   const [sessionId, setSessionId] = useState(null);
   const [sessions, setSessions] = useState([]);
@@ -111,10 +109,10 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   useEffect(() => {
     if (!isOpen) return;
     // An answer with charts can be longer than the screen: show it from its start.
-    const answered = !step && !change && messages[messages.length - 1]?.blocks;
+    const answered = !steps && !change && messages[messages.length - 1]?.blocks;
     if (answered) lastQuestion.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     else bottom.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
-  }, [messages, step, change, isOpen]);
+  }, [messages, steps, change, isOpen]);
 
   // Resolves with the person's answer, or with no when they stop.
   const confirm = (signal) => ({ title, lines }) => new Promise((resolve) => {
@@ -137,14 +135,19 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     const history = messages.filter((m) => !m.failed);
     setMessages((all) => [...all, { type: 'user', content: question }]);
     setInput('');
-    setStep('Thinking');
+    let done = [];
+    const began = Date.now();
+    const onStep = (step) => { done = withStep(done, step); setSteps(done); };
+    setSteps(done);
 
     let answer;
     try {
       answer = await runAgent({
-        question, history, tools, callModel, confirm: confirm(controller.signal), onStep: setStep, signal: controller.signal,
+        question, history, tools, callModel, confirm: confirm(controller.signal), onStep, signal: controller.signal,
       });
-      setMessages((all) => [...all, { type: 'ai', content: answer.text, blocks: answer.blocks }]);
+      setMessages((all) => [...all, {
+        type: 'ai', content: answer.text, blocks: answer.blocks, steps: done, seconds: Math.round((Date.now() - began) / 1000), fresh: true,
+      }]);
     } catch (error) {
       const stopped = controller.signal.aborted;
       if (!stopped) console.error('The assistant failed:', error);
@@ -169,7 +172,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
       }
     }
     running.current = null;
-    setStep('');
+    setSteps(null);
   };
 
   const newChat = () => {
@@ -220,7 +223,9 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     }
   };
 
-  const busy = Boolean(step);
+  const busy = Boolean(steps);
+  // The answer is on the screen a moment before the chat is stored.
+  const answerShown = messages[messages.length - 1]?.type === 'ai';
   const next = nextQuestions(messages[messages.length - 1]?.blocks);
 
   return (
@@ -289,6 +294,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
                 <div key={i} ref={message.type === 'user' ? lastQuestion : undefined}>
                   <Bubble message={message} />
                   <AssistantBlocks blocks={message.blocks} />
+                  <PastSteps steps={message.steps} seconds={message.seconds} />
                 </div>
               ))}
               {!busy && next.length > 0 && (
@@ -296,14 +302,8 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
                   {next.map((question) => <Button key={question} size="small" variant="outlined" sx={{ textTransform: 'none' }} onClick={() => ask(question)}>{question}</Button>)}
                 </Box>
               )}
-              {change ? (
-                <ConfirmCard change={change} onAnswer={change.answer} />
-              ) : busy && (
-                <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary', mb: 1 }}>
-                  <CircularProgress size={14} color="inherit" />
-                  <Typography variant="body2">{step}…</Typography>
-                </Box>
-              )}
+              {busy && !answerShown && <LiveSteps steps={steps} waiting={Boolean(change)} />}
+              {change && <ConfirmCard change={change} onAnswer={change.answer} />}
               <div ref={bottom} />
             </>
           )}
