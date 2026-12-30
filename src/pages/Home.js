@@ -66,6 +66,7 @@ import { getMonthYearPath } from '../utils/transactionPathUtils';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfYear, endOfYear, isWithinInterval, eachDayOfInterval, addMonths, parseISO } from 'date-fns';
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
+import EmptyMonth from '../components/EmptyMonth';
 import { useAuth } from '../contexts/AuthContext';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -187,6 +188,8 @@ const Home = () => {
       return isWithinInterval(date, { start: startDate, end: endDate });
     });
   }, [transactions, selectedMonth]);
+
+  const monthEmpty = !listLoading && filteredTransactions.length === 0;
 
   // Group transactions by day
   const dailyTransactions = useMemo(() => {
@@ -1113,6 +1116,7 @@ const Home = () => {
           {FinancialSummaryCard()}
         </Grid>
       </Grid>
+      {monthEmpty && <EmptyMonth month={selectedMonth} onAdd={() => setIsAddModalOpen(true)} />}
 
 
       <Box sx={{ mt: 4, mb: 3 }}>
@@ -1251,7 +1255,7 @@ const Home = () => {
         </Grid>
       </Box>
       
-      <Box sx={{ mt: 4 }}>
+      {!monthEmpty && <Box sx={{ mt: 4 }}>
         <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
           Financial Overview
         </Typography>
@@ -1264,7 +1268,7 @@ const Home = () => {
           onEdit={openEdit}
           onDelete={openDelete}
         />
-      </Box>
+      </Box>}
 
       <Box sx={{ mt: 4 }}>
         <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
