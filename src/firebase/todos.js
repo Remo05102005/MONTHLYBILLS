@@ -1,4 +1,5 @@
-import { addData, updateData, deleteData, subscribeToData } from './database';
+import { addData, updateData, subscribeToData } from './database';
+import { moveToTrash } from './trash';
 import { removeUndefined } from '../utils/cleanObject';
 import { ref, query, orderByChild, equalTo, get } from 'firebase/database';
 import { realtimeDb } from './config';
@@ -10,7 +11,7 @@ export const updateTodoInDB = (uid, id, todo) =>
   updateData(`users/${uid}/todos/${id}`, removeUndefined(todo));
 
 export const deleteTodoFromDB = (uid, id) =>
-  deleteData(`users/${uid}/todos/${id}`);
+  moveToTrash(uid, `todos/${id}`);
 
 export const subscribeToTodos = (uid, callback) =>
   subscribeToData(`users/${uid}/todos`, callback);

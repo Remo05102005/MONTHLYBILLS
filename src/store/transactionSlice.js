@@ -113,9 +113,10 @@ export const updateTransactionAsync = createAsyncThunk(
 
 export const deleteTransactionAsync = createAsyncThunk(
   'transactions/deleteTransactionAsync',
-  async ({ id, monthYearPath }) => {
+  async ({ id, monthYearPath }, { getState }) => {
     const uid = auth.currentUser.uid;
-    await deleteTransactionFromDB(uid, id, monthYearPath);
+    const known = getState().transactions.transactions.find((t) => t.id === id);
+    await deleteTransactionFromDB(uid, id, monthYearPath, known);
     return id;
   }
 );

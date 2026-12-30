@@ -16,6 +16,8 @@ const test = base.extend({
     page.on('console', (message) => {
       if (message.type() === 'error' && message.text().startsWith('This page stopped working')) crashes.push(message.text());
     });
+    // Something that the Content-Security-Policy in netlify.toml does not allow.
+    page.on('console', (message) => { if (/Content Security Policy/.test(message.text())) crashes.push(message.text()); });
     await use(page);
     expect(crashes, 'crashes on the page').toEqual([]);
   },
@@ -120,4 +122,52 @@ test('an added weight is still there after loading the app again', async ({ page
   await page.waitForTimeout(1000); // the page shows a weight before the database has it
   await page.reload();
   await expect(page.getByText('74.6 kg')).toBeVisible();
+});
+
+test('a deleted expense can be put back', async ({ page }) => {
+  const account = await newAccount();
+  await signIn(page, account);
+  await page.locator('.MuiFab-root').filter({ has: page.getByTestId('AddIcon') }).click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Amount').fill('1234');
+  await form.getByRole('button', { name: 'Vegetables' }).click();
+  await form.getByRole('button', { name: /^Save/ }).click();
+  await expect(form).toBeHidden();
+  await page.reload();
+  await page.getByText('1,234').first().waitFor();
+  await page.getByRole('button', { name: /delete/i }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('The transaction is back.')).toBeVisible();
+  await page.reload();
+  await page.getByText('1,234').first().waitFor();
+
+  await page.getByRole('button', { name: /delete/i }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('Transaction deleted successfully!')).toBeVisible();
+
+  await page.goto('/profile');
+  await page.getByRole('button', { name: 'Recently Deleted' }).click();
+  await expect(page.getByText('₹1,234 · Vegetables')).toBeVisible();
+  await page.getByRole('button', { name: 'Restore' }).click();
+  await expect(page.getByText('₹1,234 · Vegetables')).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByText('1,234').first()).toBeVisible();
+});
+
+test('the reports are made and shown', async ({ page }) => {
+  const account = await newAccount();
+  await fill(account.uid);
+  await signIn(page, account);
+  const pdf = page.getByRole('dialog').locator('canvas').first();
+
+  await page.goto('/report');
+  await page.getByRole('button', { name: 'Share or save as PDF' }).click();
+  await expect(pdf).toBeVisible();
+
+  await page.goto('/weight');
+  await page.getByRole('tab', { name: 'Progress' }).click();
+  await page.getByRole('button', { name: 'Share', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: 'PDF report' }).click();
+  await expect(pdf).toBeVisible();
 });

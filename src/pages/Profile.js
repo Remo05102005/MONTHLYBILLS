@@ -20,6 +20,7 @@ import {
 } from '@mui/material';
 import { Settings as SettingsIcon, Backup as BackupIcon, Share as ShareIcon, Download as DownloadIcon } from '@mui/icons-material';
 import ManageSubcategories from '../components/ManageSubcategories';
+import RecentlyDeleted from '../components/RecentlyDeleted';
 
 // Only these belong to this page. The account also holds the expenses, which must never be written back from here.
 const FIELDS = ['displayName', 'phoneNumber', 'address', 'avatar'];
@@ -38,6 +39,7 @@ export default function Profile() {
   });
   const [loaded, setLoaded] = useState(false);
   const [manageSubcategoriesOpen, setManageSubcategoriesOpen] = useState(false);
+  const [recentlyDeletedOpen, setRecentlyDeletedOpen] = useState(false);
   const [backupSuccess, setBackupSuccess] = useState('');
   const [backupError, setBackupError] = useState('');
   const [shareLoading, setShareLoading] = useState(false);
@@ -235,6 +237,15 @@ export default function Profile() {
               </Button>
               <Button
                 variant="outlined"
+                color="primary"
+                onClick={() => setRecentlyDeletedOpen(true)}
+                fullWidth
+                sx={{ borderRadius: 2, fontWeight: 600 }}
+              >
+                Recently Deleted
+              </Button>
+              <Button
+                variant="outlined"
                 color="error"
                 onClick={handleLogout}
                 fullWidth
@@ -286,6 +297,8 @@ export default function Profile() {
           </Box>
         </Paper>
       )}
+
+      <RecentlyDeleted uid={currentUser.uid} open={recentlyDeletedOpen} onClose={() => setRecentlyDeletedOpen(false)} />
 
       {/* Manage Subcategories Dialog */}
       <ManageSubcategories

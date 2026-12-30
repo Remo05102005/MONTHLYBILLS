@@ -22,6 +22,16 @@ JS
 
 (cd .app && CI=false GENERATE_SOURCEMAP=false DISABLE_ESLINT_PLUGIN=true REACT_APP_GEMINI_API_KEY=none npx react-scripts build)
 
+# The site's own list of allowed addresses (netlify.toml), with this computer added.
+node - <<'JS'
+const fs = require('fs');
+const policy = fs.readFileSync('../netlify.toml', 'utf8').match(/Content-Security-Policy = "([^"]+)"/)[1]
+  .replace(/; frame-ancestors [^;]+/, '')
+  .replace(/(connect-src|script-src|frame-src)/g, '$1 http://127.0.0.1:* ws://127.0.0.1:*');
+const file = '.app/build/index.html';
+fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${policy}">`));
+JS
+
 if grep -rq "$live" .app/build --include='*.js' --include='*.html'; then
   echo "The test copy still names the live database. Stopping."
   exit 1
