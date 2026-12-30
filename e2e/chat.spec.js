@@ -197,6 +197,7 @@ test('one record of a list can be edited before all are saved', async ({ page },
 
 test('the chat goes on when the internet drops after an answer, and is stored once it is back', async ({ page, context }) => {
   const { uid } = await newAccount().then(async (account) => { await open(page, account); return account; });
+  await expect(page.getByLabel('Your message')).toBeVisible(); // the page itself has arrived
   await context.setOffline(true); // the pretend model still answers, the database does not
   await ask(page, 'First');
   await expect(page.getByText('That is all.')).toHaveCount(1);
