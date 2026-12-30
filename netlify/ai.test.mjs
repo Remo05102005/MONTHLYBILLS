@@ -14,6 +14,11 @@ const make = (g, env = { GEMINI_API_KEY: 'k3y' }) => createHandler({ verify: asy
 const read = async (response) => [response.status, await response.json()];
 const good = [200, { candidates: [{ content: { role: 'model', parts: [{ text: 'hello' }] }, finishReason: 'STOP' }] }];
 console.error = () => {};
+// Time limits do not keep Node running by themselves; a real connection does.
+const never = (url, { signal }) => new Promise((_, reject) => {
+  const open = setInterval(() => {}, 1000);
+  signal.addEventListener('abort', () => { clearInterval(open); reject(signal.reason); });
+});
 
 test('without a sign-in, or with a made-up one, nobody gets an answer', async () => {
   assert.deepEqual(await read(await handler(post(ask))), [401, { error: 'sign_in' }]);
@@ -45,14 +50,14 @@ test('a busy or retired model is replaced by the second one', async () => {
   }
 });
 
-test('hard work goes to the stronger model, a begun question stays with its model, and no other model can be asked for', async () => {
+test('a begun question stays with its model, and no other model can be asked for', async () => {
   const urls = [];
   for (const extra of [{ job: 'think' }, { job: 'chat', model: 'gemini-3.8-flash' }, { model: '../../secret' }, { job: 'constructor' }]) {
     const g = google(good);
     await make(g)(post({ ...ask, ...extra }));
     urls.push(g.seen[0].url.match(/models\/(.*):/)[1]);
   }
-  assert.deepEqual(urls, ['gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
+  assert.deepEqual(urls, ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
 });
 
 test('tells which models the key can use, asks Google once, and tells when the key is refused', async () => {
@@ -64,6 +69,28 @@ test('tells which models the key can use, asks Google once, and tells when the k
   assert.deepEqual(await read(await handle(new Request('https://x/api/ai?models'))), expected);
   assert.equal(g.seen.length, 1);
   assert.deepEqual(await read(await make(google([403, {}]))(new Request('https://x/api/ai?models'))), [200, { ready: true, error: 'key_refused' }]);
+});
+
+test('a model that never answers is left quickly, and asked last after that', async () => {
+  const asked = [];
+  const fetchGemini = (url, { signal }) => {
+    const model = url.match(/models\/(.*):/)[1];
+    asked.push(model);
+    if (model !== 'gemini-3.8-flash') return Promise.resolve(new Response(JSON.stringify(good[1])));
+    return never(url, { signal });
+  };
+  const handle = createHandler({ verify: async () => {}, env: { GEMINI_API_KEY: 'k' }, fetchGemini, tryLimit: 30 });
+  for (const job of ['chat', 'think']) {
+    const [status, body] = await read(await handle(post({ ...ask, job, model: 'gemini-3.8-flash' })));
+    assert.equal(status, 200);
+    assert.equal(body.model, 'gemini-3.5-flash-lite');
+  }
+  assert.deepEqual(asked, ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
+});
+
+test('when no model answers, it says so instead of hanging', async () => {
+  const handle = createHandler({ verify: async () => {}, env: { GEMINI_API_KEY: 'k' }, fetchGemini: never, tryLimit: 10 });
+  assert.deepEqual(await read(await handle(post(ask))), [502, { error: 'busy' }]);
 });
 
 test('a refused key is told as such, once', async () => {

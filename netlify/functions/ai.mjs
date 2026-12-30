@@ -10,15 +10,19 @@ import { getAuth } from 'firebase-admin/auth';
 const PROJECT_ID = 'aadhyayavyaya';
 const GOOGLE = 'https://generativelanguage.googleapis.com';
 // Which models do which job, the first choice first. When one is retired, busy or used up, the next one answers.
-// On Google's free plan the lite models allow many more questions a day, so the chat itself runs on them.
+// On Google's free plan the lite models allow many more questions a day, so the assistant runs on them.
 // The "-latest" names always point to a current model, so that a retired one does not stop the assistant again.
 const MODELS = {
   chat: ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest'],
-  think: ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'],
+  // The stronger model did not answer at all in a try with a free key on 2026-12-30.
+  // Put it first here only after it has answered reliably with the key in use.
+  think: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'],
 };
 const LIST_AGE = 10 * 60 * 1000;
 const MAX_BODY = 400_000;
 const TIME_LIMIT = 50_000; // Netlify ends a function after 60 seconds
+const TRY_LIMIT = 12_000; // for one model: some take the question and never answer
+const SILENT_FOR = 10 * 60 * 1000; // so long a model that did not answer is asked last
 
 const headers = {
   'Content-Type': 'application/json',
@@ -65,8 +69,9 @@ const listModels = async (env, fetchGemini) => {
   }
 };
 
-export const createHandler = ({ verify = verifyUser, env = process.env, fetchGemini = fetch } = {}) => {
+export const createHandler = ({ verify = verifyUser, env = process.env, fetchGemini = fetch, tryLimit = TRY_LIMIT } = {}) => {
   let list = null;
+  const silent = new Map(); // model: when it last gave no answer
   return async (request) => {
     if (request.method === 'OPTIONS') return reply(204);
     // Tells whether a key is set and, with ?models, what it can use. Nothing about the key itself.
@@ -105,20 +110,23 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
     const base = baseOf(env);
     // One question stays with the model that began it, as far as possible: models sign their own steps.
     const wanted = body.job === 'think' ? MODELS.think : MODELS.chat;
-    const models = wanted.includes(body.model) ? [body.model, ...wanted.filter((name) => name !== body.model)] : wanted;
+    const rank = (name) => (Date.now() - (silent.get(name) ?? -Infinity) < SILENT_FOR ? 2 : name === body.model ? 0 : 1);
+    const models = [...wanted].sort((a, b) => rank(a) - rank(b));
     const signal = AbortSignal.timeout(TIME_LIMIT);
 
     let code = 'busy';
     for (const model of models) {
+      const tooSlow = AbortSignal.timeout(tryLimit);
       try {
         const response = await fetchGemini(`${base}/v1beta/models/${model}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
           body: payload,
-          signal,
+          signal: AbortSignal.any([signal, tooSlow]),
         });
         if (response.ok) {
           const data = await response.json();
+          silent.delete(model);
           const candidate = data.candidates?.[0];
           return reply(200, { content: candidate?.content || null, finishReason: candidate?.finishReason || null, model });
         }
@@ -130,6 +138,7 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
       } catch (error) {
         console.error('Gemini did not answer', model, error.name);
         code = 'busy';
+        if (tooSlow.aborted) silent.set(model, Date.now());
         if (signal.aborted) break;
       }
     }
