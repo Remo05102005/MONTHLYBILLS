@@ -53,7 +53,8 @@ const Bubble = ({ message }) => {
   );
 };
 
-const ConfirmCard = ({ change, onAnswer }) => {
+// After a no it asks what to change. The answer is written in the message box, like everything else.
+const ConfirmCard = ({ change, onAnswer, onReject }) => {
   const [values, setValues] = useState(null); // what is in the form; null while the card only shows the details
   const [problem, setProblem] = useState('');
   const [checking, setChecking] = useState(false);
@@ -78,33 +79,36 @@ const ConfirmCard = ({ change, onAnswer }) => {
   };
 
   return (
-  <Paper variant="outlined" sx={{ p: 2, mb: 1.5, borderRadius: 3, maxWidth: 420 }} role="group" aria-label={change.title}>
-    <Typography variant="subtitle2" sx={{ mb: 1 }}>
-      {change.title}{position?.of > 1 && ` (${position.number} of ${position.of})`}
-    </Typography>
-    {values && <AssistantEdit fields={fields} values={values} onChange={setValues} disabled={checking} />}
-    {problem && <Typography role="alert" variant="body2" color="error" sx={{ mt: 1 }}>{problem}</Typography>}
-    {!values && change.lines.map(({ label, value, was }) => (
-      <Box key={label} sx={{ display: 'flex', gap: 2, justifyContent: 'space-between', py: 0.25 }}>
-        <Typography variant="body2" color="text.secondary">{label}</Typography>
-        <Typography variant="body2" sx={{ textAlign: 'right', overflowWrap: 'anywhere', minWidth: 0 }}>
-          {was && <Box component="s" sx={{ color: 'text.secondary', mr: 1 }}>{was}</Box>}
-          {value}
-        </Typography>
+    <Paper variant="outlined" sx={{ p: 2, mb: 1.5, borderRadius: 3, maxWidth: 420 }} role="group" aria-label={change.title}>
+      <Typography variant="subtitle2" sx={{ mb: 1 }}>
+        {change.title}{position?.of > 1 && ` (${position.number} of ${position.of})`}
+      </Typography>
+      {values && <AssistantEdit fields={fields} values={values} onChange={setValues} disabled={checking} />}
+      {problem && <Typography role="alert" variant="body2" color="error" sx={{ mt: 1 }}>{problem}</Typography>}
+      {!values && change.lines.map(({ label, value, was }) => (
+        <Box key={label} sx={{ display: 'flex', gap: 2, justifyContent: 'space-between', py: 0.25 }}>
+          <Typography variant="body2" color="text.secondary">{label}</Typography>
+          <Typography variant="body2" sx={{ textAlign: 'right', overflowWrap: 'anywhere', minWidth: 0 }}>
+            {was && <Box component="s" sx={{ color: 'text.secondary', mr: 1 }}>{was}</Box>}
+            {value}
+          </Typography>
+        </Box>
+      ))}
+      {change.rejected && <Typography variant="body2" role="status" sx={{ mt: 1.5, fontWeight: 600 }}>What should I change? Write it below.</Typography>}
+      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 1.5 }}>
+        {values
+          ? <Button disabled={checking} onClick={() => { setValues(null); setProblem(''); }}>Back</Button>
+          : (
+            <>
+              {fields.length > 0 && <Button sx={{ mr: 'auto' }} onClick={() => setValues(Object.fromEntries(fields.map((f) => [f.name, f.value])))}>Edit</Button>}
+              {change.rejected
+                ? <Button onClick={() => onAnswer(false)}>Leave it out</Button>
+                : <Button onClick={onReject}>Not right</Button>}
+            </>
+          )}
+        <Button variant="contained" disabled={checking} onClick={save}>Save</Button>
       </Box>
-    ))}
-    <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 1.5 }}>
-      {values
-        ? <Button disabled={checking} onClick={() => { setValues(null); setProblem(''); }}>Back</Button>
-        : (
-          <>
-            {fields.length > 0 && <Button sx={{ mr: 'auto' }} onClick={() => setValues(Object.fromEntries(fields.map((f) => [f.name, f.value])))}>Edit</Button>}
-            <Button onClick={() => onAnswer(false)}>Cancel</Button>
-          </>
-        )}
-      <Button variant="contained" disabled={checking} onClick={save}>Save</Button>
-    </Box>
-  </Paper>
+    </Paper>
   );
 };
 
@@ -117,15 +121,18 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const [messages, setMessages] = useState([]); // { type, content, blocks, failed, steps, seconds, fresh }
   const [input, setInput] = useState('');
   const [steps, setSteps] = useState(null); // what it has done and is doing for this question; null when idle
-  const [change, setChange] = useState(null); // see confirm in src/ai/agent.js
+  const [change, setChange] = useState(null); // see confirm in src/ai/agent.js, and rejected
+  const [queued, setQueued] = useState([]); // written while it works, and not read by it yet
+  const [followUp, setFollowUp] = useState(null); // written too late for the last answer
   const [sessionId, setSessionId] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [older, setOlder] = useState(null); // where the next past chats begin
   const [showHistory, setShowHistory] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [notice, setNotice] = useState(null);
-  const running = useRef(null);
+  const running = useRef(null); // { controller, said, queue }
   const cards = useRef(0);
+  const field = useRef(null);
   const bottom = useRef(null);
   const lastQuestion = useRef(null);
 
@@ -141,7 +148,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     },
   }), [uid, dispatch]);
 
-  const stop = useCallback(() => running.current?.abort(), []);
+  const stop = useCallback(() => running.current?.controller.abort(), []);
   useEffect(() => stop, [stop]);
 
   useEffect(() => {
@@ -150,14 +157,14 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     const answered = !steps && !change && messages[messages.length - 1]?.blocks;
     if (answered) lastQuestion.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     else bottom.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
-  }, [messages, steps, change, isOpen]);
+  }, [messages, steps, change, queued, isOpen]);
 
-  // Resolves with the person's answer, or with no when they stop.
+  // Resolves with yes, no or { change: what should be different }, and with no when they stop.
   const confirm = (signal) => (asked) => new Promise((resolve) => {
-    const answer = (yes) => {
+    const answer = (reply) => {
       signal.removeEventListener('abort', refuse);
       setChange(null);
-      resolve(yes);
+      resolve(reply);
     };
     const refuse = () => answer(false);
     if (signal.aborted) { resolve(false); return; }
@@ -166,11 +173,50 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     setChange({ ...asked, id: cards.current, answer });
   });
 
+  const reject = () => {
+    setChange((shown) => shown && { ...shown, rejected: true });
+    field.current?.focus();
+  };
+
+  /** What the person writes while it works: about the record on the screen, or a new direction. */
+  const steer = (text) => {
+    const work = running.current;
+    if (change) {
+      work.said.push(text);
+      setMessages((all) => [...all, { type: 'user', content: text }]);
+      change.answer({ change: text });
+    } else {
+      work.queue.push(text);
+      setQueued([...work.queue]);
+    }
+    setInput('');
+  };
+
+  const send = () => {
+    const text = input.trim();
+    if (text && running.current) steer(text);
+    else ask(text);
+  };
+
   const ask = async (text) => {
     const question = text.trim();
     if (!question || running.current || !uid) return;
     const controller = new AbortController();
-    running.current = controller;
+    const work = { controller, said: [question], queue: [] };
+    running.current = work;
+    const words = {
+      waiting: () => work.queue.length > 0,
+      take: () => {
+        const taken = work.queue.splice(0);
+        if (taken.length) {
+          work.said.push(...taken);
+          setQueued([]);
+          setMessages((all) => [...all, ...taken.map((content) => ({ type: 'user', content }))]);
+        }
+        return taken;
+      },
+    };
+    const first = messages.length;
     const history = messages.filter((m) => !m.failed);
     setMessages((all) => [...all, { type: 'user', content: question }]);
     setInput('');
@@ -182,7 +228,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     let answer;
     try {
       answer = await runAgent({
-        question, history, tools, callModel, confirm: confirm(controller.signal), onStep, signal: controller.signal,
+        question, history, tools, callModel, confirm: confirm(controller.signal), onStep, signal: controller.signal, words,
       });
       setMessages((all) => [...all, {
         type: 'ai', content: answer.text, blocks: answer.blocks, steps: done, seconds: Math.round((Date.now() - began) / 1000), fresh: true,
@@ -191,9 +237,9 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
       const stopped = controller.signal.aborted;
       if (!stopped) console.error('The assistant failed:', error);
       const content = stopped ? 'Stopped.' : error.name === 'AiError' ? error.message : 'That did not work. Please try again.';
-      // The question leaves the history with its failed answer, so that two questions never follow each other.
-      setMessages((all) => [...all.slice(0, -1), { type: 'user', content: question, failed: true }, { type: 'ai', content, failed: true }]);
-      if (!stopped) setInput((typed) => typed || question);
+      // The question leaves the history with its failed answer.
+      setMessages((all) => [...all.map((m, i) => (i < first ? m : { ...m, failed: true })), { type: 'ai', content, failed: true }]);
+      if (!stopped) setInput((typed) => typed || work.said.join('\n'));
     }
 
     if (answer) {
@@ -204,15 +250,28 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
           id = await createChatSession(uid);
           setSessionId(id);
         }
-        const { text: words, blocks } = answer;
-        await saveConversation(uid, id, question, words, null, blocks.length ? { blocks } : null);
+        const { text: content, blocks } = answer;
+        await saveConversation(uid, id, work.said.join('\n'), content, null, blocks.length ? { blocks } : null);
       } catch (error) {
         console.error('This chat was not stored:', error);
       }
     }
+    const unread = work.queue.join('\n');
     running.current = null;
+    setQueued([]);
     setSteps(null);
+    if (!unread) return;
+    // Nothing that the person wrote is lost: it is the next question, or back in the message box.
+    if (answer && !controller.signal.aborted) setFollowUp(unread);
+    else setInput((typed) => [typed, unread].filter(Boolean).join('\n'));
   };
+
+  // In an effect, so that it is asked with the last answer in the history.
+  useEffect(() => {
+    if (!followUp) return;
+    setFollowUp(null);
+    ask(followUp);
+  }, [followUp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const newChat = () => {
     setMessages([]);
@@ -342,7 +401,8 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
                 </Box>
               )}
               {busy && !answerShown && <LiveSteps steps={steps} waiting={Boolean(change)} />}
-              {change && <ConfirmCard key={change.id} change={change} onAnswer={change.answer} />}
+              {change && <ConfirmCard key={change.id} change={change} onAnswer={change.answer} onReject={reject} />}
+              {queued.map((content, i) => <Bubble key={i} message={{ type: 'user', content }} />)}
               <div ref={bottom} />
             </>
           )}
@@ -351,7 +411,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
         {!showHistory && (
           <Box
             component="form"
-            onSubmit={(e) => { e.preventDefault(); ask(input); }}
+            onSubmit={(e) => { e.preventDefault(); send(); }}
             sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: 1.5, pb: 'max(12px, env(safe-area-inset-bottom))' }}
           >
             <TextField
@@ -363,15 +423,15 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
                 // Not while a word is still being composed, as with Telugu keyboards.
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input); }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
               }}
-              placeholder="Ask or add something"
+              inputRef={field}
+              placeholder={change ? 'What should I change?' : busy ? 'Add or change something' : 'Ask or add something'}
               inputProps={{ 'aria-label': 'Your message', maxLength: 2000 }}
               sx={{ '& .MuiInputBase-input': { fontSize: 16 } }}
             />
-            {busy
-              ? <IconButton onClick={stop} aria-label="Stop"><StopIcon /></IconButton>
-              : <IconButton type="submit" color="primary" disabled={!input.trim()} aria-label="Send"><SendIcon /></IconButton>}
+            {busy && <IconButton onClick={stop} aria-label="Stop"><StopIcon /></IconButton>}
+            {(!busy || input.trim()) && <IconButton type="submit" color="primary" disabled={!input.trim()} aria-label="Send"><SendIcon /></IconButton>}
           </Box>
         )}
       </Dialog>
