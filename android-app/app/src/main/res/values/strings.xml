@@ -93,6 +93,8 @@
         <item quantity="one">Status: %1$d expense is waiting. Tap to send it and add one</item>
         <item quantity="other">Status: %1$d expenses are waiting. Tap to send them and add one</item>
     </plurals>
+    <!-- For screen readers: the widget while it shows only the logo -->
+    <string name="logo_long">Aadhayavyaya. Tap to add an expense</string>
     <!-- Save for screen readers, while something is missing -->
     <string name="save_needs_category">Save. First choose a category</string>
     <string name="save_needs_amount">Save. First enter an amount</string>

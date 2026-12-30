@@ -6,6 +6,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
@@ -50,8 +52,11 @@ class TapReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val (what, name) = intent.data?.pathSegments?.let { it.firstOrNull() to it.getOrNull(1) } ?: return
         val store = Store.get(context)
+        if (what == LOGO) return WidgetViews.updateAll(context)
+        store.touch()
         val draft = store.draft
         when (what) {
+            OPEN -> return open(context)
             PICK -> store.draft = draft.pick(name ?: return, store.categories)
             PICK_SUB -> store.draft = draft.pickSub(name ?: return)
             CATEGORY -> store.draft = draft.openCategory()
@@ -61,7 +66,23 @@ class TapReceiver : BroadcastReceiver() {
         WidgetViews.updateAll(context)
     }
 
+    /** From the logo to the form, with everything that was in it. Then one check, and with it the wave through the form. */
+    private fun open(context: Context) {
+        val app = context.applicationContext
+        val store = Store.get(app)
+        store.draft = store.draft.withoutSaved()
+        WidgetViews.updateAll(app)
+        // The wave needs the form to be there first.
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (store.uid == null) return@postDelayed
+            StatusJob.start(app)
+            WidgetViews.updateAll(app)
+        }, 250)
+    }
+
     companion object {
+        const val OPEN = "open"
+        const val LOGO = "logo"
         const val PICK = "pick"
         const val PICK_SUB = "sub"
         const val CATEGORY = "category"

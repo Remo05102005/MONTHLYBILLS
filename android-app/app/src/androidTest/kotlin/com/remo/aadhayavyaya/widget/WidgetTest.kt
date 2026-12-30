@@ -267,6 +267,8 @@ class WidgetTest : PhoneTest() {
         waitFor("not connected") { widget.shows(R.id.connect_button) }
         store.sender.run(check = true)
         WidgetViews.updateAll(app)
+        waitFor("the logo") { widget.shows(R.id.logo) }
+        widget.tap(android.R.id.background)
         waitFor("the form") { widget.shows(R.id.box_amount) }
         server.connected = false // the key was revoked
         store.sender.run(check = true)

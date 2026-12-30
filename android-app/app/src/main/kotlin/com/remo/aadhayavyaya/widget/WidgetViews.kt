@@ -1,5 +1,6 @@
 package com.remo.aadhayavyaya.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -100,8 +101,19 @@ object WidgetViews {
         val manager = AppWidgetManager.getInstance(context) ?: return
         val ids = manager.getAppWidgetIds(ComponentName(context, ExpenseWidget::class.java))
         if (ids.isEmpty()) return
-        val state = state(Store.get(context))
+        val store = Store.get(context)
+        val state = state(store)
         for (id in ids) manager.updateAppWidget(id, responsive(context, state, manager.getAppWidgetOptions(id)))
+        if (state.open) logoLater(context, store.openFor)
+    }
+
+    /**
+     * Back to the logo when nobody has used the widget for a while. Each drawing gives the order anew. It never wakes the
+     * phone: if the screen is off, the logo is there when it comes on.
+     */
+    private fun logoLater(context: Context, wait: Long) {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        alarms.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + wait + 200, tap(context, TapReceiver.LOGO))
     }
 
     private fun state(store: Store): State {
@@ -112,6 +124,7 @@ object WidgetViews {
             store.draft, store.categories, store.uid != null, waiting,
             status, status.look(now, waiting, store.checkedAt), status.checking(now), status.fresh(now),
             status.checking(now) || SystemClock.uptimeMillis() < waveUntil, store.newVersion?.name,
+            store.openFor > 0,
         )
     }
 
@@ -131,6 +144,7 @@ object WidgetViews {
     /**
      * @param moving the server is being asked, or something was just done: the wave runs through the widget
      * @param fresh the answer has just come: the wave runs once more, in its color
+     * @param open someone uses the widget: the form is there. Otherwise only the logo
      */
     private class State(
         val draft: Draft,
@@ -143,6 +157,7 @@ object WidgetViews {
         val fresh: Boolean,
         val moving: Boolean,
         val newVersion: String?,
+        val open: Boolean,
     ) {
         /** The status is told in words, too: during a check and for some seconds after it. */
         val speaks get() = checking || fresh
@@ -160,6 +175,7 @@ object WidgetViews {
 
     private fun draw(context: Context, state: State, size: WidgetSize): RemoteViews {
         if (!state.connected) return drawConnect(context, state.waiting, size)
+        if (!state.open) return drawLogo(context, state)
         val views = RemoteViews(context.packageName, layout(size))
         val draft = state.draft
         drawBoxes(context, views, state)
@@ -167,12 +183,22 @@ object WidgetViews {
         views.setViewVisibility(R.id.cats, if (subs) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.subs, if (subs) View.VISIBLE else View.GONE)
         if (subs) drawSubs(context, views, state, size) else drawTiles(context, views, state)
-        drawStatus(context, views, state)
+        drawStatus(context, views, state, entry(context, EntryActivity.AMOUNT, 1))
         drawUpdate(context, views, state)
         drawSave(context, views, state, size)
         drawWave(views, state, size)
         // Beside the tiles. What has a tap of its own keeps it.
         views.setOnClickPendingIntent(android.R.id.background, entry(context, EntryActivity.AMOUNT, 1))
+        return views
+    }
+
+    /** Until the first tap: only the moving logo and the small status. A tap anywhere brings the form. */
+    private fun drawLogo(context: Context, state: State): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_logo)
+        val open = tap(context, TapReceiver.OPEN)
+        drawStatus(context, views, state, open)
+        views.setContentDescription(android.R.id.background, context.getString(R.string.logo_long))
+        views.setOnClickPendingIntent(android.R.id.background, open)
         return views
     }
 
@@ -291,7 +317,7 @@ object WidgetViews {
      * The status: quietly moving, with a sign and a color for what is known. Each look is a view of its own, and
      * only one is there. A drawable that is not set again goes on moving evenly over every update.
      */
-    private fun drawStatus(context: Context, views: RemoteViews, state: State) {
+    private fun drawStatus(context: Context, views: RemoteViews, state: State, tapped: PendingIntent) {
         fun show(id: Int, look: Look) = views.setViewVisibility(id, if (state.look == look) View.VISIBLE else View.GONE)
         show(R.id.status_online, Look.ONLINE)
         show(R.id.status_waiting, Look.WAITING)
@@ -308,7 +334,7 @@ object WidgetViews {
                 Look.CHECKING -> context.getString(R.string.status_checking_long)
             },
         )
-        views.setOnClickPendingIntent(R.id.status, entry(context, EntryActivity.AMOUNT, 1))
+        views.setOnClickPendingIntent(R.id.status, tapped)
     }
 
     /**

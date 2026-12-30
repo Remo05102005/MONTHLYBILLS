@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the launcher shows until the first drawing arrives: only the ground, no screen that may be the wrong one. -->
+<!-- What the launcher shows until the first drawing arrives: only the ground of the logo, no screen that may be the wrong one. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_ground"
+    android:background="@drawable/logo_ground"
     android:clipToOutline="true" />
