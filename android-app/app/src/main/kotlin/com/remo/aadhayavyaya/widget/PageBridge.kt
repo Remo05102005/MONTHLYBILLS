@@ -122,8 +122,24 @@ class PageBridge(context: Context, private val screen: Screen) {
     companion object {
         private const val FOLDER = "files" // as in res/xml/shared_files.xml
 
-        private fun address(context: Context, file: PageFile): Uri =
+        fun address(context: Context, file: PageFile): Uri =
             FileProvider.getUriForFile(context, "${context.packageName}.files", file.file)
+
+        /** A new, empty file for the camera. It goes with the others in the folder, a day later. */
+        @Throws(IOException::class)
+        fun photoPlace(context: Context): PageFile {
+            val place = File(File(context.cacheDir, FOLDER), "${System.currentTimeMillis()}-photo")
+            if (!place.mkdirs() && !place.isDirectory) throw IOException("No folder")
+            return PageFile(File(place, "Photo.jpg").apply { writeBytes(ByteArray(0)) }, "image/jpeg")
+        }
+
+        fun cameraIntent(context: Context, photo: PageFile): Intent {
+            val place = address(context, photo)
+            // The clip carries the permission to write the file.
+            return Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, place)
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .apply { clipData = ClipData.newRawUri(null, place) }
+        }
 
         fun shareIntent(context: Context, request: PageRequest): Intent {
             val addresses = request.files.map { address(context, it) }

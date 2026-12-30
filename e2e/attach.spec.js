@@ -92,7 +92,7 @@ test('a PDF goes to the model as it is, with its name in the chat, and an Excel 
 });
 
 const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
-for (const [name, userAgent, menu] of [['browser', PHONE, true], ['app', `${PHONE} AadhayavyayaApp/1.3`, false]]) {
+for (const [name, userAgent, menu] of [['browser', PHONE, true], ['app', `${PHONE} AadhayavyayaApp/1.7`, true], ['older app', `${PHONE} AadhayavyayaApp/1.6`, false]]) {
   test.describe(`in the Android ${name}`, () => {
     test.use({ userAgent });
     test(menu ? 'the camera, the gallery and the files are offered' : 'the gallery and the files are offered', async ({ page }) => {

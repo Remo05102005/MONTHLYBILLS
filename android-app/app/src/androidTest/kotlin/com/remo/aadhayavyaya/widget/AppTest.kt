@@ -1,12 +1,16 @@
 package com.remo.aadhayavyaya.widget
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.PointF
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -14,6 +18,7 @@ import android.provider.MediaStore
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.TextView
@@ -171,6 +176,135 @@ class AppTest : PhoneTest() {
             instrumentation.removeMonitor(gallery)
             app.contentResolver.delete(photo, null, null)
         }
+    }
+
+    private fun AppActivity.addCameraButton() = js(
+        """
+        window.pick = document.createElement('input');
+        pick.type = 'file';
+        pick.accept = 'image/*';
+        pick.capture = 'environment';
+        pick.addEventListener('cancel', () => { document.title = 'no photo'; });
+        pick.onchange = () => {
+          const image = new Image();
+          image.onload = () => { document.title = 'photo ' + (image.naturalWidth > 0) + ' ' + pick.files[0].name; };
+          image.src = URL.createObjectURL(pick.files[0]);
+        };
+        document.body.append(pick);
+        """,
+    )
+
+    /** The camera's answers are made here: closed, taken, and a phone that has none or forbids it. */
+    @Test
+    fun aTakenPhotoReachesThePage() {
+        assumeTrue(fits)
+        val asked = AtomicReference<String?>()
+        var camera = "closed"
+        val phone = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != MediaStore.ACTION_IMAGE_CAPTURE && intent.action != Intent.ACTION_GET_CONTENT) return null
+                asked.set(intent.action)
+                val closed = Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+                if (intent.action == Intent.ACTION_GET_CONTENT) return closed
+                when (camera) {
+                    "none" -> throw ActivityNotFoundException()
+                    "forbidden" -> throw SecurityException()
+                    "closed" -> return closed
+                }
+                @Suppress("DEPRECATION")
+                val place = intent.getParcelableExtra<Uri>(MediaStore.EXTRA_OUTPUT)!!
+                app.contentResolver.openOutputStream(place)!!.use {
+                    Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it)
+                }
+                return Instrumentation.ActivityResult(Activity.RESULT_OK, null)
+            }
+        }
+        instrumentation.addMonitor(phone)
+        try {
+            startServer()
+            val screen = open<AppActivity>()
+            screen.waitForPage("/")
+            screen.addCameraButton()
+            fun pick(how: String, opens: String) {
+                camera = how
+                asked.set(null)
+                screen.touchPage()
+                screen.js("pick.click()")
+                waitFor("$how: $opens is asked for") { asked.get() == opens }
+                SystemClock.sleep(1000)
+            }
+            pick("closed", MediaStore.ACTION_IMAGE_CAPTURE)
+            pick("none", Intent.ACTION_GET_CONTENT)
+            pick("forbidden", Intent.ACTION_GET_CONTENT)
+            pick("works", MediaStore.ACTION_IMAGE_CAPTURE)
+            screen.waitForJs("document.title === 'photo true Photo.jpg'")
+        } finally {
+            instrumentation.removeMonitor(phone)
+        }
+    }
+
+    private fun button(vararg names: String): AccessibilityNodeInfo? {
+        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            val name = "${node.text ?: ""}|${node.contentDescription ?: ""}|${node.viewIdResourceName?.substringAfter('/') ?: ""}".split('|')
+            if (node.isVisibleToUser && names.any { it in name }) return node
+            return (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it)) }
+        }
+        return find(instrumentation.uiAutomation.rootInActiveWindow)
+    }
+
+    private fun AccessibilityNodeInfo.press() {
+        val at = Rect().also { getBoundsInScreen(it) }
+        shell("input tap ${at.centerX()} ${at.centerY()}")
+    }
+
+    /** With the camera app of the emulator: first it may not use the camera, then it may. */
+    @Test
+    fun theRealCamera() {
+        assumeTrue(fits && app.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
+        val name = shell("cmd package resolve-activity --brief -a android.media.action.IMAGE_CAPTURE").trim().lines().last().substringBefore('/')
+        assumeTrue("a camera app: $name", '.' in name)
+        // It opens other apps, and their buttons are only seen with this.
+        instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        startServer()
+        val screen = open<AppActivity>()
+        screen.waitForPage("/")
+        screen.addCameraButton()
+
+        shell("pm revoke $name android.permission.CAMERA")
+        screen.touchPage()
+        screen.js("pick.click()")
+        waitFor("the camera is open") { !screen.hasWindowFocus() }
+        picture("camera-1-may-not", screen(3000))
+        repeat(8) {
+            if (onMain { screen.hasWindowFocus() }) return@repeat
+            (button("permission_deny_button", "Deny", "Don’t allow", "Don't allow"))?.press()
+                ?: instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            SystemClock.sleep(1500)
+        }
+        waitFor("back in the app") { screen.hasWindowFocus() }
+        assertFalse(screen.isFinishing)
+
+        for (what in listOf("CAMERA", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "RECORD_AUDIO", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE")) {
+            shell("pm grant $name android.permission.$what")
+        }
+        screen.touchPage()
+        screen.js("pick.click()")
+        waitFor("the camera is open") { !screen.hasWindowFocus() }
+        picture("camera-2-open", screen(4000))
+        val end = SystemClock.uptimeMillis() + 60_000
+        while (!onMain { screen.hasWindowFocus() }) {
+            if (SystemClock.uptimeMillis() > end) {
+                picture("camera-3-stuck", screen())
+                throw AssertionError("The camera did not give the photo back")
+            }
+            (button("done_button", "Done", "NEXT", "confirm_button") ?: button("shutter_button", "Shutter"))?.press()
+            SystemClock.sleep(3000)
+        }
+        screen.waitForJs("document.title === 'photo true Photo.jpg'")
+        picture("camera-4-photo-taken", screen())
     }
 
     @Test

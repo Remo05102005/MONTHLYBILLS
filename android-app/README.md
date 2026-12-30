@@ -45,6 +45,8 @@ that also removes expenses that still wait to be sent.
   changes in `android-app/` need one. The website sees `AadhayavyayaApp/<version>` in the user agent.
 - `assets/page.js` runs in the web app before its own code and hands the app what a WebView cannot do: save a file, share,
   copy a picture. `PageBridge` takes it, from pages of the website only. It also lets Back close an open dialog.
+- "Take a photo" in the web app opens the phone's own camera app (`AppActivity.Files`), so this app has no camera permission. Never
+  add `CAMERA` to the manifest: Android would then refuse to open the camera app until the person allows it here too.
 - `Updater` updates the app without a browser, started from the line in the app, the blue arrow in the widget, or **Widget
   settings**. Android asks the person once to allow it ("Allow from this source"). From Android 12 on it installs without
   another question, before that Android asks each time. Android takes only a version with the same signature.

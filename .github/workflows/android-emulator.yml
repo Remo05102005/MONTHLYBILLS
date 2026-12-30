@@ -62,7 +62,7 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           # It starts up while the next step builds the app.
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader_indirect -no-snapshot \
-            -no-audio -no-boot-anim -camera-back none -memory 3072 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
+            -no-audio -no-boot-anim -camera-back emulated -memory 3072 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
       - name: Build and test
         run: android-app/app/src/androidTest/run.sh "$RUNNER_TEMP/pictures/api-${{ matrix.api }}"
       - name: Say what the emulator said

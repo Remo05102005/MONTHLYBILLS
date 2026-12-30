@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -61,6 +62,9 @@ class AppActivity : Activity(), PageBridge.Screen {
     private var askedToConnect = false
 
     private var chosen: ValueCallback<Array<Uri>>? = null
+
+    /** Where the camera puts the photo that the page waits for. */
+    private var photo: PageFile? = null
     private var toSave: PageFile? = null
     private var network: ConnectivityManager.NetworkCallback? = null
 
@@ -268,6 +272,8 @@ class AppActivity : Activity(), PageBridge.Screen {
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             chosen?.onReceiveValue(null)
             chosen = callback
+            // Without a camera there are still the photos that are on the phone.
+            if (params.isCaptureEnabled && params.acceptTypes.any { it.startsWith("image/") } && openCamera()) return true
             return try {
                 startActivityForResult(params.createIntent(), CHOOSE_FILE)
                 true
@@ -275,6 +281,16 @@ class AppActivity : Activity(), PageBridge.Screen {
                 chosen = null
                 false
             }
+        }
+
+        /** The phone's own camera app. So this app needs no permission for the camera and asks for none. */
+        private fun openCamera(): Boolean = try {
+            val place = PageBridge.photoPlace(applicationContext)
+            startActivityForResult(PageBridge.cameraIntent(this@AppActivity, place), TAKE_PHOTO)
+            photo = place
+            true
+        } catch (_: Exception) { // no camera app, a phone that forbids it, or no storage left
+            false
         }
     }
 
@@ -450,6 +466,16 @@ class AppActivity : Activity(), PageBridge.Screen {
                 chosen?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
                 chosen = null
             }
+            TAKE_PHOTO -> {
+                val taken = photo?.takeIf { resultCode == RESULT_OK && it.file.length() > 0 }
+                if (taken == null) photo?.file?.delete()
+                photo = null
+                // Some cameras put it elsewhere and say where.
+                chosen?.onReceiveValue(
+                    if (taken != null) arrayOf(PageBridge.address(this, taken)) else WebChromeClient.FileChooserParams.parseResult(resultCode, data),
+                )
+                chosen = null
+            }
             SAVE_FILE -> {
                 val file = toSave
                 val place = data?.data
@@ -590,6 +616,7 @@ class AppActivity : Activity(), PageBridge.Screen {
         private const val PAGE = "page"
         private const val CHOOSE_FILE = 1
         private const val SAVE_FILE = 2
+        private const val TAKE_PHOTO = 3
 
         fun addWidget(activity: Activity) {
             val manager = activity.getSystemService(AppWidgetManager::class.java)
