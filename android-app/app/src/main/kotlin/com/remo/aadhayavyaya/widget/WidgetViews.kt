@@ -86,7 +86,7 @@ object WidgetViews {
         val now = System.currentTimeMillis()
         val state = State(
             store.draft, store.categories, store.uid != null, waiting,
-            status, status.look(now, waiting, store.checkedAt), status.checking(now) || status.fresh(now),
+            status, status.look(now, waiting, store.checkedAt), status.checking(now) || status.fresh(now), store.newVersion?.name,
         )
         for (id in ids) manager.updateAppWidget(id, responsive(context, state, manager.getAppWidgetOptions(id)))
     }
@@ -100,6 +100,7 @@ object WidgetViews {
         val status: Status,
         val look: Look,
         val speaks: Boolean,
+        val newVersion: String?,
     )
 
     private fun responsive(context: Context, state: State, options: Bundle): RemoteViews {
@@ -122,6 +123,7 @@ object WidgetViews {
         views.setViewVisibility(R.id.subs, if (subs) View.VISIBLE else View.GONE)
         if (subs) drawSubs(context, views, state, size) else drawTiles(context, views, state)
         drawStatus(context, views, state)
+        drawUpdate(context, views, state)
         drawSave(context, views, state, size)
         return views
     }
@@ -261,6 +263,14 @@ object WidgetViews {
         views.setOnClickPendingIntent(R.id.status, tap(context, TapReceiver.STATUS))
     }
 
+    /** A new version of the app: one more button, which opens the small window that updates it. */
+    private fun drawUpdate(context: Context, views: RemoteViews, state: State) {
+        views.setViewVisibility(R.id.new_version, if (state.newVersion == null) View.GONE else View.VISIBLE)
+        views.setContentDescription(R.id.new_version, state.newVersion?.let { context.getString(R.string.update_widget, it) }.orEmpty())
+        val intent = Intent(context, UpdateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        views.setOnClickPendingIntent(R.id.new_version, PendingIntent.getActivity(context, 5, intent, FLAGS))
+    }
+
     /** @param short without the time, for the small second line */
     private fun words(context: Context, state: State, short: Boolean): String = when (state.look) {
         Look.CHECKING -> context.getString(R.string.status_checking)
@@ -358,7 +368,7 @@ object WidgetViews {
     }
 
     private fun connect(context: Context): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).setAction(MainActivity.CONNECT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(context, AppActivity::class.java).setAction(AppActivity.CONNECT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(context, 3, intent, FLAGS)
     }
 }

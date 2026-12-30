@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { CheckRounded, PriorityHighRounded, WidgetsRounded } from '@mui/icons-material';
+import { androidAppVersion } from '../utils/androidApp';
 import { useAuth } from '../contexts/AuthContext';
 import { connectWidget, isWidgetConnected, isWidgetToken, withTimeLimit } from '../firebase/widget';
 
@@ -148,7 +149,7 @@ function Connect({ token, fromApp, justSignedIn }) {
       )}
       {step === 'connected' && (
         <>
-          {fromApp && <Main href={BACK_TO_APP}>Back to the widget app</Main>}
+          {fromApp && <Main href={BACK_TO_APP}>{androidAppVersion() ? 'Open my expenses' : 'Back to the widget app'}</Main>}
           {toExpenses('See my expenses')}
         </>
       )}

@@ -34,6 +34,7 @@ const Widgets = require('./Widgets').default;
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120.0 Mobile';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)';
+const IN_APP = `${ANDROID} AadhayavyayaApp/1.2`;
 const COMPUTER = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
 const URL = 'https://example.com/app';
 let root, box;
@@ -65,7 +66,7 @@ afterEach(async () => { await act(async () => root.unmount()); box.remove(); jes
 test('without an app address it says so and shows no button for it', async () => {
   await open();
   expect(box.textContent).toContain('The Android app with this widget is being prepared');
-  expect(button('Download the widget app')).toBeUndefined();
+  expect(button('Download the Android app')).toBeUndefined();
   expect(box.querySelector('ol')).toBeNull();
   expect(box.textContent).toContain('No widget is connected.');
   expect(button('Disconnect')).toBeUndefined();
@@ -74,7 +75,7 @@ test('without an app address it says so and shows no button for it', async () =>
 test('with an app address it shows the button and three steps', async () => {
   mockUrl = URL;
   await open();
-  expect(button('Download the widget app').getAttribute('href')).toBe(URL);
+  expect(button('Download the Android app').getAttribute('href')).toBe(URL);
   expect(box.querySelectorAll('ol li')).toHaveLength(3);
   expect(box.textContent).not.toContain('being prepared');
   expect(box.textContent).not.toContain('The widget is for Android phones');
@@ -84,7 +85,18 @@ test.each([['an iPhone', IPHONE, false], ['a computer', COMPUTER, true]])('on %s
   mockUrl = URL;
   await open(agent);
   expect(box.textContent).toContain('The widget is for Android phones');
-  expect(Boolean(button('Download the widget app'))).toBe(hasButton);
+  expect(Boolean(button('Download the Android app'))).toBe(hasButton);
+});
+
+test('in the Android app it offers what the app can do, and no download', async () => {
+  mockUrl = URL;
+  await open(IN_APP);
+  expect(button('Download the Android app')).toBeUndefined();
+  expect(button('Add widget to Home screen').getAttribute('href')).toBe('aadhayavyaya://add-widget');
+  expect(button('Widget settings').getAttribute('href')).toBe('aadhayavyaya://widget');
+  expect(button('Check for app updates').getAttribute('href')).toBe('aadhayavyaya://update');
+  expect(box.textContent).toContain('Version 1.2');
+  expect(box.textContent).toContain('No widget is connected.');
 });
 
 test('each size has its own preview', async () => {
@@ -204,7 +216,7 @@ test('it shows the version offered, and nothing when that is not known', async (
     answerVersion(bad);
     await open();
     expect(box.textContent).not.toMatch(/Version /);
-    expect(button('Download the widget app')).toBeDefined();
+    expect(button('Download the Android app')).toBeDefined();
     if (bad !== '{"versionName":{"a":1}}') { await act(async () => root.unmount()); box.remove(); }
   }
 });

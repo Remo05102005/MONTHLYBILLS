@@ -377,6 +377,16 @@
                 android:indeterminateDrawable="@drawable/status_checking"
                 android:visibility="gone" />
         </FrameLayout>
+        <ImageView
+            android:id="@+id/new_version"
+            android:layout_width="40dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/button"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_update"
+            android:visibility="gone" />
         <LinearLayout
             android:id="@+id/save"
             android:layout_width="0dp"

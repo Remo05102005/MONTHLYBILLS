@@ -5,6 +5,12 @@
     <!-- Tells "no internet" from "the server does not answer". Android gives it without a question. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- The web app lets the phone tick when something is chosen. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- To update itself. The person allows it once in the settings of the phone. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!-- The key and the queue stay on this phone: no backup to the cloud, and no copy to a new phone. -->
     <application
         android:allowBackup="false"
@@ -17,9 +23,14 @@
         android:usesCleartextTraffic="false">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".AppActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -32,6 +43,40 @@
                 <data android:scheme="aadhayavyaya" android:host="connected" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:label="@string/widget_settings"
+            android:launchMode="singleTop" />
+
+        <!-- Over whatever is open. From the widget it has a task of its own, so it does not bring the app forward. -->
+        <activity
+            android:name=".UpdateActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/check_update"
+            android:taskAffinity=""
+            android:theme="@style/EntryTheme" />
+
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Files of the web app for the app that they are shared with. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
 
         <!-- The small form over the Home screen. A task of its own, so it does not bring the app forward. -->
         <activity

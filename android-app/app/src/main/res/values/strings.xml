@@ -48,7 +48,6 @@
     <string name="not_connected">Not connected</string>
     <string name="add_widget">Add widget to Home screen</string>
     <string name="open_app">Open Aadhayavyaya</string>
-    <string name="no_browser">No browser found on this phone.</string>
     <string name="add_by_hand">Hold an empty place on your Home screen, tap Widgets, and pick Aadhayavyaya.</string>
     <plurals name="waiting_long">
         <item quantity="one">%1$d expense is waiting to be sent</item>
@@ -67,7 +66,7 @@
     <string name="just_now">just now</string>
     <string name="checking">Checking…</string>
     <string name="no_answer">No answer from the server. Is there internet?</string>
-    <!-- Opens the page with the download, such as: New version 1.2 -->
+    <!-- Such as: New version 1.2 -->
     <string name="new_version">New version %1$s</string>
     <string name="not_changed">Not changed. The storage of your phone is full.</string>
     <string name="others_title">For another account</string>
@@ -98,4 +97,47 @@
     <string name="save_needs_category">Save. First choose a category</string>
     <string name="save_needs_amount">Save. First enter an amount</string>
     <string name="back_to_categories">%1$s. Tap for all categories</string>
+
+    <!-- The app -->
+    <string name="widget_settings">Widget settings</string>
+    <string name="loading">Loading</string>
+    <string name="no_page">The app could not load</string>
+    <string name="no_page_offline">There is no internet. The widget on your Home screen still saves expenses and sends them later.</string>
+    <string name="no_page_server">The internet is weak, or the server does not answer.</string>
+    <string name="open_browser">Open in the browser</string>
+    <string name="page_crashed">The app stopped</string>
+    <string name="page_crashed_text">Your phone may be low on memory. Your saved expenses are safe.</string>
+    <string name="old_web_view">A part of your phone is too old</string>
+    <string name="old_web_view_text">The app needs a newer Android System WebView. Update it in the Play Store, or use the browser until then.</string>
+    <string name="update_web_view">Open the Play Store</string>
+    <string name="no_app">No app on this phone can open it.</string>
+    <string name="widget_ready">Connected. Your widget is ready.</string>
+    <!-- The name of a file that is now in the Downloads folder -->
+    <string name="file_saved">Saved: %1$s</string>
+    <string name="file_not_saved">Not saved. The storage of your phone may be full.</string>
+    <string name="open_file">Open</string>
+    <string name="close">Close</string>
+
+    <!-- Update -->
+    <string name="check_update">Check for updates</string>
+    <string name="update_now">Update</string>
+    <string name="later">Later</string>
+    <!-- For screen readers: the button in the widget -->
+    <string name="update_widget">New version %1$s. Tap to update</string>
+    <string name="version">Version %1$s</string>
+    <string name="update_looking">Checking for updates…</string>
+    <string name="up_to_date">You have the newest version</string>
+    <string name="update_about">It installs here. Your login, your widget and waiting expenses stay. The app closes when it is done; just open it again.</string>
+    <string name="update_allow">Android wants your permission once: in the next screen, switch on \"Allow from this source\", then come back.</string>
+    <string name="open_settings">Allow</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_installing">Installing. The app closes when it is done; just open it again.</string>
+    <string name="update_failed">Not updated</string>
+    <string name="update_no_answer">No answer from the server. Check your internet and try again.</string>
+    <string name="update_no_room">The storage of your phone is full. Free some space and try again.</string>
+    <string name="update_bad_file">The new version is not ready yet. Try again later.</string>
+    <string name="update_other_key">This version was installed from another source. Uninstall it and install the new one from the Widgets page. First check that no expense is waiting.</string>
+    <string name="update_refused">Your phone did not allow it. Try again, or install the new version from the Widgets page.</string>
+    <!-- After an update, such as: Aadhayavyaya is now version 1.3 -->
+    <string name="updated">Aadhayavyaya is now version %1$s</string>
 </resources>

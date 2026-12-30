@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- When the app's icon is held. They also work while the website does not. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/shortcut_widget"
+        android:shortcutId="widget"
+        android:shortcutShortLabel="@string/widget_settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.remo.aadhayavyaya.widget.MainActivity"
+            android:targetPackage="com.remo.aadhayavyaya.widget" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_update"
+        android:shortcutId="update"
+        android:shortcutShortLabel="@string/check_update">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.remo.aadhayavyaya.widget.UpdateActivity"
+            android:targetPackage="com.remo.aadhayavyaya.widget" />
+    </shortcut>
+</shortcuts>
