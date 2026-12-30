@@ -372,7 +372,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
 
     if (!amount) {
       newErrors.amount = 'Enter an amount';
-    } else if (isNaN(amount) || parseFloat(amount) < 0) {
+    } else if (isNaN(amount) || !(parseFloat(amount) > 0)) {
       newErrors.amount = 'Enter a valid amount';
     }
 
