@@ -151,9 +151,10 @@ class AppActivity : Activity(), PageBridge.Screen {
     private fun newWeb(): WebView? {
         var made: WebView? = null
         val view = try {
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return null.also { tooOld() }
+            // First Android's own part: if a phone has no web view, WebViewFeature would stay broken until the app ends.
             WebView(this).also {
                 made = it
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) throw UnsupportedOperationException()
                 it.settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
@@ -178,14 +179,20 @@ class AppActivity : Activity(), PageBridge.Screen {
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(it, script, site)
                 else lateScript = script
             }
-        } catch (_: Exception) { // the phone's web view is missing, switched off, or being updated right now
-            runCatching { made?.destroy() }
-            tooOld()
-            return null
+        } catch (_: Exception) { // the phone's web view is too old, missing, switched off, or being updated right now
+            return cannotShow(made)
+        } catch (_: LinkageError) { // so says the library in some of these cases
+            return cannotShow(made)
         }
         findViewById<FrameLayout>(R.id.page).addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         web = view
         return view
+    }
+
+    private fun cannotShow(view: WebView?): WebView? {
+        runCatching { view?.destroy() }
+        tooOld()
+        return null
     }
 
     private fun removeWeb() {

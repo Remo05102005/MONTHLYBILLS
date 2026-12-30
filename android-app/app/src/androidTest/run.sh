@@ -53,7 +53,7 @@ tests -e notClass "$app.RestartTest"
 # Saved offline, killed twice (once by the tests' end, once as an app that a person has opened), and still there.
 tests -e class "$app.RestartTest#first"
 for time in 1 2; do
-  adb shell am start -W -n "$app/.AppActivity"
+  timeout 60 adb shell am start -W -n "$app/.AppActivity" || result=1 # it never answers if the app crashes
   sleep 3
   [ "$time" = 1 ] && adb shell "run-as $app kill -9 \$(pidof $app)" && sleep 2
 done
@@ -74,7 +74,7 @@ python3 app/src/androidTest/update.py "$newer" "$pictures" || result=1
 ./gradlew --no-daemon assembleDebug
 adb uninstall "$app" > /dev/null 2>&1 || true
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -W -n "$app/.AppActivity"
+timeout 60 adb shell am start -W -n "$app/.AppActivity" || result=1 # it never answers if the app crashes
 sleep 20
 screenshot page-6-real-web-app
 

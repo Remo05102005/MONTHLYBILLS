@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.TextView
 import androidx.webkit.WebViewFeature
@@ -22,7 +23,8 @@ import java.util.concurrent.TimeUnit
 /** The app that shows the web app, with a small page in its place (FakeServer), and the window that updates it. */
 class AppTest : PhoneTest() {
     /** The emulators with an old Android also have the web view of that time, and no Play Store to renew it. */
-    private val fits = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+    private val fits = runCatching { WebSettings.getDefaultUserAgent(app) }.isSuccess && // the one with Android 8 has none at all
+        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
 
     private fun AppActivity.web() = findViewById<ViewGroup>(R.id.page).getChildAt(0) as WebView?
 
