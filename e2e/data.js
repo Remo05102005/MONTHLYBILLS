@@ -68,3 +68,8 @@ exports.stored = async (uid, path) => {
   const response = await fetch(`http://127.0.0.1:9000/users/${uid}/${path}.json?ns=demo-checks-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
   return response.json();
 };
+
+/** Something changes in the database without the app, as from another phone. */
+exports.change = (uid, path, value) => send(`http://127.0.0.1:9000/users/${uid}/${path}.json?ns=demo-checks-default-rtdb`, 'PUT', value);
+
+exports.removeAccount = (localId) => send('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-checks/accounts:delete', 'POST', { localId });

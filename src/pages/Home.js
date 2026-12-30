@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import React, { Suspense, useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { syncWidgets } from '../firebase/widget';
@@ -109,6 +109,7 @@ const Home = () => {
   const dispatch = useDispatch();
   const { currentUser } = useAuth();
   const transactions = useSelector(state => state.transactions.transactions);
+  const loadedMonth = useSelector(state => state.transactions.month);
   const listLoading = useSelector(state => state.transactions.loading);
   const noAnswer = useSlow(listLoading, 5000);
   const todos = useSelector(state => state.todos.todos);
@@ -149,8 +150,14 @@ const Home = () => {
     // eslint-disable-next-line
   }, [currentUser]);
 
-  // Fetch transactions when selected month changes
-  useEffect(() => {
+  // Until the chosen month is there, from this phone or from the database, its totals are not known. They are not 0.
+  const isKnown = loadedMonth === format(selectedMonth, 'MM_yyyy');
+  const note = (text) => (isKnown ? text : (listLoading && 'Loading') || '\u00a0');
+  const rupees = (value) => (isKnown ? `₹${value.toLocaleString('en-IN')}` : '–');
+
+  // Fetch transactions when selected month changes. Before the screen is drawn, so that a month that this phone
+  // has seen before shows at once.
+  useLayoutEffect(() => {
     if (currentUser) {
       const startDate = startOfMonth(selectedMonth);
       const endDate = endOfMonth(selectedMonth);
@@ -197,7 +204,7 @@ const Home = () => {
     [transactions, selectedMonth]
   );
 
-  const monthEmpty = !listLoading && filteredTransactions.length === 0;
+  const monthEmpty = isKnown && !listLoading && filteredTransactions.length === 0;
 
   // Task statistics
   const taskStatistics = useMemo(() => {
@@ -391,10 +398,10 @@ const Home = () => {
                   width: '100%'
                 }}
               >
-                ₹{statistics.income.toLocaleString('en-IN')}
+                {rupees(statistics.income)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {filteredTransactions.length} transactions
+                {note(`${filteredTransactions.length} transactions`)}
               </Typography>
             </Box>
           </Grid>
@@ -440,10 +447,10 @@ const Home = () => {
                   width: '100%'
                 }}
               >
-                ₹{statistics.expenses.toLocaleString('en-IN')}
+                {rupees(statistics.expenses)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {statistics.activeDays} active days
+                {note(`${statistics.activeDays} active days`)}
               </Typography>
             </Box>
           </Grid>
@@ -489,7 +496,7 @@ const Home = () => {
                   width: '100%'
                 }}
               >
-                ₹{Math.round(statistics.avgDailyExpense).toLocaleString('en-IN')}
+                {rupees(Math.round(statistics.avgDailyExpense))}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
                 Per day
@@ -538,10 +545,10 @@ const Home = () => {
                   width: '100%'
                 }}
               >
-                ₹{statistics.savings.toLocaleString('en-IN')}
+                {rupees(statistics.savings)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {statistics.savings >= 0 ? 'Surplus' : 'Deficit'} • {statistics.savingsRate.toFixed(1)}% rate
+                {note(`${statistics.savings >= 0 ? 'Surplus' : 'Deficit'} • ${statistics.savingsRate.toFixed(1)}% rate`)}
               </Typography>
             </Box>
           </Grid>
@@ -769,7 +776,7 @@ const Home = () => {
 
   return (
     <Box sx={{ p: isMobile ? 2 : 3, pb: isMobile ? 10 : 3 }}>
-      {noAnswer && <Alert severity="info" sx={{ mb: 2 }}>No internet. This is what this phone saw last.</Alert>}
+      {noAnswer && <Alert severity="info" sx={{ mb: 2 }}>{isKnown ? 'No internet. This is what this phone saw last.' : 'No internet. This month shows as soon as it is back.'}</Alert>}
       <Grid container spacing={3}>
         <Grid item xs={12}>
           {/* Called and not rendered as a component: declared in Home, it would be built anew each time */}
@@ -915,13 +922,13 @@ const Home = () => {
         </Grid>
       </Box>
       
-      {!monthEmpty && <Box sx={{ mt: 4 }}>
+      {!monthEmpty && (isKnown || listLoading) && <Box sx={{ mt: 4 }}>
         <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
           Financial Overview
         </Typography>
         <TransactionList
           days={groupedTransactions}
-          loading={listLoading && !noAnswer}
+          loading={listLoading && !(noAnswer && isKnown)}
           isMobile={isMobile}
           onDay={handleDayClick}
           onOpen={openDetails}
