@@ -14,6 +14,7 @@ const MESSAGES = {
   no_key: 'The assistant is not set up yet: its AI key is missing on the server.',
   key_refused: 'Google refused the AI key of this app, so the assistant cannot answer until the key is replaced.',
   busy: 'The AI service is busy or its limit is used up. Please try again in a few minutes.',
+  day_used: 'You have used today\'s questions. Try again tomorrow.',
   too_long: 'This chat has become too long. Please start a new chat.',
   offline: 'No answer. Check your internet and try again.',
   failed: 'That did not work. Please try again.',
