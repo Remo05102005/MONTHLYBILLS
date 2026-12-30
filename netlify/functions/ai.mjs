@@ -21,7 +21,7 @@ const MODELS = {
   think: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'],
 };
 const LIST_AGE = 10 * 60 * 1000;
-const MAX_BODY = 400_000;
+const MAX_BODY = 2_000_000; // a photo is up to 1,200,000 of it (src/utils/photo.js). Netlify itself takes 6 MB
 const TIME_LIMIT = 50_000; // Netlify ends a function after 60 seconds
 const DAY_LIMIT = 300; // answers of a model for one person a day; one question takes about 2 to 10
 const STORE_LIMIT = 1500; // when the counter is slow or broken, the question goes through

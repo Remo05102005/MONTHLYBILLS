@@ -132,5 +132,5 @@ test('no key, no question, and too much', async () => {
   assert.deepEqual(await read(await make(null, {})(new Request('https://x/api/ai'))), [200, { ready: false }]);
   assert.equal((await make()(post('{'))).status, 400);
   assert.equal((await make()(post({ contents: [] }))).status, 400);
-  assert.equal((await make()(post('x'.repeat(400_001)))).status, 413);
+  assert.equal((await make()(post('x'.repeat(2_000_001)))).status, 413);
 });

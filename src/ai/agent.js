@@ -24,11 +24,17 @@ const LAST = 'This is the last step. You cannot look up more. Write the complete
 
 const longer = (a, b) => (a.length > b.length ? a : b);
 
-const toContents = (history) =>
-  history.slice(-HISTORY).map(({ type, content }) => ({
+const withPhoto = (photo, text) => [...(photo ? [{ inlineData: { mimeType: photo.mimeType, data: photo.data } }] : []), { text }];
+
+// Only the newest photo goes along, so that "and what else is on it?" works without sending every photo each time.
+const toContents = (history, hasPhoto) => {
+  const recent = history.slice(-HISTORY);
+  const newest = hasPhoto ? -1 : recent.reduce((found, m, i) => (m.photo ? i : found), -1);
+  return recent.map(({ type, content, photo }, i) => ({
     role: type === 'user' ? 'user' : 'model',
-    parts: [{ text: String(content || '-').slice(0, 4000) }],
+    parts: withPhoto(i === newest && photo, String(content || '-').slice(0, 4000)),
   }));
+};
 
 /** What everyone who works on one question shares. Results stay in here; the model only gets their id. */
 const makeContext = () => {
@@ -225,18 +231,18 @@ const helperTool = (tools, shared) => ({
 });
 
 /**
- * Answers one question. Returns { text, blocks }, where blocks are charts, lists and buttons (see outputs.js).
+ * Answers one question. photo, if there is one, is { mimeType, data } (see utils/photo.js). Returns { text, blocks }, where blocks are charts, lists and buttons (see outputs.js).
  * onStep(step) is called when a step begins and again, with the same id, when it ends.
  * confirm({ title, lines }) must resolve to true before anything is written.
  */
-export default async function runAgent({ question, history = [], tools, callModel, confirm, onStep = () => {}, signal, now = new Date() }) {
+export default async function runAgent({ question, photo, history = [], tools, callModel, confirm, onStep = () => {}, signal, now = new Date() }) {
   const context = makeContext();
   const shared = { context, callModel, confirm, onStep, signal, now };
   try {
     const text = await runLoop({
       ...shared,
       agent: ASSISTANT,
-      contents: [...toContents(history), { role: 'user', parts: [{ text: question }] }],
+      contents: [...toContents(history, Boolean(photo)), { role: 'user', parts: withPhoto(photo, question) }],
       tools: [...tools, ...outputTools, helperTool(tools, shared)],
     });
     return { text, blocks: context.blocks };

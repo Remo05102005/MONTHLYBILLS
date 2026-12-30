@@ -315,6 +315,23 @@ describe('agent', () => {
     expect((await run()).text).toBe('This is what I found.');
   });
 
+  test('a photo goes with its question, and later questions carry only the newest one', async () => {
+    const [one, two] = ['AAA', 'BBB'].map((data) => ({ mimeType: 'image/jpeg', data }));
+    const history = [
+      { type: 'user', content: '📷 first', photo: one }, { type: 'ai', content: 'Saved.' },
+      { type: 'user', content: '📷 second', photo: two }, { type: 'ai', content: 'Saved.' },
+    ];
+    mockModel.mockResolvedValue(text('Which of the two amounts is right?'));
+    await run({ history });
+    const sent = JSON.stringify(mockModel.mock.calls[0][0].contents);
+    expect(sent).toContain('BBB');
+    expect(sent).not.toContain('AAA');
+    await run({ history, photo: { mimeType: 'image/jpeg', data: 'CCC' } });
+    const { contents } = mockModel.mock.calls[1][0];
+    expect(JSON.stringify(contents)).not.toMatch(/AAA|BBB/);
+    expect(contents[4].parts).toEqual([{ inlineData: { mimeType: 'image/jpeg', data: 'CCC' } }, { text: 'q' }]);
+  });
+
   test('two changes at once are asked one after the other', async () => {
     let open = 0;
     const confirm = async () => { open += 1; expect(open).toBe(1); await new Promise((r) => setTimeout(r, 5)); open -= 1; return true; };
