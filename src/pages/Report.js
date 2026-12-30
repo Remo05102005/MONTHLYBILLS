@@ -1,22 +1,25 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { addMonths, endOfMonth, format, isValid, parse, startOfMonth, subMonths } from 'date-fns';
-import { Alert, Box, Button, ButtonBase, CircularProgress, Collapse, IconButton, Paper, Snackbar, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, IconButton, Snackbar, Typography } from '@mui/material';
 import BackIcon from '@mui/icons-material/ChevronLeft';
 import NextIcon from '@mui/icons-material/ChevronRight';
-import ExpandIcon from '@mui/icons-material/ExpandMore';
 import PdfIcon from '@mui/icons-material/PictureAsPdf';
+import CategoryList from '../components/report/CategoryList';
+import { Changes, DayByDay, Figures, Largest, Months, Pace, Section, Summary } from '../components/report/ReportParts';
 import { useAuth } from '../contexts/AuthContext';
 import { watchWaiting } from '../firebase/outbox';
 import { fetchTransactionsByDateRange, lastSeenRange } from '../firebase/transactions';
 import useOnReturn from '../hooks/useOnReturn';
 import lazyPage from '../utils/lazyPage';
 import { withShortLimit } from '../utils/withTimeLimit';
-import { comparisonText, itemText, monthReport, moreOrLess, rupees } from '../utils/monthReport';
+import { lastMonths, monthReport } from '../utils/monthReport';
 
 const PdfPreviewDialog = lazyPage(() => import('../components/PdfPreviewDialog'));
 
 const toList = (records) => Object.entries(records || {}).map(([id, t]) => ({ ...t, id }));
+
+const MONTHS_SHOWN = 6;
 
 const rangeOf = (month, monthsBefore) => [startOfMonth(subMonths(month, monthsBefore)), endOfMonth(month)];
 
@@ -36,45 +39,6 @@ const monthFrom = (text) => {
   const month = parse(text || '', 'yyyy-MM', new Date());
   return isValid(month) ? month : startOfMonth(new Date());
 };
-
-const changeColor = (change) => {
-  if (change === null || Math.abs(change) < 1) return 'text.secondary';
-  return change > 0 ? 'error.main' : 'success.main';
-};
-
-/** One place the money went. A tap shows the entries behind it. */
-function Item({ item, largest, previousName }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Box component="li" sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
-      <ButtonBase onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ display: 'block', width: '100%', textAlign: 'left', py: 1.5 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
-          <Typography sx={{ fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>{item.name}</Typography>
-          <Box sx={{ display: 'flex', flex: 'none' }}>
-            <Typography sx={{ fontWeight: 600 }}>{rupees(item.amount)}</Typography>
-            <ExpandIcon color="action" sx={{ transform: open ? 'rotate(180deg)' : 'none' }} />
-          </Box>
-        </Box>
-        <Box aria-hidden sx={{ height: 8, borderRadius: 1, bgcolor: 'action.hover', my: 0.75 }}>
-          <Box sx={{ height: 8, borderRadius: 1, bgcolor: 'primary.main', width: `${largest > 0 ? Math.max(1, (item.amount / largest) * 100) : 0}%` }} />
-        </Box>
-        <Typography variant="body2" color="text.secondary">{itemText(item, previousName, rupees)}</Typography>
-      </ButtonBase>
-      <Collapse in={open} unmountOnExit>
-        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, pb: 1.5 }}>
-          {item.entries.map((t) => (
-            <Box component="li" key={t.id} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.5 }}>
-              <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                {[format(new Date(t.date), 'd MMM'), t.subCategory !== item.name && t.subCategory, t.description].filter(Boolean).join(', ')}
-              </Typography>
-              <Typography variant="body2" sx={{ flex: 'none' }}>{rupees(t.amount)}</Typography>
-            </Box>
-          ))}
-        </Box>
-      </Collapse>
-    </Box>
-  );
-}
 
 export default function Report() {
   const { currentUser } = useAuth();
@@ -122,7 +86,27 @@ export default function Report() {
   const transactions = loaded?.monthKey === monthKey ? loaded.transactions : saved;
   const report = useMemo(() => (transactions ? monthReport(transactions, month) : null), [transactions, month]);
 
-  const go = (step) => setParams({ month: format(addMonths(month, step), 'yyyy-MM') }, { replace: true });
+  // The months before those, for the last chart only: the rest of the report does not wait for them.
+  const olderEnd = useMemo(() => subMonths(month, 2), [month]);
+  const savedOlder = useMemo(() => savedMonths(uid, olderEnd, MONTHS_SHOWN - 3), [uid, olderEnd]);
+  const [loadedOlder, setLoadedOlder] = useState(null); // { monthKey, transactions }, null if they could not be loaded
+  const ready = !!transactions;
+  useEffect(() => {
+    if (!ready) return undefined;
+    let current = true;
+    const use = (list) => { if (current) setLoadedOlder({ monthKey, transactions: list }); };
+    withShortLimit(loadMonths(uid, olderEnd, MONTHS_SHOWN - 3).then(use), patience(savedOlder)).catch(() => use(null));
+    return () => { current = false; };
+  }, [uid, olderEnd, monthKey, ready, savedOlder]);
+  const answeredOlder = loadedOlder?.monthKey === monthKey;
+  const older = (answeredOlder && loadedOlder.transactions) || savedOlder;
+  const months = useMemo(
+    () => (transactions && older ? lastMonths([...older, ...transactions], month, MONTHS_SHOWN) : null),
+    [transactions, older, month],
+  );
+
+  const show = (date) => setParams({ month: format(date, 'yyyy-MM') }, { replace: true });
+  const go = (step) => show(addMonths(month, step));
 
   const openPdf = async () => {
     setBuilding(true);
@@ -153,7 +137,7 @@ export default function Report() {
     <Box sx={{ maxWidth: 640, mx: 'auto' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
         <IconButton onClick={() => go(-1)} aria-label="Month before" sx={{ width: 48, height: 48 }}><BackIcon /></IconButton>
-        <Typography variant="h5" component="h1">{format(month, 'MMMM yyyy')}</Typography>
+        <Typography variant="h5" component="h1" noWrap sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>{format(month, 'MMMM yyyy')}</Typography>
         <IconButton onClick={() => go(1)} disabled={month >= startOfMonth(new Date())} aria-label="Next month" sx={{ width: 48, height: 48 }}><NextIcon /></IconButton>
       </Box>
 
@@ -169,48 +153,19 @@ export default function Report() {
       )}
       {report && report.entries.length > 0 && (
         <>
-          <Paper sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4, mb: 2 }}>
-            <Typography color="text.secondary">{report.running ? 'Spent so far' : 'Spent'}</Typography>
-            <Typography variant="h4" component="p">{rupees(report.spent)}</Typography>
-            <Typography sx={{ fontWeight: 600, color: changeColor(report.change) }}>{comparisonText(report, rupees)}</Typography>
-            {report.biggest && (
-              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                Biggest change: {report.biggest.name}, {moreOrLess(report.biggest.change, rupees)}
-              </Typography>
-            )}
-            <Box sx={{ display: 'flex', gap: 2, mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider', '& > *': { flex: 1, minWidth: 0 } }}>
-              <Box>
-                <Typography variant="body2" color="text.secondary">Earned</Typography>
-                <Typography sx={{ fontWeight: 600 }}>{report.earned > 0 ? rupees(report.earned) : 'Not recorded'}</Typography>
-              </Box>
-              {report.earned > 0 && (
-                <Box>
-                  <Typography variant="body2" color="text.secondary">
-                    {report.saved < 0 ? 'Spent more than earned' : report.running ? 'Left so far' : 'Saved'}
-                  </Typography>
-                  <Typography sx={{ fontWeight: 600, color: report.saved < 0 ? 'error.main' : 'text.primary' }}>{rupees(Math.abs(report.saved))}</Typography>
-                </Box>
-              )}
-            </Box>
-          </Paper>
-
-          {(report.items.length > 0 || report.gone.length > 0) && (
-            <Paper sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4, mb: 2 }}>
-              <Typography variant="h6" component="h2" sx={{ mb: 1 }}>Where the money went</Typography>
-              <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                {report.items.map((item) => <Item key={`${monthKey} ${item.name}`} item={item} largest={report.items[0].amount} previousName={report.previousName} />)}
-              </Box>
-              {report.gone.length > 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'divider', overflowWrap: 'anywhere' }}>
-                  Nothing this time: {report.gone.map((g) => `${g.name} (${rupees(g.amount)} in ${report.previousName})`).join(', ')}
-                </Typography>
-              )}
-            </Paper>
-          )}
-
-          <Button fullWidth variant="outlined" onClick={openPdf} disabled={building} startIcon={building ? <CircularProgress size={20} /> : <PdfIcon />} sx={{ minHeight: 48 }}>
+          <Summary report={report} />
+          <Button fullWidth variant="outlined" onClick={openPdf} disabled={building} startIcon={building ? <CircularProgress size={20} /> : <PdfIcon />} sx={{ minHeight: 48, mb: 2, borderRadius: 3, bgcolor: 'background.paper' }}>
             {building ? 'Making the PDF' : 'Share or save as PDF'}
           </Button>
+          <Figures report={report} />
+          <Pace key={`pace ${monthKey}`} report={report} />
+          {(report.items.length > 0 || report.gone.length > 0) && (
+            <Section title="Where the money went"><CategoryList key={monthKey} report={report} /></Section>
+          )}
+          <Changes report={report} />
+          <DayByDay key={`days ${monthKey}`} report={report} />
+          <Largest report={report} />
+          {(months || !answeredOlder) && <Months months={months} count={MONTHS_SHOWN} running={report.running} onOpen={show} />}
         </>
       )}
 

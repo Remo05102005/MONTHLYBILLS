@@ -1,0 +1,294 @@
+import React, { useState } from 'react';
+import { format, getDay, startOfMonth } from 'date-fns';
+import { Box, ButtonBase, Paper, Typography, useTheme } from '@mui/material';
+import {
+  averageText, comparisonText, entriesPerDay, entryName, isIncome, keyFigures, largestExpenses, moreOrLess, rupees, shortAmount, spentPerDay, totalsSoFar, usedText,
+} from '../../utils/monthReport';
+
+// The parts of the monthly report. The charts are plain boxes and lines, so the page needs no chart library.
+
+const small = { fontSize: '0.75rem', lineHeight: 1.4 };
+const paper = { p: { xs: 2, sm: 3 }, borderRadius: 4, mb: 2 };
+// The dark card at the top, in both themes. The PDF starts the same way.
+const night = { bgcolor: '#0f172a', color: '#fff', muted: '#b6c2d4', line: 'rgba(255,255,255,0.16)', more: '#fca5a5', less: '#86efac', used: '#60a5fa' };
+
+export function Section({ title, note, children }) {
+  return (
+    <Paper component="section" aria-label={title} sx={paper}>
+      <Typography variant="h6" component="h2" sx={{ lineHeight: 1.3 }}>{title}</Typography>
+      {note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{note}</Typography>}
+      <Box sx={{ mt: 1.5 }}>{children}</Box>
+    </Paper>
+  );
+}
+
+/** The answer first: spent, more or less than before, and what is left. */
+export function Summary({ report }) {
+  const { spent, earned, saved, change, biggest, running } = report;
+  const same = change === null || Math.abs(change) < 1;
+  const used = usedText(report);
+  return (
+    <Paper sx={{ ...paper, bgcolor: night.bgcolor, backgroundImage: 'none', color: night.color }}>
+      <Typography sx={{ color: night.muted }}>{running ? 'Spent so far' : 'Spent'}</Typography>
+      <Typography component="p" sx={{ fontSize: { xs: '2.25rem', sm: '2.75rem' }, fontWeight: 700, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{rupees(spent)}</Typography>
+      <Typography sx={{ fontWeight: 600, color: same ? night.muted : change > 0 ? night.more : night.less }}>{comparisonText(report)}</Typography>
+      {biggest && (
+        <Typography variant="body2" sx={{ color: night.muted, overflowWrap: 'anywhere' }}>Biggest change: {biggest.name}, {moreOrLess(biggest.change)}</Typography>
+      )}
+      <Box sx={{ mt: 2, pt: 2, borderTop: `1px solid ${night.line}` }}>
+        <Box sx={{ display: 'flex', gap: 2, '& > *': { flex: 1, minWidth: 0 } }}>
+          <Box>
+            <Typography variant="body2" sx={{ color: night.muted }}>Earned</Typography>
+            <Typography sx={{ fontWeight: 600 }}>{earned > 0 ? rupees(earned) : 'Not recorded'}</Typography>
+          </Box>
+          {earned > 0 && (
+            <Box>
+              <Typography variant="body2" sx={{ color: night.muted }}>{saved < 0 ? 'Overspent' : running ? 'Left so far' : 'Saved'}</Typography>
+              <Typography sx={{ fontWeight: 600, color: saved < 0 ? night.more : night.color }}>{rupees(Math.abs(saved))}</Typography>
+            </Box>
+          )}
+        </Box>
+        {used && (
+          <>
+            <Box aria-hidden sx={{ height: 8, borderRadius: 4, bgcolor: night.line, mt: 1.5, mb: 0.75, overflow: 'hidden' }}>
+              <Box sx={{ height: 8, borderRadius: 4, bgcolor: saved < 0 ? night.more : night.used, width: `${Math.max(0, Math.min(100, (spent / earned) * 100))}%` }} />
+            </Box>
+            <Typography variant="body2" sx={{ color: night.muted }}>{used}</Typography>
+          </>
+        )}
+      </Box>
+    </Paper>
+  );
+}
+
+export function Figures({ report }) {
+  const figures = keyFigures(report);
+  if (!figures.length) return null;
+  return (
+    <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' }, gap: 1.5, m: 0, mb: 2 }}>
+      {figures.map(({ label, value, note }) => (
+        <Paper key={label} sx={{ p: 1.75, borderRadius: 3, minWidth: 0 }}>
+          <Typography component="dt" variant="body2" color="text.secondary">{label}</Typography>
+          <Typography component="dd" sx={{ m: 0, fontWeight: 700, fontSize: '1.25rem', lineHeight: 1.4, overflowWrap: 'anywhere' }}>{value}</Typography>
+          <Typography component="dd" color="text.secondary" sx={{ ...small, m: 0 }}>{note}</Typography>
+        </Paper>
+      ))}
+    </Box>
+  );
+}
+
+function Key({ color, dashed, children }) {
+  return (
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+      <Box component="span" aria-hidden sx={{ width: 18, flex: 'none', borderTop: `3px ${dashed ? 'dashed' : 'solid'}`, borderColor: color }} />
+      <Typography component="span" variant="body2">{children}</Typography>
+    </Box>
+  );
+}
+
+const WIDTH = 320;
+const HEIGHT = 150;
+
+/** How the spending grew, day by day, next to the month before. */
+export function Pace({ report }) {
+  const theme = useTheme();
+  const [picked, setPicked] = useState(null); // the day under the finger
+  const now = totalsSoFar(report);
+  const before = report.totalsBefore;
+  if (!(report.spent > 0) || (now.length < 2 && !before)) return null;
+  const length = Math.max(report.totals.length, before?.length || 0);
+  const highest = Math.max(...now, ...(before || []));
+  const x = (i) => (i / (length - 1)) * WIDTH;
+  const y = (total) => HEIGHT - (Math.max(0, total) / highest) * (HEIGHT - 8);
+  const points = (totals) => totals.map((total, i) => `${x(i).toFixed(1)},${y(total).toFixed(1)}`).join(' ');
+  const color = theme.palette.primary.main;
+  const grey = theme.palette.text.secondary;
+  const day = Math.min(picked ?? now.length - 1, length - 1);
+  // A finished month is compared as a whole: the month before can be a day longer.
+  const whole = picked === null && !report.running;
+  const pick = (event) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    setPicked(Math.max(0, Math.min(length - 1, Math.round(((event.clientX - box.left) / box.width) * (length - 1)))));
+  };
+  const monthName = format(report.month, 'MMMM');
+  return (
+    <Section title={before ? `Compared with ${report.previousName}` : 'How the spending grew'} note={`${whole ? 'The whole month' : `Total by day ${day + 1}`}. Slide over the chart for another day.`}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.25, mb: 1.5 }}>
+        <Key color={color}>{monthName} <b>{day < now.length ? rupees(now[day]) : '–'}</b></Key>
+        {before && <Key color={grey} dashed>{report.previousName} <b>{rupees(whole ? report.spentBefore : before[Math.min(day, before.length - 1)])}</b></Key>}
+      </Box>
+      <Box
+        role="img"
+        aria-label={`${monthName}: ${rupees(now[now.length - 1])} by day ${now.length}.${before ? ` ${report.previousName}: ${rupees(before[Math.min(now.length, before.length) - 1])} by then, ${rupees(report.spentBefore)} in the end.` : ''}`}
+        onPointerDown={pick}
+        onPointerMove={pick}
+        onPointerLeave={() => setPicked(null)}
+        sx={{ position: 'relative', height: HEIGHT, touchAction: 'pan-y', borderBottom: '1px solid', borderColor: 'divider' }}
+      >
+        <Typography aria-hidden color="text.secondary" sx={{ ...small, position: 'absolute', left: 0, top: -2 }}>{shortAmount(highest)}</Typography>
+        <svg width="100%" height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" aria-hidden style={{ display: 'block', overflow: 'visible' }}>
+          <line x1="0" x2={WIDTH} y1={y(highest / 2)} y2={y(highest / 2)} stroke={theme.palette.divider} vectorEffect="non-scaling-stroke" />
+          <polygon points={`0,${HEIGHT} ${points(now)} ${x(now.length - 1)},${HEIGHT}`} fill={color} opacity="0.12" />
+          {before && <polyline points={points(before)} fill="none" stroke={grey} strokeWidth="2" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />}
+          <polyline points={points(now)} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          {picked !== null && <line x1={x(day)} x2={x(day)} y1="0" y2={HEIGHT} stroke={grey} vectorEffect="non-scaling-stroke" />}
+        </svg>
+        {day < now.length && (
+          <Box aria-hidden sx={{ position: 'absolute', width: 12, height: 12, m: '-6px', borderRadius: '50%', bgcolor: 'primary.main', border: '2px solid', borderColor: 'background.paper', left: `${(day / (length - 1)) * 100}%`, top: y(now[day]) }} />
+        )}
+      </Box>
+      <Box aria-hidden sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5, color: 'text.secondary', ...small }}>
+        <span>Day 1</span><span>{Math.round(length / 2)}</span><span>{length}</span>
+      </Box>
+      {before && report.running && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{report.previousName} ended at {rupees(report.spentBefore)}.</Typography>
+      )}
+    </Section>
+  );
+}
+
+/** What went up and what went down, on two sides of one line. */
+export function Changes({ report }) {
+  const changes = report.changes.slice(0, 6);
+  if (!changes.length) return null;
+  const largest = Math.abs(changes[0].change);
+  return (
+    <Section title="Biggest changes" note={`${report.comparedUntil ? `By day ${report.comparedUntil}, c` : 'C'}ompared with ${report.previousName}`}>
+      <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        {changes.map(({ name, was, is, change }) => (
+          <Box component="li" key={name} sx={{ py: 1 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
+              <Typography sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{name}</Typography>
+              <Typography sx={{ flex: 'none', fontWeight: 600, color: change > 0 ? 'error.main' : 'success.main' }}>{moreOrLess(change)}</Typography>
+            </Box>
+            <Box aria-hidden sx={{ position: 'relative', height: 8, my: 0.5, '&::after': { content: '""', position: 'absolute', left: '50%', top: -2, bottom: -2, width: '1px', bgcolor: 'text.disabled' } }}>
+              <Box sx={{ position: 'absolute', height: 8, width: `${Math.max(1, (Math.abs(change) / largest) * 50)}%`, [change > 0 ? 'left' : 'right']: '50%', bgcolor: change > 0 ? 'error.main' : 'success.main', borderRadius: change > 0 ? '0 4px 4px 0' : '4px 0 0 4px' }} />
+            </Box>
+            <Typography color="text.secondary" sx={small}>{rupees(was)} before, {rupees(is)} now</Typography>
+          </Box>
+        ))}
+      </Box>
+    </Section>
+  );
+}
+
+const Entry = ({ t, date }) => (
+  <Box component="li" sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.75 }}>
+    <Box sx={{ minWidth: 0 }}>
+      <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{entryName(t)}</Typography>
+      {(date || t.description) && (
+        <Typography color="text.secondary" sx={{ ...small, overflowWrap: 'anywhere' }}>{[date && format(new Date(t.date), 'd MMMM'), t.description].filter(Boolean).join(', ')}</Typography>
+      )}
+    </Box>
+    <Typography variant="body2" sx={{ flex: 'none', fontWeight: 600, color: isIncome(t) ? 'success.main' : 'text.primary' }}>{isIncome(t) ? '+' : ''}{rupees(t.amount)}</Typography>
+  </Box>
+);
+
+/** The month as a calendar. A tap on a day shows its entries. */
+export function DayByDay({ report }) {
+  const [open, setOpen] = useState(null);
+  if (!(report.spent > 0)) return null;
+  const spent = spentPerDay(report);
+  const days = entriesPerDay(report);
+  const most = Math.max(...spent);
+  const chosen = open !== null && days.find((d) => d.date.getDate() === open);
+  return (
+    <Section title="Day by day" note="Darker means more spent. Tap a day for its entries.">
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 0.5 }}>
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((name) => <Typography key={name} aria-hidden align="center" color="text.secondary" sx={small}>{name}</Typography>)}
+        {spent.map((amount, i) => {
+          const day = i + 1;
+          const has = days.some((d) => d.date.getDate() === day);
+          // The root keeps ordinary days apart when one day has the rent.
+          const strength = amount > 0 ? Math.sqrt(amount / most) : 0;
+          return (
+            <ButtonBase
+              key={day}
+              disabled={!has}
+              onClick={() => setOpen(open === day ? null : day)}
+              aria-expanded={has ? open === day : undefined}
+              aria-label={`${day} ${format(report.month, 'MMMM')}, ${rupees(amount)}`}
+              sx={(theme) => ({
+                ...(i === 0 && { gridColumnStart: getDay(startOfMonth(report.month)) + 1 }),
+                display: 'flex', flexDirection: 'column', minHeight: 46, borderRadius: 1.5,
+                bgcolor: strength ? `rgba(25, 118, 210, ${0.1 + strength * 0.9})` : 'action.hover',
+                color: strength > 0.7 ? '#fff' : has ? 'text.primary' : 'text.secondary',
+                outline: open === day ? `2px solid ${theme.palette.text.primary}` : 'none', outlineOffset: 1,
+              })}
+            >
+              <Box component="span" sx={{ fontSize: '0.6875rem', lineHeight: 1.3 }}>{day}</Box>
+              <Box component="span" sx={{ fontSize: '0.8125rem', lineHeight: 1.3, fontWeight: amount > 0 ? 600 : 400 }}>{has || day <= report.daysPassed ? shortAmount(amount) : ''}</Box>
+            </ButtonBase>
+          );
+        })}
+      </Box>
+      {chosen && (
+        <Box sx={{ mt: 1.5, px: 1.5, py: 1, borderRadius: 2, bgcolor: 'action.hover' }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{format(chosen.date, 'EEEE, d MMMM')}</Typography>
+          <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>{chosen.entries.map((t) => <Entry key={t.id} t={t} />)}</Box>
+        </Box>
+      )}
+    </Section>
+  );
+}
+
+export function Largest({ report }) {
+  const largest = largestExpenses(report);
+  if (largest.length < 2) return null;
+  return (
+    <Section title="Largest expenses">
+      <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0, '& > li + li': { borderTop: '1px solid', borderColor: 'divider' } }}>
+        {largest.map((t) => <Entry key={t.id} t={t} date />)}
+      </Box>
+    </Section>
+  );
+}
+
+/** Earned and spent, month by month. `months` is null while they are loading. A tap opens a month. */
+export function Months({ months, count, running, onOpen }) {
+  if (months && months.filter((m) => m.recorded).length < 2) return null;
+  const highest = months ? Math.max(1, ...months.map((m) => Math.max(m.spent, m.earned))) : 1;
+  const average = months ? averageText(months) : '';
+  const columns = { display: 'grid', gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` };
+  const bar = (amount, color) => (
+    <Box sx={{ width: 12, height: `${(Math.max(0, amount) / highest) * 100}%`, bgcolor: color, borderRadius: '4px 4px 0 0' }} />
+  );
+  return (
+    <Section title={`The last ${count} months`} note={months ? average && `Spent ${average}.` : 'Loading'}>
+      <Box sx={{ minHeight: 226 }}>
+        {months && (
+          <>
+            <Box sx={{ display: 'flex', gap: 2.5, mb: 1.5 }}>
+              <Key color="primary.main">Spent</Key>
+              <Key color="success.main">Earned</Key>
+            </Box>
+            <Box sx={columns}>
+              {months.map((m, i) => {
+                const last = i === months.length - 1;
+                return (
+                  <ButtonBase
+                    key={m.start.getTime()}
+                    disabled={last}
+                    onClick={() => onOpen(m.start)}
+                    aria-label={`${format(m.start, 'MMMM yyyy')}: spent ${rupees(m.spent)}, earned ${rupees(m.earned)}`}
+                    sx={{ display: 'block', py: 0.5, borderRadius: 2, bgcolor: last ? 'action.hover' : 'transparent' }}
+                  >
+                    <Box sx={{ height: 120, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: '2px', borderBottom: '1px solid', borderColor: 'text.disabled' }}>
+                      {bar(m.spent, 'primary.main')}{bar(m.earned, 'success.main')}
+                    </Box>
+                    <Typography component="div" sx={{ ...small, fontWeight: last ? 700 : 400, mt: 0.5 }}>{format(m.start, 'MMM')}</Typography>
+                    <Typography component="div" sx={{ ...small, fontWeight: 600 }}>{m.recorded ? shortAmount(m.spent) : '–'}</Typography>
+                    <Typography component="div" color="text.secondary" sx={small}>{m.earned ? shortAmount(m.earned) : '–'}</Typography>
+                  </ButtonBase>
+                );
+              })}
+            </Box>
+            <Typography color="text.secondary" sx={{ ...small, mt: 1 }}>
+              Under each month: spent, then earned.{running ? ` ${format(months[count - 1].start, 'MMMM')} is not over yet.` : ''}
+            </Typography>
+          </>
+        )}
+      </Box>
+    </Section>
+  );
+}
