@@ -6,7 +6,6 @@ import {
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { addMeasurementToDB, deleteMeasurementFromDB } from '../firebase/weight';
-import useSaveOnce, { NO_ANSWER } from '../hooks/useSaveOnce';
 import { MEASURE_FIELDS, summarizeMeasurements, parseLocalDate } from '../utils/weightAnalytics';
 
 const emptyForm = () => ({
@@ -18,8 +17,6 @@ const WeightMeasurements = ({ uid, measurements }) => {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
-  const saveOnce = useSaveOnce(() => setError('The measurements were not saved. Please add them again.'));
   const summary = useMemo(() => summarizeMeasurements(measurements), [measurements]);
 
   const save = async () => {
@@ -35,9 +32,7 @@ const WeightMeasurements = ({ uid, measurements }) => {
     });
     if (!any) { setError('Enter at least one measurement'); return; }
     try {
-      const result = await saveOnce(() => addMeasurementToDB(uid, data));
-      if (result === 'busy') return;
-      if (result === 'waiting') setNotice(NO_ANSWER);
+      await addMeasurementToDB(uid, data);
       setOpen(false);
       setForm(emptyForm());
     } catch (e) {
@@ -144,10 +139,6 @@ const WeightMeasurements = ({ uid, measurements }) => {
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={!!notice && !error} autoHideDuration={6000} onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity="info" onClose={() => setNotice(null)}>{notice}</Alert>
-      </Snackbar>
       <Snackbar open={!!error} autoHideDuration={5000} onClose={() => setError(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>
