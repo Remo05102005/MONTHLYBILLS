@@ -5,6 +5,7 @@ import {
   Close as CloseIcon,
 } from '@mui/icons-material';
 import { format, parseISO } from 'date-fns';
+import { loadOrReload } from '../../utils/lazyPage';
 
 // 'yyyy-MM-dd' as a day here, and not as midnight in London.
 const toDay = (date) => (typeof date === 'string' ? parseISO(date) : date);
@@ -18,7 +19,7 @@ const DayDialog = ({ open, day, isMobile, onClose, onPdf, onDone, onError }) => 
       // Show loading state
       onDone('Generating PDF...');
 
-      const { default: dayPdf } = await import('../../utils/dayPdf');
+      const { default: dayPdf } = await loadOrReload(() => import('../../utils/dayPdf'));
       const preview = dayPdf(day);
       // Show the summary in the preview; download/share happens from there
       onDone(null);

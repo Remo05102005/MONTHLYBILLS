@@ -1,6 +1,6 @@
 import { ref, get, update, remove, runTransaction } from 'firebase/database';
 import { realtimeDb } from './config';
-import { lastSeen, saveSafely } from './outbox';
+import { lastSeen, saveSafely, waitingAt } from './outbox';
 
 // Deleted expenses, to-dos, weights and measurements wait in users/{uid}/trash, so that they can be put back.
 //   trash/{id} = { from: 'transactions/12_2026/{id}', data, deletedAt }
@@ -29,6 +29,12 @@ export const getTrash = async (uid) => {
 };
 
 export const restoreFromTrash = async (uid, id) => {
+  const waiting = waitingAt(uid, `trash/${id}`);
+  if (waiting) { // the delete is not confirmed yet: the undo goes after it, and waits in its place
+    const also = { [`trash/${id}`]: null };
+    await saveSafely(uid, waiting.from, { to: waiting.data, also, isNew: true }, () => update(ref(realtimeDb, `users/${uid}`), { [waiting.from]: waiting.data, ...also }));
+    return;
+  }
   const place = ref(realtimeDb, `users/${uid}/trash/${id}`);
   const item = (await get(place)).val();
   if (!item) return; // put back already

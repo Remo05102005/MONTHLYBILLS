@@ -82,6 +82,23 @@ test('an expense added, changed and moved without internet arrives once, as it w
   expect(box.isAnyWaiting('u1')).toBe(false);
 });
 
+test('moved there and back and then deleted, it is in neither month', async () => {
+  mockDb[`users/u1/${A}`] = milk;
+  box.learn('u1', 'transactions/12_2026', { a: milk });
+  box.learn('u1', 'transactions/01_2027', null);
+  const B = 'transactions/01_2027/a';
+  box.saveSafely('u1', A, { to: null, also: { [B]: { ...milk, amount: 1 } } }, never);
+  box.saveSafely('u1', B, { to: null, also: { [A]: { ...milk, amount: 2 } } }, never);
+  expect(box.lastSeen('u1', 'transactions/12_2026').value).toEqual({ a: { ...milk, amount: 2 } });
+  box.saveSafely('u1', A, { to: null }, never);
+  reopen();
+  expect(box.lastSeen('u1', 'transactions/12_2026').value).toEqual({});
+  expect(box.lastSeen('u1', 'transactions/01_2027').value ?? {}).toEqual({});
+  await box.sendWaiting('u1');
+  expect(mockDb).toEqual({});
+  expect(box.isAnyWaiting('u1')).toBe(false);
+});
+
 test('changed again after a move, the later change stays', async () => {
   mockDb[`users/u1/${A}`] = milk;
   box.learn('u1', 'transactions/12_2026', { a: milk });
