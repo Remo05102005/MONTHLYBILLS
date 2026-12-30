@@ -143,6 +143,7 @@ export const getAllCustomSubcategories = async (uid) => {
 export const deleteCustomSubcategory = async (uid, category, subcategory) => {
   try {
     const [key, ...oldKeys] = keysOf(subcategory);
+    if (!key) throw new Error('No subcategory to delete');
     await change(uid, category, key, null, oldKeys);
     return true;
   } catch (error) {

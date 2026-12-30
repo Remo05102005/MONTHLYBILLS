@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { store } from './store/store';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
+import startOffline from './utils/offlineStart';
 
 // Capacitor initialization
 const initializeCapacitor = async () => {
@@ -38,15 +39,8 @@ const initializeCapacitor = async () => {
 const initializeEnvironment = async () => {
   const isCapacitor = await initializeCapacitor();
 
-  // Register service worker only for web environment
-  if (!isCapacitor && 'serviceWorker' in navigator) {
-    try {
-    } catch (error) {
-      console.log('Service Worker registration failed:', error);
-    }
-  } else if (isCapacitor) {
-    console.log('Skipping service worker registration - using Capacitor native APIs');
-  }
+  // Capacitor brings its own files.
+  if (!isCapacitor) startOffline();
 };
 
 // Initialize the app

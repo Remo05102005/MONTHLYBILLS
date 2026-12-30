@@ -1,40 +1,11 @@
 const fs = require('fs');
 const path = require('path');
-const { test: base, expect } = require('@playwright/test');
+const { test, expect, shown, signIn } = require('./helpers');
 const { newAccount, fill } = require('./data');
 
 // Every address in the app, read from the app itself, so that a new page is checked without a change here.
 const source = fs.readFileSync(path.join(__dirname, '../src/App.js'), 'utf8');
 const pages = [...source.matchAll(/<Route\s+path="(\/[^":*]*)"/g)].map((match) => match[1]);
-
-// A test fails when any script on the page crashes, also when the screen still looks fine.
-const test = base.extend({
-  page: async ({ page }, use) => {
-    const crashes = [];
-    page.on('pageerror', (error) => crashes.push(error.stack || String(error)));
-    page.on('crash', () => crashes.push('The browser tab crashed'));
-    page.on('console', (message) => {
-      if (message.type() === 'error' && message.text().startsWith('This page stopped working')) crashes.push(message.text());
-    });
-    await use(page);
-    expect(crashes, 'crashes on the page').toEqual([]);
-  },
-});
-
-const shown = async (page) => {
-  await expect.poll(() => page.locator('body').innerText().then((text) => text.trim().length), { message: 'the page is empty' }).toBeGreaterThan(20);
-  await expect(page.getByRole('progressbar', { name: 'Loading' })).toHaveCount(0);
-  await expect(page.getByText('This page could not be shown')).toHaveCount(0);
-};
-
-const signIn = async (page, { email, password }) => {
-  await page.goto('/login');
-  await page.locator('#email').fill(email);
-  await page.locator('#password').fill(password);
-  await page.locator('button[type=submit]').click();
-  await expect(page).toHaveURL('/');
-  await shown(page);
-};
 
 const openAll = async (page) => {
   for (const address of pages) {
