@@ -11,8 +11,7 @@ import { fetchTransactionsByDateRange } from '../firebase/transactions';
 import { withTimeLimit } from '../firebase/widget';
 import useOnReturn from '../hooks/useOnReturn';
 import lazyPage from '../utils/lazyPage';
-import { rupees } from '../utils/monthPlan';
-import { comparisonText, itemText, monthReport, moreOrLess } from '../utils/monthReport';
+import { comparisonText, itemText, monthReport, moreOrLess, rupees } from '../utils/monthReport';
 
 const PdfPreviewDialog = lazyPage(() => import('../components/PdfPreviewDialog'));
 
