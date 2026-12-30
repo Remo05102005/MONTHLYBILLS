@@ -2,7 +2,12 @@ import { endOfMonth, format, isSameMonth, startOfMonth, subMonths } from 'date-f
 
 // The sums behind the monthly report, for the page and the PDF. Nothing here reads or writes the database.
 
-export const rupees = (amount) => `₹${Math.round(Number(amount) || 0).toLocaleString('en-IN')}`;
+/** The exact amount, as on Home: with paise only if there are any. */
+export const rupees = (amount) => {
+  const value = Math.round((Number(amount) || 0) * 100) / 100;
+  const digits = Number.isInteger(value) ? 0 : 2;
+  return `${value < 0 ? '-' : ''}₹${Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+};
 
 export const amountOf = (t) => Number(t.amount) || 0;
 const sum = (list) => list.reduce((total, t) => total + amountOf(t), 0);
@@ -10,15 +15,40 @@ const sum = (list) => list.reduce((total, t) => total + amountOf(t), 0);
 // As on Home: everything that is not income was spent.
 export const isIncome = (t) => t.type === 'income';
 
-/** Bills is a catch-all (rent, electricity, fees), so each bill stands under its own name. */
-export const labelOf = (t) => (t.category === 'Bills' && t.subCategory ? t.subCategory : t.category || 'Others');
-
 export const ofMonth = (transactions, month) => transactions.filter((t) => isSameMonth(new Date(t.date), month));
 
-const groupByLabel = (expenses) => {
-  const groups = {};
-  expenses.forEach((t) => { (groups[labelOf(t)] = groups[labelOf(t)] || []).push(t); });
-  return groups;
+const clean = (name) => String(name || '').replace(/\s+/g, ' ').trim();
+const categoryOf = (t) => clean(t.category) || 'Others';
+const subcategoryOf = (t) => clean(t.subCategory);
+// Bills is a catch-all (rent, electricity, fees), so what changed there is told by the bill.
+const changeNameOf = (t) => (categoryOf(t) === 'Bills' && subcategoryOf(t)) || categoryOf(t);
+
+/** [{ name, amount, list }], largest first. "Rent" and "rent " are one, under the spelling that is used most. */
+const groupBy = (transactions, nameOf) => {
+  const groups = new Map();
+  transactions.forEach((t) => {
+    const name = nameOf(t);
+    const key = name.toLowerCase();
+    if (!groups.has(key)) groups.set(key, { key, spellings: {}, list: [] });
+    const group = groups.get(key);
+    group.spellings[name] = (group.spellings[name] || 0) + 1;
+    group.list.push(t);
+  });
+  return [...groups.values()]
+    .map(({ key, spellings, list }) => ({
+      key,
+      name: Object.keys(spellings).sort((a, b) => spellings[b] - spellings[a])[0],
+      amount: sum(list),
+      list,
+    }))
+    .filter((group) => group.amount !== 0)
+    .sort((a, b) => b.amount - a.amount);
+};
+
+/** The subcategories of one category. Empty if none was ever chosen. */
+const partsOf = (list) => {
+  if (!list.some(subcategoryOf)) return [];
+  return groupBy(list, (t) => subcategoryOf(t) || 'No subcategory').map(({ name, amount }) => ({ name, amount }));
 };
 
 /**
@@ -38,39 +68,40 @@ export const monthReport = (transactions, month, today = new Date()) => {
 
   const expensesBefore = ofMonth(transactions, subMonths(month, 1)).filter((t) => !isIncome(t));
   const compared = started && expensesBefore.length > 0;
-  const now = groupByLabel(expenses.filter(comparable));
-  const before = groupByLabel(compared ? expensesBefore.filter(comparable) : []);
-  const changeOf = (name) => sum(now[name] || []) - sum(before[name] || []);
+  const now = expenses.filter(comparable);
+  const before = compared ? expensesBefore.filter(comparable) : [];
+  const change = compared ? sum(now) - sum(before) : null;
 
-  const items = Object.entries(groupByLabel(expenses))
-    .map(([name, list]) => {
-      const amount = sum(list);
-      return {
-        name,
-        amount,
-        share: spent > 0 ? (amount / spent) * 100 : 0,
-        isNew: compared && !before[name],
-        change: compared ? changeOf(name) : null,
-        entries: [...list].sort((a, b) => new Date(b.date) - new Date(a.date)),
-      };
-    })
-    .sort((a, b) => b.amount - a.amount);
+  const amounts = (list, nameOf) => new Map(groupBy(list, nameOf).map((group) => [group.key, group]));
+  const categoriesNow = amounts(now, categoryOf);
+  const categoriesBefore = amounts(before, categoryOf);
 
-  const gone = Object.keys(before)
-    .filter((name) => !items.some((item) => item.name === name))
-    .map((name) => ({ name, amount: sum(before[name]) }))
-    .sort((a, b) => b.amount - a.amount);
+  const items = groupBy(expenses, categoryOf).map(({ key, name, amount, list }) => ({
+    name,
+    amount,
+    share: spent > 0 ? (amount / spent) * 100 : 0,
+    isNew: compared && !categoriesBefore.has(key),
+    change: compared ? (categoriesNow.get(key)?.amount || 0) - (categoriesBefore.get(key)?.amount || 0) : null,
+    parts: partsOf(list),
+    entries: [...list].sort((a, b) => new Date(b.date) - new Date(a.date)),
+  }));
 
-  const change = compared ? sum(expenses.filter(comparable)) - sum(expensesBefore.filter(comparable)) : null;
+  // What was paid by now in the month before, and not in this one.
+  const spentOn = amounts(expenses, changeNameOf);
+  const spentOnNow = amounts(now, changeNameOf);
+  const spentOnBefore = amounts(before, changeNameOf);
+  const gone = [...spentOnBefore.values()].filter(({ key }) => !spentOn.has(key)).map(({ name, amount }) => ({ name, amount }));
+
   // What explains the difference best: the largest change in the same direction.
-  const [biggest] = Object.keys({ ...now, ...before })
-    .map((name) => ({ name, change: changeOf(name) }))
+  const [biggest] = [...new Map([...spentOnBefore, ...spentOnNow]).values()]
+    .map(({ key, name }) => ({ name, change: (spentOnNow.get(key)?.amount || 0) - (spentOnBefore.get(key)?.amount || 0) }))
     .filter((c) => change && Math.abs(c.change) >= 1 && (c.change > 0) === (change > 0))
     .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 
   return {
     month,
     previousName: format(subMonths(month, 1), 'MMMM'),
+    comparedUntil: running ? Math.min(today.getDate(), endOfMonth(subMonths(month, 1)).getDate()) : null,
     entries,
     spent,
     earned,
@@ -79,34 +110,48 @@ export const monthReport = (transactions, month, today = new Date()) => {
     items,
     gone,
     change,
-    biggest: compared ? biggest : undefined,
+    biggest,
   };
 };
 
-/** "₹500 more", "₹500 less" or "the same". `money` writes the amount, because the PDF cannot draw ₹. */
-export const moreOrLess = (change, money) =>
-  (Math.abs(change) < 1 ? 'the same' : `${money(Math.abs(change))} ${change > 0 ? 'more' : 'less'}`);
+/** "₹500 more", "₹500 less" or "the same". In whole rupees: this is to get an idea, not to add up. */
+export const moreOrLess = (change) =>
+  (Math.abs(change) < 1 ? 'the same' : `${rupees(Math.round(Math.abs(change)))} ${change > 0 ? 'more' : 'less'}`);
 
 /** The comparison in one sentence. */
-export const comparisonText = ({ change, running, previousName }, money) => {
+export const comparisonText = ({ change, comparedUntil, previousName }) => {
   if (change === null) return `Nothing in ${previousName} to compare with`;
-  const than = Math.abs(change) < 1 ? 'as' : 'than';
-  const text = `${moreOrLess(change, money)} ${than} ${running ? 'at this point in ' : 'in '}${previousName}`;
+  const text = `${moreOrLess(change)} ${Math.abs(change) < 1 ? 'as' : 'than'} ${comparedUntil ? `by ${comparedUntil}` : 'in'} ${previousName}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
 /** What one item is of the whole, and how it changed. */
-export const itemText = ({ share, change, isNew }, previousName, money) => {
+export const itemText = ({ share, change, isNew }, previousName) => {
   const part = `${share > 0 && share < 1 ? 'Under 1' : Math.round(share)}%`;
   if (change === null) return part;
   if (isNew) return `${part}, none in ${previousName}`;
-  return `${part}, ${moreOrLess(change, money)}${Math.abs(change) < 1 ? ` as ${previousName}` : ''}`;
+  return `${part}, ${moreOrLess(change)}${Math.abs(change) < 1 ? ` as in ${previousName}` : ''}`;
+};
+
+/** What the month before had and this one has not. */
+export const goneText = ({ gone, running, previousName }) =>
+  (gone.length ? `${running ? 'Not yet this month' : 'Not this month'}: ${gone.map((g) => `${g.name} (${rupees(g.amount)} in ${previousName})`).join(', ')}` : '');
+
+/** The entries by day, first day first: [{ date, spent, entries }]. */
+export const entriesPerDay = (report) => {
+  const days = new Map();
+  [...report.entries].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach((t) => {
+    const date = new Date(t.date);
+    if (!days.has(date.getDate())) days.set(date.getDate(), { date, entries: [] });
+    days.get(date.getDate()).entries.push(t);
+  });
+  return [...days.values()].map((day) => ({ ...day, spent: sum(day.entries.filter((t) => !isIncome(t))) }));
 };
 
 /** Money spent on each day of the month. */
 export const spentPerDay = (report) => {
   const days = Array(endOfMonth(report.month).getDate()).fill(0);
-  report.entries.filter((t) => !isIncome(t)).forEach((t) => { days[new Date(t.date).getDate() - 1] += amountOf(t); });
+  entriesPerDay(report).forEach(({ date, spent }) => { days[date.getDate() - 1] = spent; });
   return days;
 };
 
@@ -117,3 +162,6 @@ export const spentPerMonth = (transactions, month) =>
     const list = ofMonth(transactions, start);
     return { start, spent: sum(list.filter((t) => !isIncome(t))), recorded: list.length > 0 };
   });
+
+/** "Rent, note", with the category in front unless it is known already. */
+export const entryName = (t, category) => [category ? '' : categoryOf(t), subcategoryOf(t)].filter(Boolean).join(', ');

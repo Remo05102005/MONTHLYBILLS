@@ -60,7 +60,7 @@ test('a change made elsewhere, in this month or the one before, comes in one ste
   await watchSpent(page);
   await page.goto('/report');
   await expect(spent(page)).toHaveText(next);
-  await expect(page.getByText(/Nothing this time: Boat/)).toBeVisible();
+  await expect(page.getByText(/Not (yet )?this month: Boat/)).toBeVisible();
   expect(await page.evaluate(() => window.seen)).toEqual([expense, next]);
   await page.goto('/');
   await expect(homeTotal(page)).toHaveText(next);

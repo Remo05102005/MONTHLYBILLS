@@ -1,18 +1,19 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { addMonths, endOfMonth, format, isValid, parse, startOfMonth, subMonths } from 'date-fns';
-import { Alert, Box, Button, ButtonBase, CircularProgress, Collapse, IconButton, Paper, Snackbar, Typography } from '@mui/material';
+import { Alert, Box, Button, ButtonBase, CircularProgress, Collapse, IconButton, Paper, Snackbar, SvgIcon, Typography } from '@mui/material';
 import BackIcon from '@mui/icons-material/ChevronLeft';
 import NextIcon from '@mui/icons-material/ChevronRight';
 import ExpandIcon from '@mui/icons-material/ExpandMore';
 import PdfIcon from '@mui/icons-material/PictureAsPdf';
+import { categoryHue, categoryIcons } from '../components/categoryVisuals';
 import { useAuth } from '../contexts/AuthContext';
 import { watchWaiting } from '../firebase/outbox';
 import { fetchTransactionsByDateRange, lastSeenRange } from '../firebase/transactions';
 import useOnReturn from '../hooks/useOnReturn';
 import lazyPage from '../utils/lazyPage';
 import { withShortLimit } from '../utils/withTimeLimit';
-import { comparisonText, itemText, monthReport, moreOrLess, rupees } from '../utils/monthReport';
+import { comparisonText, entryName, goneText, itemText, monthReport, moreOrLess, rupees } from '../utils/monthReport';
 
 const PdfPreviewDialog = lazyPage(() => import('../components/PdfPreviewDialog'));
 
@@ -42,31 +43,67 @@ const changeColor = (change) => {
   return change > 0 ? 'error.main' : 'success.main';
 };
 
-/** One place the money went. A tap shows the entries behind it. */
+/** The same picture as in the add form. */
+function CategoryIcon({ name }) {
+  const known = categoryIcons[name] ? name : 'Others';
+  const hue = categoryHue[known];
+  return (
+    <Box
+      aria-hidden
+      sx={(theme) => {
+        const dark = theme.palette.mode === 'dark';
+        return {
+          width: 40, height: 40, flex: 'none', borderRadius: '50%', display: 'grid', placeItems: 'center',
+          bgcolor: `hsl(${hue} ${dark ? 35 : 75}% ${dark ? 24 : 93}%)`, color: `hsl(${hue} ${dark ? 70 : 60}% ${dark ? 72 : 38}%)`,
+        };
+      }}
+    >
+      <SvgIcon viewBox="0 0 24 24" sx={{ fontSize: 21, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }}>
+        {categoryIcons[known]}
+      </SvgIcon>
+    </Box>
+  );
+}
+
+const lineSx = { display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.5 };
+
+/** One category, with its subcategories. A tap shows the entries behind it. */
 function Item({ item, largest, previousName }) {
   const [open, setOpen] = useState(false);
   return (
-    <Box component="li" sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
-      <ButtonBase onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ display: 'block', width: '100%', textAlign: 'left', py: 1.5 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
-          <Typography sx={{ fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>{item.name}</Typography>
-          <Box sx={{ display: 'flex', flex: 'none' }}>
-            <Typography sx={{ fontWeight: 600 }}>{rupees(item.amount)}</Typography>
-            <ExpandIcon color="action" sx={{ transform: open ? 'rotate(180deg)' : 'none' }} />
+    <Box component="li" sx={{ borderTop: '1px solid', borderColor: 'divider', '&:first-of-type': { borderTop: 0 } }}>
+      <ButtonBase onClick={() => setOpen((o) => !o)} aria-expanded={open} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, width: '100%', textAlign: 'left', py: 1.5 }}>
+        <CategoryIcon name={item.name} />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+            <Typography sx={{ fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>{item.name}</Typography>
+            <Typography sx={{ fontWeight: 600, flex: 'none' }}>{rupees(item.amount)}</Typography>
           </Box>
+          <Box aria-hidden sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover', my: 0.75 }}>
+            <Box sx={{ height: 6, minWidth: 6, borderRadius: 3, bgcolor: 'primary.main', width: `${largest > 0 ? Math.max(0, (item.amount / largest) * 100) : 0}%` }} />
+          </Box>
+          <Typography variant="body2" color="text.secondary">{itemText(item, previousName)}</Typography>
+          {item.parts.length > 0 && (
+            <Box sx={{ mt: 0.75 }}>
+              {item.parts.map((part) => (
+                <Box key={part.name} sx={{ ...lineSx, py: 0.375 }}>
+                  <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{part.name}</Typography>
+                  <Typography variant="body2" sx={{ flex: 'none' }}>{rupees(part.amount)}</Typography>
+                </Box>
+              ))}
+            </Box>
+          )}
         </Box>
-        <Box aria-hidden sx={{ height: 8, borderRadius: 1, bgcolor: 'action.hover', my: 0.75 }}>
-          <Box sx={{ height: 8, borderRadius: 1, bgcolor: 'primary.main', width: `${largest > 0 ? Math.max(1, (item.amount / largest) * 100) : 0}%` }} />
-        </Box>
-        <Typography variant="body2" color="text.secondary">{itemText(item, previousName, rupees)}</Typography>
+        <ExpandIcon color="action" sx={{ flex: 'none', mx: -0.75, transform: open ? 'rotate(180deg)' : 'none' }} />
       </ButtonBase>
       <Collapse in={open} unmountOnExit>
-        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, pb: 1.5 }}>
+        <Box component="ul" aria-label={`${item.name}, all entries`} sx={{ listStyle: 'none', m: 0, mb: 1.5, px: 1.5, py: 1, borderRadius: 2, bgcolor: 'action.hover' }}>
           {item.entries.map((t) => (
-            <Box component="li" key={t.id} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.5 }}>
-              <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                {[format(new Date(t.date), 'd MMM'), t.subCategory !== item.name && t.subCategory, t.description].filter(Boolean).join(', ')}
-              </Typography>
+            <Box component="li" key={t.id} sx={lineSx}>
+              <Box sx={{ display: 'flex', gap: 1.5, minWidth: 0 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ flex: 'none', width: 48 }}>{format(new Date(t.date), 'd MMM')}</Typography>
+                <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{[entryName(t, item.name), t.description].filter(Boolean).join(', ')}</Typography>
+              </Box>
               <Typography variant="body2" sx={{ flex: 'none' }}>{rupees(t.amount)}</Typography>
             </Box>
           ))}
@@ -153,7 +190,7 @@ export default function Report() {
     <Box sx={{ maxWidth: 640, mx: 'auto' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
         <IconButton onClick={() => go(-1)} aria-label="Month before" sx={{ width: 48, height: 48 }}><BackIcon /></IconButton>
-        <Typography variant="h5" component="h1">{format(month, 'MMMM yyyy')}</Typography>
+        <Typography variant="h5" component="h1" noWrap sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>{format(month, 'MMMM yyyy')}</Typography>
         <IconButton onClick={() => go(1)} disabled={month >= startOfMonth(new Date())} aria-label="Next month" sx={{ width: 48, height: 48 }}><NextIcon /></IconButton>
       </Box>
 
@@ -172,10 +209,10 @@ export default function Report() {
           <Paper sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4, mb: 2 }}>
             <Typography color="text.secondary">{report.running ? 'Spent so far' : 'Spent'}</Typography>
             <Typography variant="h4" component="p">{rupees(report.spent)}</Typography>
-            <Typography sx={{ fontWeight: 600, color: changeColor(report.change) }}>{comparisonText(report, rupees)}</Typography>
+            <Typography sx={{ fontWeight: 600, color: changeColor(report.change) }}>{comparisonText(report)}</Typography>
             {report.biggest && (
               <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                Biggest change: {report.biggest.name}, {moreOrLess(report.biggest.change, rupees)}
+                Biggest change: {report.biggest.name}, {moreOrLess(report.biggest.change)}
               </Typography>
             )}
             <Box sx={{ display: 'flex', gap: 2, mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'divider', '& > *': { flex: 1, minWidth: 0 } }}>
@@ -196,13 +233,13 @@ export default function Report() {
 
           {(report.items.length > 0 || report.gone.length > 0) && (
             <Paper sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4, mb: 2 }}>
-              <Typography variant="h6" component="h2" sx={{ mb: 1 }}>Where the money went</Typography>
+              <Typography variant="h6" component="h2" sx={{ mb: 0.5 }}>Where the money went</Typography>
               <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {report.items.map((item) => <Item key={`${monthKey} ${item.name}`} item={item} largest={report.items[0].amount} previousName={report.previousName} />)}
               </Box>
               {report.gone.length > 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'divider', overflowWrap: 'anywhere' }}>
-                  Nothing this time: {report.gone.map((g) => `${g.name} (${rupees(g.amount)} in ${report.previousName})`).join(', ')}
+                <Typography variant="body2" color="text.secondary" sx={{ pt: 1.5, borderTop: report.items.length ? '1px solid' : 0, borderColor: 'divider', overflowWrap: 'anywhere' }}>
+                  {goneText(report)}
                 </Typography>
               )}
             </Paper>
