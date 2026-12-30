@@ -135,8 +135,8 @@ test('the parts of the start load together, and a lost one is asked for again', 
 test('without internet at the start, the app says so and can try again', async ({ page }) => {
   await page.route(/\.chunk\.js/, (route) => route.abort());
   await page.goto('/login');
-  const again = page.getByRole('button', { name: 'Try again' });
-  await expect(again).toBeVisible({ timeout: 15000 });
+  const again = page.getByRole('button', { name: 'Load again' });
+  await expect(again).toBeVisible();
   await page.unroute(/\.chunk\.js/);
   await again.click();
   await expect(page.locator('#email')).toBeVisible();

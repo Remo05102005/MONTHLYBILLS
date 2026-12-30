@@ -10,11 +10,5 @@ const start = (triesLeft) => import('./start').catch(async (error) => {
   return start(triesLeft - 1);
 });
 
-start(3).catch((error) => {
-  console.error('The app could not be loaded:', error);
-  const root = document.getElementById('root');
-  root.innerHTML = '<div style="padding:20vh 24px;text-align:center;font:16px Roboto,sans-serif">'
-    + '<p>The app could not be loaded. Check your internet.</p>'
-    + '<button type="button" style="font:inherit;padding:12px 24px">Try again</button></div>';
-  root.querySelector('button').onclick = () => window.location.reload();
-});
+// Meanwhile, and if it stays that way, the script in index.html says that the app could not start.
+start(3).catch((error) => console.error('The app could not be loaded:', error));
