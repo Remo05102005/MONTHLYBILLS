@@ -29,7 +29,11 @@ jest.mock('firebase/database', () => ({
   set: async (path, value) => { if (mockSaveFails) throw new Error(mockSaveFails); mockPut(String(path), value); },
   update: async (path, changes) => Object.entries(changes).forEach(([k, v]) => mockPut(`${path}/${k}`, v)),
   remove: async (path) => mockPut(String(path), null),
-  get: async (path) => { const value = mockAt(String(path)) ?? null; return { val: () => value, exists: () => value !== null, forEach: (f) => Object.entries(value || {}).forEach(([key, v]) => { f({ key, val: () => v }); }) }; },
+  orderByKey: () => (keys) => keys,
+  endBefore: (key) => (keys) => keys.filter((k) => k < key),
+  limitToLast: (n) => (keys) => keys.slice(-n),
+  query: (path, ...rules) => ({ path, rules }),
+  get: async (from) => { const { path, rules } = from.rules ? from : { path: from }; let value = mockAt(String(path)) ?? null; if (rules && value) value = Object.fromEntries(rules.reduce((keys, rule) => rule(keys), Object.keys(value).sort()).map((k) => [k, value[k]])); return { val: () => value, exists: () => value !== null, forEach: (f) => Object.entries(value || {}).forEach(([key, v]) => { f({ key, val: () => v }); }) }; },
 }));
 
 const makeTools = require('./tools').default;
@@ -318,6 +322,29 @@ describe('chat', () => {
     await act(async () => [...document.querySelectorAll('[role=button]')].find((b) => b.textContent.startsWith('Compare this month')).click());
     await settle();
     check();
+  });
+
+  test('past chats come 30 at a time, newest first, and a new message leaves the old ones alone', async () => {
+    const sessions = {};
+    for (let i = 10; i < 50; i += 1) sessions[`a${i}`] = { sessionNumber: i, title: `Chat ${i}`, conversationCount: 2, conversations: { 1: { conversationNumber: 1, query: 'q1', response: 'r1' }, 2: { conversationNumber: 2, query: 'q2', response: 'r2' } } };
+    mockTree.users.u1.sessions = sessions;
+    const titles = () => [...document.querySelectorAll('[role=button]')].map((b) => b.textContent).filter((t) => t.startsWith('Chat '));
+    await click('Past chats');
+    expect(titles()).toHaveLength(30);
+    expect(titles()[0]).toMatch(/^Chat 49/);
+    await click('Show older chats');
+    expect(titles()).toHaveLength(40);
+    expect(document.body.textContent).not.toContain('Show older chats');
+    await act(async () => [...document.querySelectorAll('[role=button]')].find((b) => b.textContent.startsWith('Chat 49')).click());
+    await settle();
+    mockModel.mockResolvedValueOnce(text('Third'));
+    await type('q3');
+    await click('Send');
+    const chat = mockTree.users.u1.sessions.a49;
+    expect(Object.keys(chat.conversations)).toEqual(['1', '2', '3']);
+    expect(chat.conversations[3]).toMatchObject({ query: 'q3', response: 'Third', sessionNumber: 49 });
+    expect(chat).toMatchObject({ title: 'Chat 49', conversationCount: 3 });
+    expect(chat.conversations[1].response).toBe('r1');
   });
 
   test('a failure is shown with its reason, and the question can be sent again', async () => {
