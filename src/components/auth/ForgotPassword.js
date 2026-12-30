@@ -1,97 +1,53 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  Box,
-  Button,
-  TextField,
-  Typography,
-  Container,
-  Alert,
-  Paper,
-  Avatar,
-} from '@mui/material';
-import { sendPasswordResetEmail } from 'firebase/auth';
-import { auth } from '../../firebase/config';
+import { Alert, Button } from '@mui/material';
+import { useAuth } from '../../contexts/AuthContext';
+import { authMessage } from '../../utils/authErrors';
+import AuthPage, { AuthLink, EmailField, SubmitButton, useAuthPage } from './AuthPage';
 
-const ForgotPassword = () => {
-  const [email, setEmail] = useState('');
+export default function ForgotPassword() {
+  const { from, email: typed } = useAuthPage();
+  const [email, setEmail] = useState(typed);
+  const [sentTo, setSentTo] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
+  const { resetPassword } = useAuth();
 
-  const handleSubmit = async (e) => {
+  async function handleSubmit(e) {
     e.preventDefault();
+    const address = email.trim();
+    setError('');
+    setLoading(true);
     try {
-      setError('');
-      setSuccess('');
-      setLoading(true);
-      await sendPasswordResetEmail(auth, email);
-      setSuccess('Password reset email sent! Check your inbox.');
-      setTimeout(() => {
-        navigate('/login');
-      }, 3000);
+      await resetPassword(address);
+      setSentTo(address);
     } catch (err) {
-      setError('Failed to send password reset email. Please check if the email is correct.');
-    } finally {
-      setLoading(false);
+      setError(authMessage(err, 'Could not send the email. Please try again.'));
     }
-  };
+    setLoading(false);
+  }
+
+  const back = <AuthLink to="/login" state={{ from, email: email.trim() }}>Back to sign in</AuthLink>;
+
+  if (sentTo) {
+    return (
+      <AuthPage title="Check your email">
+        {/* Firebase does not always tell whether the account exists, so this does not promise it */}
+        <Alert severity="success" sx={{ mt: 1, overflowWrap: 'anywhere' }}>
+          If {sentTo} has an account, a link to set a new password is on its way. It can take a few minutes. Look in the spam folder too.
+        </Alert>
+        <Button fullWidth sx={{ mt: 2 }} onClick={() => setSentTo('')}>Nothing came? Send it again</Button>
+        {back}
+      </AuthPage>
+    );
+  }
 
   return (
-    <Container component="main" maxWidth="sm" sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)' }}>
-      <Box sx={{ width: '100%' }}>
-        <Paper elevation={6} sx={{ p: { xs: 2, sm: 4 }, borderRadius: 4, boxShadow: 6, maxWidth: 480, mx: 'auto' }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 3 }}>
-            <Avatar sx={{ bgcolor: 'primary.main', width: 90, height: 90, mb: 1 }}>CM</Avatar>
-            <Typography component="h1" variant="h5" align="center" gutterBottom fontWeight={700}>
-              Reset Password
-            </Typography>
-          </Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-            Enter your email address and we'll send you a link to reset your password.
-          </Typography>
-          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-          {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
-          <Box component="form" onSubmit={handleSubmit}>
-            <TextField
-              margin="normal"
-              required
-              fullWidth
-              id="email"
-              label="Email Address"
-              name="email"
-              autoComplete="email"
-              autoFocus
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              sx={{ backgroundColor: 'background.paper', borderRadius: 2, mb: 2 }}
-            />
-            <Button
-              type="submit"
-              fullWidth
-              variant="contained"
-              sx={{ borderRadius: 2, py: 1.5, fontWeight: 600, fontSize: '1rem', mb: 2 }}
-              disabled={loading}
-            >
-              {loading ? 'Sending...' : 'Send Reset Link'}
-            </Button>
-            <Button
-              fullWidth
-              variant="text"
-              onClick={() => navigate('/login')}
-              sx={{ borderRadius: 2 }}
-            >
-              Back to Login
-            </Button>
-          </Box>
-        </Paper>
-        <Typography variant="body2" align="center" sx={{ mt: 3, color: 'white', opacity: 0.8, fontWeight: 500, letterSpacing: 1 }}>
-          Made By Revanth Venkat Pasupuleti
-        </Typography>
-      </Box>
-    </Container>
+    <AuthPage title="Reset your password" intro="We will email you a link to set a new one" error={error}>
+      <form onSubmit={handleSubmit}>
+        <EmailField value={email} onChange={setEmail} autoFocus={!typed} />
+        <SubmitButton disabled={loading}>{loading ? 'Sending...' : 'Send link'}</SubmitButton>
+      </form>
+      {back}
+    </AuthPage>
   );
-};
-
-export default ForgotPassword; 
+}
