@@ -28,7 +28,7 @@ test('passes the question on, and the key only to Google', async () => {
   assert.equal(body.content.parts[0].text, 'hello');
   assert.ok(!JSON.stringify(body).includes('k3y'));
   assert.equal(g.seen[0].options.headers['x-goog-api-key'], 'k3y');
-  assert.match(g.seen[0].url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-flash-latest:generateContent$/);
+  assert.match(g.seen[0].url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
 });
 
 test('uses the address of Netlify when Netlify gives the key', async () => {
@@ -41,8 +41,29 @@ test('a busy or retired model is replaced by the second one', async () => {
   for (const status of [404, 429, 503]) {
     const g = google([status, {}], good);
     assert.equal((await make(g)(post(ask))).status, 200);
-    assert.match(g.seen[1].url, /flash-lite-latest/);
+    assert.match(g.seen[1].url, /flash-lite-latest/); // the second choice
   }
+});
+
+test('hard work goes to the stronger model, a begun question stays with its model, and no other model can be asked for', async () => {
+  const urls = [];
+  for (const extra of [{ job: 'think' }, { job: 'chat', model: 'gemini-3.8-flash' }, { model: '../../secret' }, { job: 'constructor' }]) {
+    const g = google(good);
+    await make(g)(post({ ...ask, ...extra }));
+    urls.push(g.seen[0].url.match(/models\/(.*):/)[1]);
+  }
+  assert.deepEqual(urls, ['gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
+});
+
+test('tells which models the key can use, asks Google once, and tells when the key is refused', async () => {
+  const model = (name, ...methods) => ({ name: `models/${name}`, supportedGenerationMethods: methods });
+  const g = google([200, { models: [model('gemini-3.8-flash', 'generateContent'), model('gemini-flash-lite-latest', 'generateContent'), model('some-embedding', 'embedContent')] }]);
+  const handle = make(g);
+  const expected = [200, { ready: true, chat: 'gemini-flash-lite-latest', think: 'gemini-3.8-flash', models: ['gemini-3.8-flash', 'gemini-flash-lite-latest'] }];
+  assert.deepEqual(await read(await handle(new Request('https://x/api/ai?models'))), expected);
+  assert.deepEqual(await read(await handle(new Request('https://x/api/ai?models'))), expected);
+  assert.equal(g.seen.length, 1);
+  assert.deepEqual(await read(await make(google([403, {}]))(new Request('https://x/api/ai?models'))), [200, { ready: true, error: 'key_refused' }]);
 });
 
 test('a refused key is told as such, once', async () => {

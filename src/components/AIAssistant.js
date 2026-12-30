@@ -10,6 +10,7 @@ import {
   History as HistoryIcon, Send as SendIcon, Stop as StopIcon,
 } from '@mui/icons-material';
 import { endOfMonth, format, startOfMonth } from 'date-fns';
+import AssistantBlocks, { nextQuestions } from './AssistantBlocks';
 import runAgent from '../ai/agent';
 import callModel from '../ai/callModel';
 import makeTools from '../ai/tools';
@@ -78,7 +79,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const { currentUser } = useAuth();
   const uid = currentUser?.uid;
 
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState([]); // { type, content, blocks, failed }
   const [input, setInput] = useState('');
   const [step, setStep] = useState(''); // what it is doing now; empty when idle
   const [change, setChange] = useState(null); // { title, lines, answer }
@@ -137,7 +138,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
       answer = await runAgent({
         question, history, tools, callModel, confirm: confirm(controller.signal), onStep: setStep, signal: controller.signal,
       });
-      setMessages((all) => [...all, { type: 'ai', content: answer }]);
+      setMessages((all) => [...all, { type: 'ai', content: answer.text, blocks: answer.blocks }]);
     } catch (error) {
       const stopped = controller.signal.aborted;
       if (!stopped) console.error('The assistant failed:', error);
@@ -155,7 +156,8 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
           id = await createChatSession(uid);
           setSessionId(id);
         }
-        await saveConversation(uid, id, question, answer);
+        const { text: words, blocks } = answer;
+        await saveConversation(uid, id, question, words, null, blocks.length ? { blocks } : null);
       } catch (error) {
         console.error('This chat was not stored:', error);
       }
@@ -183,7 +185,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     }
     setMessages(session.conversations.filter(Boolean).flatMap((c) => [
       { type: 'user', content: c.query },
-      { type: 'ai', content: c.response },
+      { type: 'ai', content: c.response, blocks: c.blocks },
     ]));
     setSessionId(id);
     setShowHistory(false);
@@ -202,6 +204,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   };
 
   const busy = Boolean(step);
+  const next = nextQuestions(messages[messages.length - 1]?.blocks);
 
   return (
     <>
@@ -263,7 +266,17 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
                   </Box>
                 </Box>
               )}
-              {messages.map((message, i) => <Bubble key={i} message={message} />)}
+              {messages.map((message, i) => (
+                <React.Fragment key={i}>
+                  <AssistantBlocks blocks={message.blocks} />
+                  <Bubble message={message} />
+                </React.Fragment>
+              ))}
+              {!busy && next.length > 0 && (
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
+                  {next.map((question) => <Button key={question} size="small" variant="outlined" onClick={() => ask(question)}>{question}</Button>)}
+                </Box>
+              )}
               {change ? (
                 <ConfirmCard change={change} onAnswer={change.answer} />
               ) : busy && (

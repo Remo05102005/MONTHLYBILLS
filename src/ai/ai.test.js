@@ -40,6 +40,8 @@ const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).toISOString();
 const now = () => new Date(2026, 5, 15, 10, 30);
 const june = { start_date: '2026-06-01', end_date: '2026-06-30' };
 const tools = () => makeTools({ uid: 'u1', now });
+const kept = [];
+const context = { keep: (r) => { kept.push(r); return `r${kept.length}`; } };
 const tool = (name) => tools().find((t) => t.declaration.name === name);
 const text = (t) => ({ content: { role: 'model', parts: [{ text: t }] } });
 const calls = (...list) => ({ content: { role: 'model', parts: list.map(([name, args], i) => ({ functionCall: { name, args, id: `c${i}` }, ...(i === 0 && { thoughtSignature: 'sig' }) })) } });
@@ -73,7 +75,8 @@ describe('tools', () => {
   });
 
   test('totals cover the first and last day, keep income apart, and skip broken dates', async () => {
-    expect(await tool('summarize_transactions').run({ ...june, group_by: 'subcategory' })).toEqual({
+    expect(await tool('summarize_transactions').run({ ...june, group_by: 'subcategory' }, context)).toEqual({
+      result_id: 'r1',
       expenses: 9150.3, income: 50000, income_minus_expenses: 40849.7, count: 4,
       groups: [
         { name: 'Salary', expenses: 0, income: 50000, count: 1 },
@@ -84,7 +87,7 @@ describe('tools', () => {
   });
 
   test('records can be searched, and the widget token never leaves the app', async () => {
-    const result = await tool('find_transactions').run({ ...june, text: 'RENT' });
+    const result = await tool('find_transactions').run({ ...june, text: 'RENT' }, context);
     expect(result.found).toBe(1);
     expect(result.records[0]).toMatchObject({ id: 'b', date: '2026-06-02', amount: 9000, note: 'June rent' });
     expect(JSON.stringify(result)).not.toContain('secret');
@@ -142,7 +145,7 @@ describe('agent', () => {
   test('runs the tools the model picks, and gives its message back unchanged', async () => {
     const picked = calls(['summarize_transactions', june], ['find_transactions', june]);
     mockModel.mockResolvedValueOnce(picked).mockResolvedValueOnce(text('You spent ₹9,150.30'));
-    expect(await run()).toBe('You spent ₹9,150.30');
+    expect(await run()).toEqual({ text: 'You spent ₹9,150.30', blocks: [] });
     const { contents } = mockModel.mock.calls[1][0];
     expect(contents[1]).toBe(picked.content);
     expect(contents[2].parts.map((p) => [p.functionResponse.id, p.functionResponse.name])).toEqual([['c0', 'summarize_transactions'], ['c1', 'find_transactions']]);
@@ -158,20 +161,101 @@ describe('agent', () => {
 
   test('a mistake of the model goes back to it, and it can correct itself', async () => {
     mockModel.mockResolvedValueOnce(calls(['fly', {}], ['summarize_transactions', {}])).mockResolvedValueOnce(text('Sorry'));
-    expect(await run()).toBe('Sorry');
+    expect((await run()).text).toBe('Sorry');
     const answers = mockModel.mock.calls[1][0].contents[2].parts.map((p) => p.functionResponse.response.error);
     expect(answers).toEqual([expect.stringMatching(/no tool/), expect.stringMatching(/start_date/)]);
   });
 
   test('after a save, a later failure still says that it is saved', async () => {
     mockModel.mockResolvedValueOnce(calls(milk)).mockRejectedValueOnce(new Error('offline'));
-    expect(await run()).toBe('Saved: ₹50 Milk.');
+    expect((await run()).text).toBe('Saved: ₹50 Milk.');
   });
 
   test('a save without an answer from the database is not told as failed', async () => {
     mockSaveFails = 'No answer from the database in time';
     mockModel.mockResolvedValueOnce(calls(milk)).mockRejectedValueOnce(new Error('offline'));
-    expect(await run()).toMatch(/No answer from the database yet for: ₹50 Milk/);
+    expect((await run()).text).toMatch(/No answer from the database yet for: ₹50 Milk/);
+  });
+
+  test('no record is in the question to the model before it asks, and never more than 25', async () => {
+    for (let i = 0; i < 80; i += 1) records()['06_2026'][`n${i}`] = { type: 'expense', category: 'Fruits', amount: 1, description: `note-${i}`, date: at(2026, 6, 10) };
+    mockModel.mockResolvedValueOnce(calls(['find_transactions', { ...june, limit: 500 }])).mockResolvedValueOnce(text('ok'));
+    await run();
+    const [first, second] = mockModel.mock.calls.map(([request]) => request);
+    expect(JSON.stringify([first.systemInstruction, first.tools, first.contents[0]])).not.toMatch(/note-|9000|DMart/);
+    expect(second.contents[2].parts[0].functionResponse.response.records).toHaveLength(25);
+  });
+
+  test('charts, numbers and lists take their figures from the app, not from the model', async () => {
+    mockModel
+      .mockResolvedValueOnce(calls(['summarize_transactions', { ...june, type: 'expense', group_by: 'category' }], ['summarize_transactions', { start_date: '2026-05-01', end_date: '2026-05-31', group_by: 'category' }], ['find_transactions', june]))
+      .mockResolvedValueOnce(calls(
+        ['show_chart', { title: 'June and May', result_id: 'r1', label: 'June', compare_result_id: 'r2', compare_label: 'May', rows: [{ name: 'Fake', values: [1] }] }],
+        ['show_numbers', { items: [{ label: 'Spent', result_id: 'r1', value: 'expenses' }] }],
+        ['show_records', { title: 'June', result_id: 'r3' }],
+        ['suggest_next', { questions: ['And July?'] }],
+        ['show_chart', { title: 'x', result_id: 'r99' }],
+        ['show_records', { title: 'x', result_id: 'r1' }]
+      ))
+      .mockResolvedValueOnce(text('Here'));
+    const { blocks } = await run();
+    expect(blocks.map((b) => b.kind)).toEqual(['chart', 'numbers', 'records', 'next']);
+    expect(blocks[0]).toEqual({ kind: 'chart', title: 'June and May', series: ['June', 'May'], rows: [{ name: 'Bills', values: [9000, 0] }, { name: 'Milk', values: [150.3, 30] }] });
+    expect(blocks[1].items).toEqual([{ label: 'Spent', value: 9150.3, money: true }]);
+    expect(blocks[2].records).toHaveLength(4);
+    const errors = mockModel.mock.calls[2][0].contents[4].parts.slice(4).map((p) => p.functionResponse.response.error);
+    expect(errors).toEqual([expect.stringMatching(/no result r99/), expect.stringMatching(/not a result of find/)]);
+  });
+
+  test('an answer written beside the charts is not lost', async () => {
+    const both = calls(['suggest_next', { questions: ['More?'] }]);
+    both.content.parts.unshift({ text: 'The answer' });
+    mockModel.mockResolvedValueOnce(both).mockResolvedValueOnce({ content: null });
+    expect((await run()).text).toBe('The answer');
+  });
+
+  test('a helper works on its own, cannot write or ask others, and its results can be shown', async () => {
+    let tried;
+    mockModel.mockImplementation(async (request) => {
+      if (request.job === 'think') {
+        const names = request.tools[0].functionDeclarations.map((d) => d.name);
+        expect(names).toEqual(['summarize_transactions', 'find_transactions', 'list_categories']);
+        if (request.contents.length === 1) {
+          expect(request.contents[0].parts[0].text).toBe('Study June');
+          return calls(['summarize_transactions', { ...june, group_by: 'category' }], milk);
+        }
+        tried = request.contents[2].parts[1].functionResponse.response;
+        return text('Rent is the most, see r1');
+      }
+      if (request.contents.length === 1) return calls(['ask_helper', { helper: 'spending_analyst', task: 'Study June' }]);
+      if (request.contents.length === 3) {
+        expect(request.contents[2].parts[0].functionResponse.response).toEqual({ findings: 'Rent is the most, see r1' });
+        return calls(['show_chart', { title: 'June', result_id: 'r1' }]);
+      }
+      return text('Mostly rent');
+    });
+    const before = JSON.stringify(mockTree);
+    const answer = await run();
+    expect(answer.text).toBe('Mostly rent');
+    expect(answer.blocks[0].rows[0]).toEqual({ name: 'Bills', values: [9000] });
+    expect(tried.error).toMatch(/no tool/);
+    expect(JSON.stringify(mockTree)).toBe(before);
+  });
+
+  test('two changes at once are asked one after the other', async () => {
+    let open = 0;
+    const confirm = async () => { open += 1; expect(open).toBe(1); await new Promise((r) => setTimeout(r, 5)); open -= 1; return true; };
+    mockModel.mockResolvedValueOnce(calls(milk, ['add_transaction', { type: 'expense', amount: 70, category: 'Eggs' }])).mockResolvedValueOnce(text('Both saved'));
+    expect((await run({ confirm })).text).toBe('Both saved');
+    expect(JSON.stringify(records()).match(/"new/g)).toHaveLength(2);
+  });
+
+  test('helpers that never finish cannot use up the day', async () => {
+    mockModel.mockImplementation(async ({ job, contents }) => (job === 'think' || contents.length > 30
+      ? calls(['list_categories', {}])
+      : calls(...Array(6).fill(['ask_helper', { helper: 'savings_coach', task: 'x' }]))));
+    await expect(run()).rejects.toThrow('AI: failed');
+    expect(mockModel.mock.calls.length).toBeLessThanOrEqual(16);
   });
 
   test('it ends, also when the model never stops calling tools', async () => {
@@ -218,6 +302,22 @@ describe('chat', () => {
     await click('Send');
     expect(document.body.textContent).toContain('Second answer');
     expect(mockModel.mock.calls[2][0].contents).toHaveLength(3);
+  });
+
+  test('a chart is drawn, kept with the chat, and there again when the chat is opened', async () => {
+    mockModel
+      .mockResolvedValueOnce(calls(['summarize_transactions', { ...june, group_by: 'month' }]))
+      .mockResolvedValueOnce(calls(['show_chart', { title: 'By month', result_id: 'r1', value: 'both' }], ['suggest_next', { questions: ['And May?'] }]))
+      .mockResolvedValueOnce(text('That was June'));
+    await click('Compare this month with last month');
+    const check = () => ['By month', 'Jun 2026', '₹9,150.3', '₹50,000', 'And May?'].forEach((t) => expect(document.body.textContent).toContain(t));
+    check();
+    await click('New chat');
+    expect(document.body.textContent).not.toContain('By month');
+    await click('Past chats');
+    await act(async () => [...document.querySelectorAll('[role=button]')].find((b) => b.textContent.startsWith('Compare this month')).click());
+    await settle();
+    check();
   });
 
   test('a failure is shown with its reason, and the question can be sent again', async () => {

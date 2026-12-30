@@ -9,8 +9,14 @@ import { getAuth } from 'firebase-admin/auth';
 
 const PROJECT_ID = 'aadhyayavyaya';
 const GOOGLE = 'https://generativelanguage.googleapis.com';
-// Names that always point to a current model, so that a retired model does not stop the assistant again.
-const MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+// Which models do which job, the first choice first. When one is retired, busy or used up, the next one answers.
+// On Google's free plan the lite models allow many more questions a day, so the chat itself runs on them.
+// The "-latest" names always point to a current model, so that a retired one does not stop the assistant again.
+const MODELS = {
+  chat: ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest'],
+  think: ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'],
+};
+const LIST_AGE = 10 * 60 * 1000;
 const MAX_BODY = 400_000;
 const TIME_LIMIT = 50_000; // Netlify ends a function after 60 seconds
 
@@ -38,65 +44,97 @@ const codeFor = (status) => {
   return 'failed';
 };
 
-export const createHandler = ({ verify = verifyUser, env = process.env, fetchGemini = fetch } = {}) => async (request) => {
-  if (request.method === 'OPTIONS') return reply(204);
-  // Tells whether a key is set, and nothing about it.
-  if (request.method === 'GET') return reply(200, { ready: Boolean(env.GEMINI_API_KEY) });
-  if (request.method !== 'POST') return reply(405, { error: 'failed' });
+const baseOf = (env) => (env.GOOGLE_GEMINI_BASE_URL || GOOGLE).replace(/\/+$/, '');
 
+/** The models that this key can use, and which of them do the work. It costs nothing at Google. */
+const listModels = async (env, fetchGemini) => {
   try {
-    await verify(request);
+    const response = await fetchGemini(`${baseOf(env)}/v1beta/models?pageSize=1000`, {
+      headers: { 'x-goog-api-key': env.GEMINI_API_KEY },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return { ready: true, error: codeFor(response.status) };
+    const { models = [] } = await response.json();
+    const names = models
+      .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+      .map((m) => m.name.replace(/^models\//, ''));
+    const pick = (job) => MODELS[job].find((name) => names.includes(name)) || null;
+    return { ready: true, chat: pick('chat'), think: pick('think'), models: names };
   } catch (error) {
-    return reply(401, { error: 'sign_in' });
+    return { ready: true, error: 'busy' };
   }
-  if (!env.GEMINI_API_KEY) return reply(503, { error: 'no_key' });
+};
 
-  let body;
-  try {
-    const text = await request.text();
-    if (text.length > MAX_BODY) return reply(413, { error: 'too_long' });
-    body = JSON.parse(text);
-  } catch (error) {
-    return reply(400, { error: 'failed' });
-  }
-  if (!body || !Array.isArray(body.contents) || !body.contents.length) return reply(400, { error: 'failed' });
-
-  const payload = JSON.stringify({
-    contents: body.contents,
-    ...(body.systemInstruction && { systemInstruction: body.systemInstruction }),
-    ...(body.tools && { tools: body.tools }),
-    ...(body.toolConfig && { toolConfig: body.toolConfig }),
-    generationConfig: { maxOutputTokens: 8192 },
-  });
-  const base = (env.GOOGLE_GEMINI_BASE_URL || GOOGLE).replace(/\/+$/, '');
-  const signal = AbortSignal.timeout(TIME_LIMIT);
-
-  let code = 'busy';
-  for (const model of MODELS) {
-    try {
-      const response = await fetchGemini(`${base}/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-        body: payload,
-        signal,
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const candidate = data.candidates?.[0];
-        return reply(200, { content: candidate?.content || null, finishReason: candidate?.finishReason || null });
-      }
-      const problem = await response.json().catch(() => null);
-      console.error('Gemini answered', model, response.status, problem?.error?.status, problem?.error?.message);
-      code = codeFor(response.status);
-      // The other model has its own limits, but the same key and the same request.
-      if (![404, 429].includes(response.status) && response.status < 500) break;
-    } catch (error) {
-      console.error('Gemini did not answer', model, error.name);
-      code = 'busy';
-      if (signal.aborted) break;
+export const createHandler = ({ verify = verifyUser, env = process.env, fetchGemini = fetch } = {}) => {
+  let list = null;
+  return async (request) => {
+    if (request.method === 'OPTIONS') return reply(204);
+    // Tells whether a key is set and, with ?models, what it can use. Nothing about the key itself.
+    if (request.method === 'GET') {
+      if (!env.GEMINI_API_KEY) return reply(200, { ready: false });
+      if (!new URL(request.url).searchParams.has('models')) return reply(200, { ready: true });
+      if (!list || Date.now() - list.at > LIST_AGE) list = { at: Date.now(), answer: await listModels(env, fetchGemini) };
+      return reply(200, list.answer);
     }
-  }
-  return reply(502, { error: code });
+    if (request.method !== 'POST') return reply(405, { error: 'failed' });
+
+    try {
+      await verify(request);
+    } catch (error) {
+      return reply(401, { error: 'sign_in' });
+    }
+    if (!env.GEMINI_API_KEY) return reply(503, { error: 'no_key' });
+
+    let body;
+    try {
+      const text = await request.text();
+      if (text.length > MAX_BODY) return reply(413, { error: 'too_long' });
+      body = JSON.parse(text);
+    } catch (error) {
+      return reply(400, { error: 'failed' });
+    }
+    if (!body || !Array.isArray(body.contents) || !body.contents.length) return reply(400, { error: 'failed' });
+
+    const payload = JSON.stringify({
+      contents: body.contents,
+      ...(body.systemInstruction && { systemInstruction: body.systemInstruction }),
+      ...(body.tools && { tools: body.tools }),
+      ...(body.toolConfig && { toolConfig: body.toolConfig }),
+      generationConfig: { maxOutputTokens: 8192 },
+    });
+    const base = baseOf(env);
+    // One question stays with the model that began it, as far as possible: models sign their own steps.
+    const wanted = body.job === 'think' ? MODELS.think : MODELS.chat;
+    const models = wanted.includes(body.model) ? [body.model, ...wanted.filter((name) => name !== body.model)] : wanted;
+    const signal = AbortSignal.timeout(TIME_LIMIT);
+
+    let code = 'busy';
+    for (const model of models) {
+      try {
+        const response = await fetchGemini(`${base}/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+          body: payload,
+          signal,
+        });
+        if (response.ok) {
+          const data = await response.json();
+          const candidate = data.candidates?.[0];
+          return reply(200, { content: candidate?.content || null, finishReason: candidate?.finishReason || null, model });
+        }
+        const problem = await response.json().catch(() => null);
+        console.error('Gemini answered', model, response.status, problem?.error?.status, problem?.error?.message);
+        code = codeFor(response.status);
+        // The other model has its own limits, but the same key and the same request.
+        if (![404, 429].includes(response.status) && response.status < 500) break;
+      } catch (error) {
+        console.error('Gemini did not answer', model, error.name);
+        code = 'busy';
+        if (signal.aborted) break;
+      }
+    }
+    return reply(502, { error: code });
+  };
 };
 
 export default createHandler();

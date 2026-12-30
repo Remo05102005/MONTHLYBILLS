@@ -7,9 +7,11 @@ import { withTimeLimit } from '../firebase/widget';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
 
 // What the assistant can do. Each tool has a description for the model, which picks by itself.
-//   run(args)      reads, and may run freely
-//   prepare(args)  checks a change and returns { title, lines, done, save }; the app saves it only after a yes
+//   run(args, context)  reads, and may run freely
+//   prepare(args)       checks a change and returns { title, lines, done, save }; the app saves it only after a yes
 // There is no tool that deletes, on purpose.
+// The model sees totals and a few records, never all of them. What was found stays in the app under a result_id,
+// and the tools in outputs.js show it from there.
 
 const INCOME_CATEGORIES = ['Salary', 'Others'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -74,6 +76,15 @@ const describe = (t) => [
   { label: 'Date', value: format(new Date(t.date), 'd MMM yyyy') },
   ...(t.description ? [{ label: 'Note', value: t.description }] : []),
 ];
+
+// One record as show_records shows it.
+const shown = (t) => ({
+  date: format(new Date(t.date), 'yyyy-MM-dd'),
+  name: t.subCategory ? `${t.category} - ${t.subCategory}` : t.category || 'Others',
+  amount: amountOf(t),
+  income: isIncome(t),
+  note: toText(t.description, 200),
+});
 
 export default function makeTools({ uid, onChange = () => {}, now = () => new Date() }) {
   const load = async (args) => {
@@ -140,13 +151,13 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
           required: ['start_date', 'end_date'],
         },
       },
-      run: async (args) => {
+      run: async (args, context) => {
         const list = await load(args);
         const income = total(list.filter(isIncome));
         const expenses = total(list.filter((t) => !isIncome(t)));
         const result = { expenses, income, income_minus_expenses: round(income - expenses), count: list.length };
         const nameOf = GROUPS[args.group_by];
-        if (!nameOf) return result;
+        if (!nameOf) return { result_id: context.keep({ ...result }), ...result };
         const groups = {};
         list.forEach((t) => {
           const name = nameOf(t);
@@ -158,7 +169,12 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         const sorted = Object.values(groups)
           .map((g) => ({ ...g, expenses: round(g.expenses), income: round(g.income) }))
           .sort((a, b) => (byTime ? a.name.localeCompare(b.name) : b.expenses + b.income - a.expenses - a.income));
-        return { ...result, groups: sorted.slice(0, 100), ...(sorted.length > 100 && { groups_left_out: sorted.length - 100 }) };
+        return {
+          result_id: context.keep({ ...result, groups: sorted }),
+          ...result,
+          groups: sorted.slice(0, 40),
+          ...(sorted.length > 40 && { groups_left_out: sorted.length - 40 }),
+        };
       },
     },
     {
@@ -174,12 +190,12 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
             min_amount: { type: 'number' },
             max_amount: { type: 'number' },
             sort: { type: 'string', enum: ['newest', 'oldest', 'largest', 'smallest'] },
-            limit: { type: 'integer', description: 'How many to return, 1 to 50. 20 if left out' },
+            limit: { type: 'integer', description: 'How many to read yourself, 1 to 25. 10 if left out. show_records can show the person more' },
           },
           required: ['start_date', 'end_date'],
         },
       },
-      run: async (args) => {
+      run: async (args, context) => {
         const orders = {
           newest: (a, b) => new Date(b.date) - new Date(a.date),
           oldest: (a, b) => new Date(a.date) - new Date(b.date),
@@ -189,8 +205,9 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         const list = (await load(args))
           .filter((t) => (args.min_amount == null || amountOf(t) >= args.min_amount) && (args.max_amount == null || amountOf(t) <= args.max_amount))
           .sort(orders[args.sort] || orders.newest);
-        const limit = Math.min(50, Math.max(1, Math.floor(Number(args.limit)) || 20));
+        const limit = Math.min(25, Math.max(1, Math.floor(Number(args.limit)) || 10));
         return {
+          result_id: context.keep({ count: list.length, records: list.map(shown) }),
           found: list.length,
           total_of_all_found: { expenses: total(list.filter((t) => !isIncome(t))), income: total(list.filter(isIncome)) },
           records: list.slice(0, limit).map((t) => ({
