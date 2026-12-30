@@ -1,4 +1,4 @@
-import { endOfMonth, format, isSameMonth, isValid, startOfDay } from 'date-fns';
+import { differenceInCalendarDays, endOfMonth, format, isSameMonth, isValid, startOfDay } from 'date-fns';
 import { expenseCategories } from '../constants/categories';
 
 // The sums behind "Budget & bills". Plain functions: nothing here reads or writes the database.
@@ -83,6 +83,28 @@ export const billsOfMonth = (plan, transactions, month, today = new Date()) =>
       late: !payment && due < startOfDay(today),
     };
   });
+
+const SOON = 3; // days ahead that a bill is worth a reminder
+
+const daysUntil = (bill, today) => differenceInCalendarDays(bill.due, today);
+
+/** "was due 5 Dec", "due today", "due in 2 days" or, further away, "due 28 Dec". */
+export const dueText = (bill, today = new Date()) => {
+  const days = daysUntil(bill, today);
+  if (days < 0) return `was due ${format(bill.due, 'd MMM')}`;
+  if (days === 0) return 'due today';
+  if (days === 1) return 'due tomorrow';
+  return days <= SOON ? `due in ${days} days` : `due ${format(bill.due, 'd MMM')}`;
+};
+
+/** The unpaid bills in two groups: those to be reminded of now (late, or due within days) and those for later. */
+export const billReminders = (bills, today = new Date()) => {
+  const unpaid = bills.filter((b) => !b.paid);
+  return {
+    now: unpaid.filter((b) => daysUntil(b, today) <= SOON),
+    later: unpaid.filter((b) => daysUntil(b, today) > SOON),
+  };
+};
 
 export const perDay = ({ perDay: amount, daysLeft }) =>
   `about ₹${Math.floor(amount).toLocaleString('en-IN')} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`;

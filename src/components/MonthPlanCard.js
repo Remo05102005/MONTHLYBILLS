@@ -5,14 +5,15 @@ import { Card, CardActionArea, Typography } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import { getPlan } from '../firebase/plan';
 import useOnReturn from '../hooks/useOnReturn';
-import { billsOfMonth, budgetProgress, hasBudget, perDay } from '../utils/monthPlan';
+import { billReminders, billsOfMonth, budgetProgress, dueText, hasBudget, perDay, rupees } from '../utils/monthPlan';
 import BudgetBar from './BudgetBar';
 
 /**
- * The budget and the unpaid bills of the month on Home. Shows nothing until the person has set one up, and nothing
- * when it cannot load: Home works without it.
+ * The budget and the unpaid bills of the month on Home, first the ones that are late or due soon. Shows nothing until the person has set one up, and nothing
+ * when it cannot load: Home works without it. `ready` is false until the expenses of the month are there, because
+ * before that every paid bill would look unpaid.
  */
-export default function MonthPlanCard({ transactions, month }) {
+export default function MonthPlanCard({ transactions, month, ready }) {
   const { currentUser } = useAuth();
   const uid = currentUser?.uid;
   const navigate = useNavigate();
@@ -32,14 +33,14 @@ export default function MonthPlanCard({ transactions, month }) {
   const shown = useMemo(() => {
     if (!plan) return null;
     const { total, categories } = budgetProgress(plan, transactions, month);
-    const unpaid = isSameMonth(month, new Date()) ? billsOfMonth(plan, transactions, month).filter((b) => !b.paid) : [];
+    const bills = billReminders(ready && isSameMonth(month, new Date()) ? billsOfMonth(plan, transactions, month) : []);
     // Without a total, the limit that is nearest to its end says the most.
     const nearest = [...categories].sort((a, b) => b.spent / b.limit - a.spent / a.limit)[0];
-    return { total, nearest, unpaid, over: categories.filter((c) => c.state === 'over') };
-  }, [plan, transactions, month]);
+    return { total, nearest, bills, over: categories.filter((c) => c.state === 'over') };
+  }, [plan, transactions, month, ready]);
 
-  if (!shown || (!hasBudget(plan) && !shown.unpaid.length)) return null;
-  const { total, nearest, unpaid, over } = shown;
+  if (!shown || (!hasBudget(plan) && !shown.bills.now.length && !shown.bills.later.length)) return null;
+  const { total, nearest, bills: { now, later }, over } = shown;
 
   return (
     <Card sx={{ mt: 3, borderRadius: 3 }}>
@@ -51,9 +52,14 @@ export default function MonthPlanCard({ transactions, month }) {
             Over the limit: {over.map((c) => c.name).join(', ')}
           </Typography>
         )}
-        {unpaid.length > 0 && (
-          <Typography variant="body2" sx={{ mt: total || nearest ? 1 : 0 }}>
-            {unpaid.length} {unpaid.length === 1 ? 'bill' : 'bills'} to pay: {unpaid.map((b) => b.name).join(', ')}
+        {now.map((bill, i) => (
+          <Typography key={bill.id} variant="body2" color={bill.late ? 'error.main' : 'text.primary'} sx={{ fontWeight: 600, overflowWrap: 'anywhere', mt: i === 0 && (total || nearest) ? 1 : 0 }}>
+            {bill.name}{bill.amount > 0 && ` ${rupees(bill.amount)}`}, {dueText(bill)}
+          </Typography>
+        ))}
+        {later.length > 0 && (
+          <Typography variant="body2" sx={{ overflowWrap: 'anywhere', mt: !now.length && (total || nearest) ? 1 : 0 }}>
+            {later.length} {now.length > 0 && 'more '}{later.length === 1 ? 'bill' : 'bills'} to pay this month: {later.map((b) => b.name).join(', ')}
           </Typography>
         )}
       </CardActionArea>
