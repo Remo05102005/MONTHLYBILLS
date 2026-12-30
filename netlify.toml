@@ -1,7 +1,11 @@
 [build]
   # Build command
   # Settings that begin with REACT_APP_ would be built into the public site. The app needs none of them.
-  command = "unset $(env | grep -o '^REACT_APP_[A-Za-z0-9_]*'); npm run build"
+  # build.txt names the commit that is live; the script below reads it.
+  command = "unset $(env | grep -o '^REACT_APP_[A-Za-z0-9_]*'); npm run build && echo $COMMIT_REF > build/build.txt"
+
+  # Skips builds that cannot change the live site, so that real updates do not wait for them
+  ignore = "./scripts/netlify-skip-build.sh"
   
   # Directory to publish
   publish = "build"
@@ -9,6 +13,8 @@
   # Node.js version
   [build.environment]
     NODE_VERSION = "18"
+    # A quicker build. GitHub still checks the code style on every pull request.
+    DISABLE_ESLINT_PLUGIN = "true"
 
 # Redirect rules for React Router
 [[redirects]]
