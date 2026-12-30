@@ -74,6 +74,17 @@ const tell = (describe, value) => {
   }
 };
 
+/** The arguments with the person's edits: { amount: 60 }, or { 'records.1.amount': 60 } inside a list. */
+const withEdits = (args, edits) => {
+  const edited = JSON.parse(JSON.stringify(args)); // older phones have no structuredClone
+  Object.entries(edits).forEach(([path, value]) => {
+    const keys = path.split('.');
+    const last = keys.pop();
+    keys.reduce((node, key) => node[key], edited)[last] = value;
+  });
+  return edited;
+};
+
 /** Runs one tool, and tells the person what is being done and what came out: onStep({ id, label, detail, found, state }). */
 const runTool = async (tool, args, context, { confirm, onStep, position }) => {
   if (tool.plan) {
@@ -108,7 +119,7 @@ const applyTool = async (tool, args, context, { confirm, onSaving, position }) =
     let edited = null;
     // The person's own corrections go through the same checks. A wrong one throws, and the card says why.
     const revise = async (edits) => {
-      const revised = await tool.prepare({ ...args, ...edits });
+      const revised = await tool.prepare(withEdits(args, edits));
       change = revised;
       edited = edits;
     };

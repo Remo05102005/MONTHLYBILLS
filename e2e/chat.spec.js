@@ -18,11 +18,15 @@ const model = async (page, { wait = 0 } = {}) => {
     if (last.text === 'Add milk') parts = call('add_transaction', { type: 'expense', amount: 50, category: 'Milk' });
     if (last.functionResponse?.response.their_words === 'it was 60') parts = call('add_transaction', { type: 'expense', amount: 60, category: 'Milk' });
     const plan = (...states) => ({ functionCall: { name: 'plan_work', args: { steps: ['Look at last month', 'Add the petrol'].map((task, i) => ({ task, state: states[i] })) } } });
+    if (last.text === 'Add two') parts = call('add_transactions', { records: [{ type: 'expense', amount: 50, category: 'Milk' }, { type: 'expense', amount: 70, category: 'Eggs' }] });
     if (last.text === 'Do both') parts = [plan('open', 'open'), ...call('list_categories', {})];
     if (last.functionResponse?.name === 'plan_work' && last.functionResponse.response.open.length === 2) parts = [plan('done', 'open'), ...call('add_transaction', { type: 'expense', amount: 500, category: 'Petrol', subcategory: 'Bike' })];
     if (last.text === 'No, my to-dos') parts = [{ text: 'You have no to-dos. Do you want to add one?' }];
     if (last.text === 'Look into it') parts = [{ text: "I'm looking into it." }];
-    if (last.text?.includes('DONE') && contents[contents.length - 2].parts[0].text.includes('looking')) parts = call('list_todos', {});
+    if (last.text?.includes('DONE') && contents[contents.length - 2].parts[0].text.includes('looking')) parts = call('list_categories', {});
+    if (last.text === 'Milk 50 and petrol 500') {
+      parts = call('add_transactions', { records: [{ type: 'expense', amount: 50, category: 'Milk' }, { type: 'expense', amount: 500, category: 'Petrol', subcategory: 'Bike', note: 'full tank on the way to work' }] });
+    }
     if (last.functionResponse?.response.result_id) parts = call('show_chart', { title: 'By category', result_id: last.functionResponse.response.result_id });
     await route.fulfill({ headers: cors, json: { content: { role: 'model', parts }, finishReason: 'STOP', model: 'pretend' } });
   });
@@ -104,7 +108,20 @@ test('it does not stop at a promise', async ({ page }) => {
   await ask(page, 'Look into it');
   await expect(page.getByText('That is all.')).toBeVisible();
   await page.getByRole('button', { name: /^1 step in/ }).click();
-  await expect(page.getByText('Checking your to-dos')).toBeVisible();
+  await expect(page.getByText('Checking your categories')).toBeVisible();
+});
+
+test('several expenses are saved with one tap', async ({ page }, info) => {
+  await open(page, await newAccount());
+  await ask(page, 'Milk 50 and petrol 500');
+  const card = page.getByRole('group', { name: 'Add these 2 records?' });
+  await expect(card).toContainText('₹550');
+  await page.screenshot({ path: info.outputPath('several.png') });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('That is all.')).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByText('₹550').first()).toBeVisible();
 });
 
 test('after Not right it asks what to change, and shows the new version', async ({ page }, info) => {
@@ -161,4 +178,19 @@ test('a plan is shown as a checklist, and the record can be edited before it is 
   await page.goto('/');
   await expect(page.getByText('₹650').first()).toBeVisible();
   await expect(page.getByText('Fruits').first()).toBeVisible();
+});
+
+test('one record of a list can be edited before all are saved', async ({ page }, info) => {
+  await open(page, await newAccount());
+  await ask(page, 'Add two');
+  const card = page.getByRole('group', { name: 'Add these 2 records?' });
+  await card.getByRole('button', { name: 'Edit' }).click();
+  await card.getByRole('button', { name: /Eggs/ }).click();
+  await card.getByLabel('Amount').fill('85');
+  await page.screenshot({ path: info.outputPath('list.png') });
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByText('₹85').first()).toBeVisible();
+  await expect(page.getByText('₹50').first()).toBeVisible();
 });
