@@ -1,9 +1,16 @@
 package com.remo.aadhayavyaya.widget
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.PointF
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
@@ -19,6 +26,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** The app that shows the web app, with a small page in its place (FakeServer), and the window that updates it. */
 class AppTest : PhoneTest() {
@@ -104,6 +112,65 @@ class AppTest : PhoneTest() {
         waitFor("the list is closed") { screen.hasWindowFocus() }
         screen.js("copy()")
         screen.waitForJs("document.title === 'copied'")
+    }
+
+    /** The assistant's photo button. The gallery itself belongs to Android, so its answer is made here. */
+    @Test
+    fun aPickedPhotoReachesThePage() {
+        assumeTrue(fits && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+        val photo = app.contentResolver.insert(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "bill-${SystemClock.uptimeMillis()}.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            },
+        )!!
+        app.contentResolver.openOutputStream(photo)!!.use {
+            Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        val asked = AtomicReference<Intent?>()
+        var answer: Uri? = photo
+        val gallery = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_GET_CONTENT) return null
+                asked.set(intent)
+                return answer?.let { Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(it)) }
+                    ?: Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
+        }
+        instrumentation.addMonitor(gallery)
+        try {
+            startServer()
+            val screen = open<AppActivity>()
+            screen.waitForPage("/")
+            screen.js(
+                """
+                window.pick = document.createElement('input');
+                pick.type = 'file';
+                pick.accept = 'image/*';
+                pick.onchange = () => {
+                  const image = new Image();
+                  image.onload = () => { document.title = 'photo ' + image.naturalWidth + ' ' + image.naturalHeight; };
+                  image.src = URL.createObjectURL(pick.files[0]);
+                };
+                document.body.append(pick);
+                """,
+            )
+            // Closed without a photo, the button has to work again.
+            answer = null
+            screen.touchPage()
+            screen.js("pick.click()")
+            waitFor("the gallery is asked for") { asked.getAndSet(null) != null }
+            answer = photo
+            SystemClock.sleep(1000)
+            screen.touchPage()
+            screen.js("pick.click()")
+            screen.waitForJs("document.title === 'photo 300 400'")
+            assertEquals("image/*", asked.get()?.type)
+        } finally {
+            instrumentation.removeMonitor(gallery)
+            app.contentResolver.delete(photo, null, null)
+        }
     }
 
     @Test
