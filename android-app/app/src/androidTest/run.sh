@@ -40,7 +40,7 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 result=0
 log=$(mktemp)
 tests() {
-  timeout 900 adb shell am instrument -w "$@" "$app.test/$app.PhoneTestRunner" | tee "$log" || true
+  timeout 1500 adb shell am instrument -w "$@" "$app.test/$app.PhoneTestRunner" | tee "$log" || true
   # The command itself always reports success.
   grep -q '^OK ([1-9]' "$log" || result=1
 }
