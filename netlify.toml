@@ -1,7 +1,11 @@
 [build]
   # Build command
   # The old AI key is kept out of the public site, even while it is still set in Netlify
-  command = "env -u REACT_APP_GEMINI_API_KEY npm run build"
+  # build.txt names the commit that is live; the script below reads it
+  command = "env -u REACT_APP_GEMINI_API_KEY npm run build && echo $COMMIT_REF > build/build.txt"
+
+  # Skips builds that cannot change the live site, so that real updates do not wait for them
+  ignore = "./scripts/netlify-skip-build.sh"
   
   # Directory to publish
   publish = "build"
@@ -9,6 +13,9 @@
   # Node.js version
   [build.environment]
     NODE_VERSION = "18"
+    # Quicker builds. GitHub still checks the code on every pull request.
+    GENERATE_SOURCEMAP = "false"
+    DISABLE_ESLINT_PLUGIN = "true"
 
 # Redirect rules for React Router
 [[redirects]]
