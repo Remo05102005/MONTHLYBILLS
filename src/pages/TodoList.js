@@ -1,1057 +1,217 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useSelector, useDispatch } from 'react-redux';
-import { useLocation } from 'react-router-dom';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import {
-  Box,
-  Typography,
-  IconButton,
-  Checkbox,
-  Fab,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Button,
-  Snackbar,
-  Alert,
-  Chip,
-  Card,
-  CardContent,
-  Grid,
-  useTheme,
-  useMediaQuery,
-  Tabs,
-  Tab,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  InputAdornment,
-  SwipeableDrawer,
-  Badge,
-  LinearProgress,
-  Tooltip,
-  Skeleton,
-  FormControlLabel,
+  Alert, Box, Button, Card, Checkbox, Chip, InputAdornment, List, ListItem, ListItemButton, ListItemText,
+  Skeleton, Snackbar, TextField, Typography,
 } from '@mui/material';
-import {
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  Search as SearchIcon,
-  FilterList as FilterIcon,
-  PriorityHigh as PriorityHighIcon,
-  LowPriority as LowPriorityIcon,
-  CheckCircle as CheckCircleIcon,
-  RadioButtonUnchecked as UncheckedIcon,
-  Today as TodayIcon,
-  DateRange as DateRangeIcon,
-  Category as CategoryIcon,
-} from '@mui/icons-material';
-import { fetchTodos, addTodoAsync, updateTodoAsync, deleteTodoAsync, cleanupSubscription } from '../store/todoSlice';
+import { Search as SearchIcon } from '@mui/icons-material';
+import { addTodoAsync, cleanupSubscription, deleteTodoAsync, fetchTodos, updateTodoAsync } from '../store/todoSlice';
 import { auth } from '../firebase/config';
-import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { format, addHours, addDays, startOfHour, addMinutes } from 'date-fns';
+import useSaving from '../hooks/useSaving';
+import TodoDialog from '../components/TodoDialog';
+import WaitingNote from '../components/WaitingNote';
+import { categoryLabel, dueOf, dueText, splitTodos } from '../utils/todoList';
 
-// Helper functions for quick time selection
-const getQuickTimeOptions = () => {
-  const now = new Date();
+const PAGE = 20;
+const SEARCH_FROM = 8; // a shorter list is seen at a glance
 
-  return [
-    {
-      label: 'Next hour :00',
-      time: addMinutes(addHours(startOfHour(now), 1), 0)
-    },
-    {
-      label: 'Next hour :30',
-      time: addMinutes(addHours(startOfHour(now), 1), 30)
-    },
-    {
-      label: 'Tomorrow :00',
-      time: (() => {
-        const tomorrow = addDays(now, 1);
-        return new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate(), 0, 0);
-      })()
-    },
-    {
-      label: 'Tomorrow :30',
-      time: (() => {
-        const tomorrow = addDays(now, 1);
-        return new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate(), 0, 30);
-      })()
-    },
-    {
-      label: 'End of day',
-      time: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
-    }
-  ];
-};
-
-const snapToHalfHour = (date) => {
-  const minutes = date.getMinutes();
-  if (minutes < 15) {
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), 0);
-  } else if (minutes < 45) {
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), 30);
-  } else {
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours() + 1, 0);
-  }
-};
+const TodoRow = memo(({ todo, onToggle, onOpen }) => {
+  const due = dueOf(todo);
+  const isLate = due && !todo.completed && due < new Date();
+  const title = todo.title || 'No title';
+  return (
+    <ListItem disablePadding divider>
+      <Checkbox
+        checked={!!todo.completed} onChange={() => onToggle(todo)} sx={{ p: 1.5 }}
+        inputProps={{ 'aria-label': `${title}: done` }}
+      />
+      <ListItemButton onClick={() => onOpen(todo)} sx={{ pl: 0.5, minWidth: 0 }}>
+        <ListItemText
+          primary={title}
+          primaryTypographyProps={{
+            sx: { overflowWrap: 'anywhere', ...(todo.completed && { textDecoration: 'line-through', color: 'text.secondary' }) },
+          }}
+          secondary={(due || todo.category || todo.description) ? (
+            <>
+              {due && (
+                <Box component="span" sx={{ color: isLate ? 'error.main' : undefined, fontWeight: isLate ? 600 : undefined }}>
+                  {isLate ? 'Late: ' : ''}{dueText(due)}
+                </Box>
+              )}
+              {due && todo.category ? ' · ' : ''}
+              {todo.category ? categoryLabel(todo.category) : ''}
+              {todo.description && (
+                <Box
+                  component="span"
+                  sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}
+                >
+                  {todo.description}
+                </Box>
+              )}
+            </>
+          ) : null}
+        />
+      </ListItemButton>
+    </ListItem>
+  );
+});
 
 const TodoList = () => {
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const dispatch = useDispatch();
-  const location = useLocation();
-  const { todos, loading, error: reduxError } = useSelector(state => state.todos);
+  const { todos, loaded } = useSelector((state) => state.todos);
+  const { save, waiting } = useSaving();
 
-  // State management
-  const [activeTab, setActiveTab] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterPriority, setFilterPriority] = useState('all');
-  const [filterCategory, setFilterCategory] = useState('all');
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [editingTodo, setEditingTodo] = useState(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [todoToDelete, setTodoToDelete] = useState(null);
-  const [success, setSuccess] = useState(null);
-  const [localError, setLocalError] = useState(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
-
-  // Refs for mobile interactions
-  const listRef = useRef(null);
-  const pullRefreshRef = useRef(null);
-
-  // Form data - simplified
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    completed: false,
-    category: 'personal',
-    dueDate: null,
-  });
-
-  // Online/offline detection
-  useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
-
-  // Pull-to-refresh functionality
-  const handlePullRefresh = useCallback(async () => {
-    if (!isOnline) return;
-
-    setRefreshing(true);
-    try {
-      await dispatch(fetchTodos());
-      setSuccess('Todos refreshed successfully!');
-    } catch (err) {
-      setLocalError('Failed to refresh todos. Please try again.');
-      console.error('Error refreshing todos:', err);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [dispatch, isOnline]);
-
-
+  const [newTitle, setNewTitle] = useState('');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
+  const [openId, setOpenId] = useState(null);
+  const [showDone, setShowDone] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const [doneLimit, setDoneLimit] = useState(PAGE);
+  const [message, setMessage] = useState(null); // { text, isError, undo }
 
   useEffect(() => {
-    if (auth.currentUser) {
-      dispatch(fetchTodos());
-    }
-
-    // Cleanup subscription on unmount
-    return () => {
-      dispatch(cleanupSubscription());
-    };
+    if (auth.currentUser) dispatch(fetchTodos());
+    return () => { dispatch(cleanupSubscription()); };
   }, [dispatch]);
 
-  const handleOpenAddModal = (todo = null) => {
-    if (todo) {
-      setEditingTodo(todo);
-      setFormData({
-        title: todo.title || '',
-        description: todo.description || '',
-        completed: todo.completed || false,
-        category: todo.category || 'personal',
-        dueDate: todo.dueDate ? new Date(todo.dueDate) : null,
-      });
-    } else {
-      setEditingTodo(null);
-      setFormData({
-        title: '',
-        description: '',
-        completed: false,
-        category: 'personal',
-        dueDate: null,
-      });
-    }
-    setIsAddModalOpen(true);
+  const usedCategories = useMemo(() => [...new Set(todos.map((t) => t.category).filter(Boolean))].sort(), [todos]);
+  // The chosen category can go away with its last task
+  const activeCategory = usedCategories.includes(category) ? category : '';
+  const { open, done } = useMemo(
+    () => splitTodos(todos, { search, category: activeCategory }),
+    [todos, search, activeCategory],
+  );
+  const lateCount = todos.filter((t) => !t.completed && dueOf(t) && dueOf(t) < new Date()).length;
+  const openCount = todos.filter((t) => !t.completed).length;
+  const isFiltered = !!(search.trim() || activeCategory);
+  const openTodo = todos.find((t) => t.id === openId);
+
+  const change = useCallback((id, changes, failed) => save(
+    dispatch(updateTodoAsync({ id, todo: { ...changes, updatedAt: new Date().toISOString() } })).unwrap(),
+    () => setMessage({ text: failed, isError: true }),
+  ), [dispatch, save]);
+
+  const handleToggle = useCallback((todo) => {
+    const completed = !todo.completed;
+    change(todo.id, { completed }, 'Not changed. Please try again.');
+    setMessage(completed
+      ? { text: 'Done', undo: () => { change(todo.id, { completed: false }, 'Not changed. Please try again.'); setMessage(null); } }
+      : null);
+  }, [change]);
+
+  const handleOpen = useCallback((todo) => setOpenId(todo.id), []);
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    const title = newTitle.trim();
+    if (!title) return;
+    const now = new Date().toISOString();
+    setNewTitle('');
+    setSearch('');
+    setCategory('');
+    save(
+      dispatch(addTodoAsync({ title, completed: false, createdAt: now, updatedAt: now })).unwrap(),
+      () => {
+        setNewTitle((typed) => typed || title);
+        setMessage({ text: 'Not added. Please try again.', isError: true });
+      },
+    );
   };
 
-  const handleCloseModal = () => {
-    setIsAddModalOpen(false);
-    setEditingTodo(null);
-    setFormData({
-      title: '',
-      description: '',
-      completed: false,
-      category: 'personal',
-      dueDate: null,
-    });
+  const handleSave = (changes) => {
+    setOpenId(null);
+    change(openTodo.id, changes, 'Not saved. Please try again.');
   };
 
-  const handleSaveTodo = async () => {
-    if (!formData.title.trim()) {
-      return;
-    }
-
-    const dueDate = formData.dueDate;
-    if (dueDate && isNaN(dueDate)) {
-      setLocalError('Finish the deadline or clear it');
-      return;
-    }
-
-    const todoData = {
-      ...formData,
-      // The database keeps only text and numbers: a Date object was dropped without a word.
-      dueDate: dueDate ? dueDate.toISOString() : null,
-      title: formData.title.trim(),
-      description: formData.description.trim(),
-      createdAt: editingTodo?.createdAt ? editingTodo.createdAt : new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    try {
-      // Save/Update todo in realtime database
-      if (editingTodo) {
-        await dispatch(updateTodoAsync({ id: editingTodo.id, todo: todoData })).unwrap();
-      } else {
-        await dispatch(addTodoAsync(todoData)).unwrap();
-      }
-
-      setSuccess(editingTodo ? 'Todo updated successfully!' : 'Todo added successfully!');
-      handleCloseModal();
-    } catch (err) {
-      console.error('Error saving todo:', err);
-      setLocalError('Not saved. Check your internet and try again.');
-    }
+  const handleDelete = () => {
+    setOpenId(null);
+    save(
+      dispatch(deleteTodoAsync(openTodo.id)).unwrap(),
+      () => setMessage({ text: 'Not deleted. Please try again.', isError: true }),
+    );
   };
 
-  const handleToggleComplete = async (todo) => {
-    const newCompleted = !todo.completed;
-
-    try {
-      await dispatch(updateTodoAsync({
-        id: todo.id,
-        todo: { completed: newCompleted, updatedAt: new Date().toISOString() },
-      })).unwrap();
-    } catch (err) {
-      console.error('Error updating todo:', err);
-      setLocalError('Not changed. Check your internet and try again.');
-    }
-  };
-
-  const handleDeleteTodo = async () => {
-    if (todoToDelete) {
-      try {
-        await dispatch(deleteTodoAsync(todoToDelete.id)).unwrap();
-        setSuccess('Todo deleted successfully!');
-        setDeleteDialogOpen(false);
-        setTodoToDelete(null);
-      } catch (err) {
-        console.error('Error deleting todo:', err);
-        setLocalError('Not deleted. Check your internet and try again.');
-      }
-    }
-  };
-
-  const handleCloseSnackbar = () => {
-    setSuccess(null);
-    setLocalError(null);
-  };
-
-  // Filter and search todos
-  const filteredTodos = todos.filter(todo => {
-    const matchesSearch = (todo.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         todo.description?.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesPriority = filterPriority === 'all' || todo.priority === filterPriority;
-    const matchesCategory = filterCategory === 'all' || todo.category === filterCategory;
-    return matchesSearch && matchesPriority && matchesCategory;
-  });
-
-  const pendingTodos = filteredTodos.filter(todo => !todo.completed);
-  const completedTodos = filteredTodos.filter(todo => todo.completed);
-
-  // Statistics
-  const totalTodos = todos.length;
-  const completedCount = todos.filter(todo => todo.completed).length;
-  const completionRate = totalTodos > 0 ? Math.round((completedCount / totalTodos) * 100) : 0;
-  const overdueTodos = pendingTodos.filter(todo =>
-    todo.dueDate && new Date(todo.dueDate) < new Date()
-  ).length;
-
-  const getPriorityColor = (priority) => {
-    switch (priority) {
-      case 'high': return 'error';
-      case 'medium': return 'warning';
-      case 'low': return 'success';
-      default: return 'default';
-    }
-  };
-
-  const getPriorityIcon = (priority) => {
-    switch (priority) {
-      case 'high': return <PriorityHighIcon />;
-      case 'low': return <LowPriorityIcon />;
-      default: return null;
-    }
-  };
-
-  // A function and not a component: declared in here, a component would be built anew on every key press.
-  const todoItem = (todo, isCompleted) => (
-    <Card
-      key={todo.id}
-      sx={{
-        mb: 2,
-        borderRadius: 2,
-        boxShadow: isMobile ? 1 : 2,
-        border: todo.dueDate && new Date(todo.dueDate) < new Date() && !isCompleted ? '2px solid #f44336' : 'none',
-        backgroundColor: isCompleted ? 'grey.50' : 'white',
-      }}
-    >
-      <CardContent sx={{ pb: '16px !important' }}>
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
-          <Checkbox
-            checked={!!todo.completed}
-            onChange={() => handleToggleComplete(todo)}
-            color="primary"
-            sx={{ mt: -0.5 }}
-          />
-
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography
-              variant="h6"
-              sx={{
-                fontWeight: 'medium',
-                textDecoration: isCompleted ? 'line-through' : 'none',
-                color: isCompleted ? 'text.secondary' : 'text.primary',
-                mb: 1,
-                fontSize: isMobile ? '1rem' : '1.25rem',
-              }}
-            >
-              {todo.title}
-            </Typography>
-
-            {todo.description && (
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{
-                  mb: 1,
-                  display: '-webkit-box',
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden',
-                }}
-              >
-                {todo.description}
-              </Typography>
-            )}
-
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-              {todo.category && (
-                <Chip
-                  label={
-                    todo.category === 'personal' ? '🏠 Personal' :
-                    todo.category === 'work' ? '💼 Work' :
-                    todo.category === 'shopping' ? '🛒 Shopping' :
-                    todo.category === 'health' ? '❤️ Health' : todo.category
-                  }
-                  size="small"
-                  variant="outlined"
-                  color="primary"
-                />
-              )}
-
-              {todo.dueDate && !isNaN(new Date(todo.dueDate)) && (
-                <Chip
-                  label={`📅 ${format(new Date(todo.dueDate), 'dd MMM, hh:mm a')}`}
-                  size="small"
-                  color={new Date(todo.dueDate) < new Date() && !isCompleted ? 'error' : 'default'}
-                  variant="outlined"
-                />
-              )}
-            </Box>
-          </Box>
-
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-            <Tooltip title="Edit">
-              <IconButton
-                size="small"
-                onClick={() => handleOpenAddModal(todo)}
-                sx={{ color: 'primary.main' }}
-              >
-                <EditIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Delete">
-              <IconButton
-                size="small"
-                onClick={() => {
-                  setTodoToDelete(todo);
-                  setDeleteDialogOpen(true);
-                }}
-                sx={{ color: 'error.main' }}
-              >
-                <DeleteIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        </Box>
-      </CardContent>
+  const rows = (list, count, showMore) => (
+    <Card>
+      <List disablePadding>
+        {list.slice(0, count).map((t) => <TodoRow key={t.id} todo={t} onToggle={handleToggle} onOpen={handleOpen} />)}
+      </List>
+      {list.length > count && <Button fullWidth onClick={showMore}>Show more ({list.length - count})</Button>}
     </Card>
   );
 
   return (
-    <Box sx={{
-      minHeight: '100vh',
-      backgroundColor: 'grey.50',
-      pb: isMobile ? 10 : 4
-    }}>
-      {/* Header */}
-      <Box sx={{
-        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-        color: 'white',
-        p: isMobile ? 3 : 4,
-        pb: isMobile ? 4 : 5
-      }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-          <Typography variant={isMobile ? "h4" : "h3"} sx={{ fontWeight: 'bold' }}>
-            📝 Todo List
+    <Box sx={{ maxWidth: 640, mx: 'auto', pb: 8 }}>
+      <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', mb: 2 }}>
+        <Typography variant="h5" component="h1">To-do</Typography>
+        {loaded && openCount > 0 && (
+          <Typography variant="body2" color="text.secondary">
+            {openCount} to do
+            {lateCount > 0 && <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}> · {lateCount} late</Box>}
           </Typography>
-          {/* Online/Offline Indicator */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box
-              sx={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                bgcolor: isOnline ? 'success.main' : 'error.main',
-                boxShadow: '0 0 8px rgba(255,255,255,0.5)'
-              }}
-            />
-            <Typography variant="caption" sx={{ opacity: 0.8 }}>
-              {isOnline ? 'Online' : 'Offline'}
-            </Typography>
-          </Box>
-        </Box>
-        <Typography variant="body1" sx={{ opacity: 0.9, mb: 3 }}>
-          Stay organized and never miss a task
-        </Typography>
-
-        {/* Stats Cards */}
-        <Grid container spacing={2}>
-          <Grid item xs={6} sm={3}>
-            <Card sx={{ bgcolor: 'rgba(255,255,255,0.1)', color: 'white' }}>
-              <CardContent sx={{ p: 2, textAlign: 'center' }}>
-                <Typography variant="h4" sx={{ fontWeight: 'bold' }}>
-                  {totalTodos}
-                </Typography>
-                <Typography variant="body2" sx={{ opacity: 0.8 }}>
-                  Total Tasks
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid item xs={6} sm={3}>
-            <Card sx={{ bgcolor: 'rgba(255,255,255,0.1)', color: 'white' }}>
-              <CardContent sx={{ p: 2, textAlign: 'center' }}>
-                <Typography variant="h4" sx={{ fontWeight: 'bold' }}>
-                  {completionRate}%
-                </Typography>
-                <Typography variant="body2" sx={{ opacity: 0.8 }}>
-                  Completed
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid item xs={6} sm={3}>
-            <Card sx={{ bgcolor: 'rgba(255,255,255,0.1)', color: 'white' }}>
-              <CardContent sx={{ p: 2, textAlign: 'center' }}>
-                <Typography variant="h4" sx={{ fontWeight: 'bold' }}>
-                  {pendingTodos.length}
-                </Typography>
-                <Typography variant="body2" sx={{ opacity: 0.8 }}>
-                  Pending
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid item xs={6} sm={3}>
-            <Card sx={{ bgcolor: 'rgba(255,255,255,0.1)', color: 'white' }}>
-              <CardContent sx={{ p: 2, textAlign: 'center' }}>
-                <Typography variant="h4" sx={{ fontWeight: 'bold', color: overdueTodos > 0 ? '#ffcccb' : 'white' }}>
-                  {overdueTodos}
-                </Typography>
-                <Typography variant="body2" sx={{ opacity: 0.8 }}>
-                  Overdue
-                </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-        </Grid>
-
-        {/* Progress Bar */}
-        <Box sx={{ mt: 3 }}>
-          <Typography variant="body2" sx={{ mb: 1, opacity: 0.9 }}>
-            Overall Progress
-          </Typography>
-          <LinearProgress
-            variant="determinate"
-            value={completionRate}
-            sx={{
-              height: 8,
-              borderRadius: 4,
-              bgcolor: 'rgba(255,255,255,0.2)',
-              '& .MuiLinearProgress-bar': {
-                bgcolor: 'white',
-                borderRadius: 4,
-              }
-            }}
-          />
-        </Box>
-      </Box>
-
-      {/* Search and Filters */}
-      <Box sx={{ p: isMobile ? 2 : 3, pt: 3 }}>
-        <Card sx={{ mb: 3, borderRadius: 2 }}>
-          <CardContent>
-            <Grid container spacing={2} alignItems="center">
-              <Grid item xs={12} sm={8}>
-                <TextField
-                  fullWidth
-                  placeholder="Search todos..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  InputProps={{
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <SearchIcon />
-                      </InputAdornment>
-                    ),
-                  }}
-                  size="small"
-                />
-              </Grid>
-              <Grid item xs={12} sm={4}>
-                <FormControl fullWidth size="small">
-                  <InputLabel>Category</InputLabel>
-                  <Select
-                    value={filterCategory}
-                    label="Category"
-                    onChange={(e) => setFilterCategory(e.target.value)}
-                  >
-                    <MenuItem value="all">All Categories</MenuItem>
-                    <MenuItem value="personal">Personal</MenuItem>
-                    <MenuItem value="work">Work</MenuItem>
-                    <MenuItem value="shopping">Shopping</MenuItem>
-                    <MenuItem value="health">Health</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-            </Grid>
-          </CardContent>
-        </Card>
-
-        {/* Tabs */}
-        <Tabs
-          value={activeTab}
-          onChange={(e, newValue) => setActiveTab(newValue)}
-          sx={{
-            mb: 3,
-            '& .MuiTab-root': {
-              textTransform: 'none',
-              fontWeight: 'medium',
-              fontSize: isMobile ? '0.9rem' : '1rem',
-            }
-          }}
-        >
-          <Tab
-            label={
-              <Badge badgeContent={pendingTodos.length} color="warning" max={99}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <UncheckedIcon />
-                  <span>Pending</span>
-                </Box>
-              </Badge>
-            }
-          />
-          <Tab
-            label={
-              <Badge badgeContent={completedTodos.length} color="success" max={99}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <CheckCircleIcon />
-                  <span>Completed</span>
-                </Box>
-              </Badge>
-            }
-          />
-        </Tabs>
-
-        {/* Loading State */}
-        {loading && (
-          <Box sx={{ p: 2 }}>
-            {[1, 2, 3].map((i) => (
-              <Card key={i} sx={{ mb: 2, borderRadius: 2 }}>
-                <CardContent sx={{ pb: '16px !important' }}>
-                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
-                    <Skeleton variant="circular" width={24} height={24} sx={{ mt: -0.5 }} />
-                    <Box sx={{ flex: 1 }}>
-                      <Skeleton variant="text" width="60%" height={28} sx={{ mb: 1 }} />
-                      <Skeleton variant="text" width="80%" height={20} sx={{ mb: 2 }} />
-                      <Box sx={{ display: 'flex', gap: 1 }}>
-                        <Skeleton variant="rounded" width={60} height={24} />
-                        <Skeleton variant="rounded" width={80} height={24} />
-                      </Box>
-                    </Box>
-                  </Box>
-                </CardContent>
-              </Card>
-            ))}
-          </Box>
-        )}
-
-        {/* Error State */}
-        {reduxError && !loading && (
-          <Card sx={{ m: 2, borderRadius: 2, border: '1px solid', borderColor: 'error.main' }}>
-            <CardContent sx={{ textAlign: 'center', py: 4 }}>
-              <Typography variant="h6" color="error" sx={{ mb: 2 }}>
-                Failed to load todos
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-                {reduxError}
-              </Typography>
-              <Button
-                variant="contained"
-                color="primary"
-                onClick={() => dispatch(fetchTodos())}
-                disabled={!isOnline}
-              >
-                {isOnline ? 'Retry' : 'Offline - Check connection'}
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Todo Lists */}
-        {!loading && !reduxError && activeTab === 0 && (
-          <Box ref={listRef}>
-            {pendingTodos.length === 0 ? (
-              <Card sx={{ textAlign: 'center', py: 6, borderRadius: 2 }}>
-                <CardContent>
-                  <UncheckedIcon sx={{ fontSize: 64, color: 'grey.300', mb: 2 }} />
-                  <Typography variant="h6" color="text.secondary">
-                    No pending todos
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Great job! All caught up.
-                  </Typography>
-                </CardContent>
-              </Card>
-            ) : (
-              pendingTodos.map((todo) => (
-                todoItem(todo, false)
-              ))
-            )}
-          </Box>
-        )}
-
-        {!loading && !reduxError && activeTab === 1 && (
-          <Box ref={listRef}>
-            {completedTodos.length === 0 ? (
-              <Card sx={{ textAlign: 'center', py: 6, borderRadius: 2 }}>
-                <CardContent>
-                  <CheckCircleIcon sx={{ fontSize: 64, color: 'grey.300', mb: 2 }} />
-                  <Typography variant="h6" color="text.secondary">
-                    No completed todos yet
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Complete some tasks to see them here.
-                  </Typography>
-                </CardContent>
-              </Card>
-            ) : (
-              completedTodos.map((todo) => (
-                todoItem(todo, true)
-              ))
-            )}
-          </Box>
         )}
       </Box>
 
-      {/* Add Todo FAB */}
-      <Fab
-        color="primary"
-        sx={{
-          position: 'fixed',
-          bottom: isMobile ? 80 : 24,
-          right: isMobile ? 16 : 24,
-          zIndex: 1000,
-          width: isMobile ? 60 : 56,
-          height: isMobile ? 60 : 56,
-        }}
-        onClick={() => handleOpenAddModal()}
-      >
-        <AddIcon />
-      </Fab>
+      <WaitingNote show={waiting} />
 
-      {/* Add/Edit Todo Bottom Sheet (Mobile) or Dialog (Desktop) - SIMPLIFIED */}
-      {isMobile ? (
-        <SwipeableDrawer
-          anchor="bottom"
-          open={isAddModalOpen}
-          onClose={handleCloseModal}
-          onOpen={() => {}}
-          PaperProps={{
-            sx: {
-              borderTopLeftRadius: 16,
-              borderTopRightRadius: 16,
-              maxHeight: '90vh',
-            }
-          }}
-        >
-          <Box sx={{ p: 3 }}>
-            <Box sx={{ width: 40, height: 4, bgcolor: 'grey.300', borderRadius: 2, mx: 'auto', mb: 2 }} />
-            <Typography variant="h6" sx={{ mb: 2, fontWeight: 'bold' }}>
-              {editingTodo ? '✏️ Edit Todo' : '➕ Add New Todo'}
-            </Typography>
+      <Box component="form" onSubmit={handleAdd} sx={{ display: 'flex', gap: 1, mb: 2 }}>
+        <TextField
+          fullWidth placeholder="Add a task" value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
+          inputProps={{ 'aria-label': 'Add a task', enterKeyHint: 'done' }} autoComplete="off"
+          sx={{ '& .MuiInputBase-root': { bgcolor: 'background.paper' } }}
+        />
+        <Button type="submit" variant="contained" disabled={!newTitle.trim()}>Add</Button>
+      </Box>
 
-            {/* Title */}
-            <TextField
-              fullWidth
-              label="What do you need to do?"
-              placeholder="e.g., Buy groceries"
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              sx={{ mb: 2 }}
-              autoFocus
+      {todos.length >= SEARCH_FROM && (
+        <TextField
+          fullWidth size="small" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)}
+          inputProps={{ 'aria-label': 'Search tasks' }} sx={{ mb: 2 }}
+          InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
+        />
+      )}
+      {usedCategories.length > 1 && (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+          {['', ...usedCategories].map((c) => (
+            <Chip
+              key={c} label={c ? categoryLabel(c) : 'All'} color={c === activeCategory ? 'primary' : 'default'}
+              variant={c === activeCategory ? 'filled' : 'outlined'} aria-pressed={c === activeCategory} onClick={() => setCategory(c)}
             />
-
-            {/* Description */}
-            <TextField
-              fullWidth
-              label="Notes (optional)"
-              placeholder="Add any details..."
-              multiline
-              rows={2}
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              sx={{ mb: 2 }}
-            />
-
-            {/* Category */}
-            <FormControl fullWidth sx={{ mb: 2 }}>
-              <InputLabel>Category</InputLabel>
-              <Select
-                value={formData.category}
-                label="Category"
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-              >
-                <MenuItem value="personal">🏠 Personal</MenuItem>
-                <MenuItem value="work">💼 Work</MenuItem>
-                <MenuItem value="shopping">🛒 Shopping</MenuItem>
-                <MenuItem value="health">❤️ Health</MenuItem>
-              </Select>
-            </FormControl>
-
-            <LocalizationProvider dateAdapter={AdapterDateFns}>
-              {/* Deadline with AM/PM - Required for notifications */}
-              <DateTimePicker
-                label="⏰ Set deadline"
-                value={formData.dueDate}
-                onChange={(newValue) => {
-                  // Snap to nearest :00 or :30
-                  const snappedTime = newValue ? snapToHalfHour(newValue) : null;
-
-                  // Validate deadline is not in the past
-                  if (snappedTime && snappedTime < new Date()) {
-                    setLocalError('Deadline cannot be in the past');
-                    return;
-                  }
-                  setLocalError(''); // Clear error if valid
-                  setFormData({ ...formData, dueDate: snappedTime });
-
-                }}
-                slotProps={{
-                  textField: { fullWidth: true, sx: { mb: 1 } }
-                }}
-                ampm={true}
-                format="dd/MM/yyyy hh:mm a"
-                minDateTime={new Date()} // Prevent past dates
-              />
-
-              {/* Quick Time Selection Buttons */}
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontSize: '0.875rem' }}>
-                  Quick select:
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                  {getQuickTimeOptions().map((option, index) => (
-                    <Button
-                      key={index}
-                      size="small"
-                      variant="outlined"
-                      onClick={() => {
-                        setLocalError('');
-                        setFormData({ ...formData, dueDate: option.time });
-                      }}
-                      sx={{
-                        minWidth: 'auto',
-                        px: 1.5,
-                        py: 0.5,
-                        fontSize: '0.75rem',
-                        borderRadius: 2,
-                        textTransform: 'none',
-                        borderColor: 'primary.main',
-                        color: 'primary.main',
-                        '&:hover': {
-                          borderColor: 'primary.dark',
-                          bgcolor: 'primary.light',
-                          color: 'primary.dark'
-                        }
-                      }}
-                    >
-                      {option.label}
-                    </Button>
-                  ))}
-                </Box>
-              </Box>
-            </LocalizationProvider>
-
-            {/* Show message when deadline is in the past */}
-            {formData.dueDate && formData.dueDate <= new Date() && (
-              <Box sx={{
-                p: 2,
-                bgcolor: 'warning.light',
-                borderRadius: 2,
-                mb: 2,
-                border: '1px solid',
-                borderColor: 'warning.main'
-              }}>
-                <Typography variant="body2" color="warning.contrastText">
-                  ⚠️ Deadline must be in the future to enable notifications
-                </Typography>
-              </Box>
-            )}
-
-            <Button
-              fullWidth
-              variant="contained"
-              onClick={handleSaveTodo}
-              disabled={!formData.title.trim()}
-              sx={{ py: 1.5, borderRadius: 2, fontSize: '1rem' }}
-            >
-              {editingTodo ? 'Save Changes' : 'Add Todo'}
-            </Button>
-          </Box>
-        </SwipeableDrawer>
-      ) : (
-        <Dialog
-          open={isAddModalOpen}
-          onClose={handleCloseModal}
-          maxWidth="sm"
-          fullWidth
-          PaperProps={{
-            sx: { borderRadius: 2 }
-          }}
-        >
-          <DialogTitle sx={{ fontWeight: 'bold' }}>
-            {editingTodo ? '✏️ Edit Todo' : '➕ Add New Todo'}
-          </DialogTitle>
-          <DialogContent>
-            {/* Title */}
-            <TextField
-              fullWidth
-              label="What do you need to do?"
-              placeholder="e.g., Buy groceries"
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              sx={{ mb: 2, mt: 1 }}
-              autoFocus
-            />
-
-            {/* Description */}
-            <TextField
-              fullWidth
-              label="Notes (optional)"
-              placeholder="Add any details..."
-              multiline
-              rows={2}
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              sx={{ mb: 2 }}
-            />
-
-            {/* Category */}
-            <FormControl fullWidth sx={{ mb: 2 }}>
-              <InputLabel>Category</InputLabel>
-              <Select
-                value={formData.category}
-                label="Category"
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-              >
-                <MenuItem value="personal">🏠 Personal</MenuItem>
-                <MenuItem value="work">💼 Work</MenuItem>
-                <MenuItem value="shopping">🛒 Shopping</MenuItem>
-                <MenuItem value="health">❤️ Health</MenuItem>
-              </Select>
-            </FormControl>
-
-            <LocalizationProvider dateAdapter={AdapterDateFns}>
-              {/* Deadline with AM/PM - Required for notifications */}
-              <DateTimePicker
-                label="⏰ Set deadline"
-                value={formData.dueDate}
-                onChange={(newValue) => {
-                  // Snap to nearest :00 or :30
-                  const snappedTime = newValue ? snapToHalfHour(newValue) : null;
-
-                  // Validate deadline is not in the past
-                  if (snappedTime && snappedTime < new Date()) {
-                    setLocalError('Deadline cannot be in the past');
-                    return;
-                  }
-                  setLocalError(''); // Clear error if valid
-                  setFormData({ ...formData, dueDate: snappedTime });
-
-                }}
-                slotProps={{
-                  textField: { fullWidth: true, sx: { mb: 1 } }
-                }}
-                ampm={true}
-                format="dd/MM/yyyy hh:mm a"
-                minDateTime={new Date()} // Prevent past dates
-              />
-
-              {/* Quick Time Selection Buttons */}
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontSize: '0.875rem' }}>
-                  Quick select:
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                  {getQuickTimeOptions().map((option, index) => (
-                    <Button
-                      key={index}
-                      size="small"
-                      variant="outlined"
-                      onClick={() => {
-                        setLocalError('');
-                        setFormData({ ...formData, dueDate: option.time });
-                      }}
-                      sx={{
-                        minWidth: 'auto',
-                        px: 1.5,
-                        py: 0.5,
-                        fontSize: '0.75rem',
-                        borderRadius: 2,
-                        textTransform: 'none',
-                        borderColor: 'primary.main',
-                        color: 'primary.main',
-                        '&:hover': {
-                          borderColor: 'primary.dark',
-                          bgcolor: 'primary.light',
-                          color: 'primary.dark'
-                        }
-                      }}
-                    >
-                      {option.label}
-                    </Button>
-                  ))}
-                </Box>
-              </Box>
-            </LocalizationProvider>
-
-            {/* Show message when deadline is in the past */}
-            {formData.dueDate && formData.dueDate <= new Date() && (
-              <Box sx={{
-                p: 2,
-                bgcolor: 'warning.light',
-                borderRadius: 2,
-                mb: 2,
-                border: '1px solid',
-                borderColor: 'warning.main'
-              }}>
-                <Typography variant="body2" color="warning.contrastText">
-                  ⚠️ Deadline must be in the future to enable notifications
-                </Typography>
-              </Box>
-            )}
-          </DialogContent>
-          <DialogActions sx={{ p: 3, pt: 2 }}>
-            <Button onClick={handleCloseModal}>Cancel</Button>
-            <Button
-              onClick={handleSaveTodo}
-              variant="contained"
-              disabled={!formData.title.trim()}
-            >
-              {editingTodo ? 'Save Changes' : 'Add Todo'}
-            </Button>
-          </DialogActions>
-        </Dialog>
+          ))}
+        </Box>
       )}
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={deleteDialogOpen}
-        onClose={() => setDeleteDialogOpen(false)}
-        PaperProps={{
-          sx: { borderRadius: 2 }
-        }}
-      >
-        <DialogTitle sx={{ fontWeight: 'bold' }}>Delete Todo</DialogTitle>
-        <DialogContent>
-          <Typography>
-            Are you sure you want to delete "{todoToDelete?.title}"? This action cannot be undone.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteDialogOpen(false)}>Cancel</Button>
-          <Button onClick={handleDeleteTodo} color="error" variant="contained">
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {!loaded ? (
+        <Card sx={{ p: 2 }} aria-label="Loading">
+          {[1, 2, 3].map((i) => <Skeleton key={i} height={44} />)}
+        </Card>
+      ) : open.length > 0 ? rows(open, limit, () => setLimit((n) => n + PAGE)) : (
+        <Typography color="text.secondary" align="center" sx={{ py: 4 }}>
+          {isFiltered ? 'No open task found.' : todos.length ? 'All done.' : 'No tasks yet. Write the first one above.'}
+        </Typography>
+      )}
 
-      {/* Success/Error Snackbar */}
-      <Snackbar
-        open={!!(success || localError)}
-        autoHideDuration={6000}
-        onClose={handleCloseSnackbar}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
+      {done.length > 0 && (
+        <Box sx={{ mt: 2 }}>
+          <Button onClick={() => setShowDone((v) => !v)} aria-expanded={showDone} sx={{ mb: 1 }}>
+            {showDone ? 'Hide' : 'Show'} done ({done.length})
+          </Button>
+          {showDone && rows(done, doneLimit, () => setDoneLimit((n) => n + PAGE))}
+        </Box>
+      )}
+
+      {openTodo && (
+        <TodoDialog key={openTodo.id} todo={openTodo} onSave={handleSave} onDelete={handleDelete} onClose={() => setOpenId(null)} />
+      )}
+
+      <Snackbar open={!!message} autoHideDuration={5000} onClose={(e, reason) => reason !== 'clickaway' && setMessage(null)}>
         <Alert
-          onClose={handleCloseSnackbar}
-          severity={localError ? 'error' : 'success'}
-          sx={{
-            width: '100%',
-            borderRadius: 2,
-            boxShadow: 3
-          }}
+          severity={message?.isError ? 'error' : 'success'} variant="filled" sx={{ width: '100%' }}
+          onClose={message?.undo ? undefined : () => setMessage(null)}
+          action={message?.undo && <Button color="inherit" size="small" onClick={message.undo}>Undo</Button>}
         >
-          {localError || success}
+          {message?.text}
         </Alert>
       </Snackbar>
     </Box>
