@@ -2,6 +2,7 @@ import { ref, get, set, remove } from 'firebase/database';
 import { realtimeDb } from './config';
 import { getCustomSubcategories } from './customSubcategories';
 import { expenseCategories } from '../constants/categories';
+import { withTimeLimit } from '../utils/withTimeLimit';
 
 // The phone widget adds expenses without signing in. It uses a token of its own:
 //   widgetOwners/{token}      uid of the account that approved it (only that account can read it)
@@ -26,17 +27,7 @@ const loadWidgetConfig = async (uid) => {
   return { uid, categories };
 };
 
-/**
- * With no internet Firebase neither answers nor fails: it waits. This ends the waiting for the person.
- * The work itself may still finish later, so say "no answer", never "done".
- */
-export const withTimeLimit = (work, seconds = 20) => {
-  let timer;
-  const limit = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new Error('No answer from the database in time'), { timedOut: true })), seconds * 1000);
-  });
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
-};
+export { withTimeLimit };
 
 /** The connected widgets, newest first: [{ token, connectedAt }]. Never show the token. */
 export const getWidgets = async (uid) => {

@@ -1,0 +1,52 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { Provider } from 'react-redux';
+import { store } from './store/store';
+import App from './App';
+import ErrorBoundary from './components/ErrorBoundary';
+import { watchErrors } from './utils/appErrors';
+import reportWebVitals from './reportWebVitals';
+import startOffline from './utils/offlineStart';
+
+// Capacitor initialization
+const initializeCapacitor = async () => {
+  try {
+    // Check if running in Capacitor
+    if (window.Capacitor) {
+      console.log('Running in Capacitor environment');
+
+      // Initialize Capacitor plugins
+      const { Capacitor } = await import('@capacitor/core');
+      console.log('Capacitor initialized:', Capacitor.getPlatform());
+
+      // Initialize PWA elements for Capacitor
+      if (Capacitor.getPlatform() !== 'web') {
+        try {
+          const { defineCustomElements } = await import('@ionic/pwa-elements/loader');
+          defineCustomElements(window);
+        } catch (e) {
+          console.warn('PWA elements not available:', e);
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('Capacitor initialization failed:', error);
+  }
+};
+
+watchErrors();
+initializeCapacitor();
+if (!window.Capacitor) startOffline(); // Capacitor brings its own files
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(
+  <React.StrictMode>
+    <ErrorBoundary>
+      <Provider store={store}>
+        <App />
+      </Provider>
+    </ErrorBoundary>
+  </React.StrictMode>
+);
+
+reportWebVitals();

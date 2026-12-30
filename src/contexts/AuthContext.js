@@ -9,6 +9,8 @@ import {
   updateProfile
 } from 'firebase/auth';
 import { auth } from '../firebase/config';
+import { forgetSaved } from '../firebase/savedCopy';
+import useSendWaiting from '../hooks/useSendWaiting';
 import { resetTransactions } from '../store/transactionSlice';
 import { resetTodos, cleanupSubscription } from '../store/todoSlice';
 
@@ -22,6 +24,7 @@ export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const dispatch = useDispatch();
+  useSendWaiting(currentUser?.uid);
 
   function signup(email, password) {
     return createUserWithEmailAndPassword(auth, email, password);
@@ -44,20 +47,31 @@ export function AuthProvider({ children }) {
   }
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    let timer;
+    const show = (user) => {
       setCurrentUser(user);
       setLoading(false);
+    };
+    let first = true;
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      clearTimeout(timer);
+      // Drawing the first screen keeps a phone busy for half a second. These few milliseconds let the database
+      // connection (firebase/config.js) go out before that, so that the expenses are on their way meanwhile.
+      if (first && user) timer = setTimeout(() => show(user), 10);
+      else show(user);
+      first = false;
       if (!user) {
         // Clear any previously-loaded user's data so it can't linger on
         // screen (or be briefly shown) if another account logs in next
         // within the same session, before that account's own data loads.
+        forgetSaved();
         dispatch(resetTransactions());
         dispatch(cleanupSubscription());
         dispatch(resetTodos());
       }
     });
 
-    return unsubscribe;
+    return () => { clearTimeout(timer); unsubscribe(); };
   }, [dispatch]);
 
   const value = {
