@@ -108,7 +108,7 @@ const Weight = () => {
         <Typography variant="h5" component="h1">Weight</Typography>
         <IconButton onClick={() => setShowSettings(true)} disabled={!settings} aria-label="Goal and details"><SettingsIcon /></IconButton>
       </Box>
-      <Tabs value={tab} onChange={(e, value) => setTab(value)} variant="fullWidth" sx={{ mb: 2, '& .MuiTab-root': { minWidth: 0 } }}>
+      <Tabs value={tab} onChange={(e, value) => setTab(value)} variant="fullWidth" sx={{ mb: 2, '& .MuiTab-root': { minWidth: 0, px: 1 } }}>
         <Tab label="Today" />
         <Tab label="Progress" />
         <Tab label="History" />
