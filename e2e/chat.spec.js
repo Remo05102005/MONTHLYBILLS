@@ -15,6 +15,9 @@ const model = async (page, { wait = 0 } = {}) => {
     let parts = [{ text: wait ? FULL : 'That is all.' }];
     if (last.text === 'Show my spending') parts = call('summarize_transactions', { start_date: `${year - 1}-01-01`, end_date: `${year}-12-31`, type: 'expense', group_by: 'category' });
     if (last.text === 'Explain my spending') parts = [{ text: 'Let me look at what you bought.' }, ...call('summarize_transactions', { start_date: `${year - 1}-01-01`, end_date: `${year}-12-31`, type: 'expense', group_by: 'category' })];
+    if (last.text === 'Add milk') parts = call('add_transaction', { type: 'expense', amount: 50, category: 'Milk' });
+    if (last.functionResponse?.response.their_words === 'it was 60') parts = call('add_transaction', { type: 'expense', amount: 60, category: 'Milk' });
+    if (last.text === 'No, my to-dos') parts = [{ text: 'You have no to-dos. Do you want to add one?' }];
     if (last.text === 'Look into it') parts = [{ text: "I'm looking into it." }];
     if (last.text?.includes('DONE') && contents[contents.length - 2].parts[0].text.includes('looking')) parts = call('list_categories', {});
     if (last.text === 'Milk 50 and petrol 500') {
@@ -115,4 +118,36 @@ test('several expenses are saved with one tap', async ({ page }, info) => {
   await expect(page.getByText('That is all.')).toBeVisible();
   await page.goto('/');
   await expect(page.getByText('₹550').first()).toBeVisible();
+});
+
+test('after Not right it asks what to change, and shows the new version', async ({ page }, info) => {
+  await open(page, await newAccount());
+  await ask(page, 'Add milk');
+  await expect(page.getByRole('group', { name: 'Add this expense?' })).toContainText('₹50');
+  await page.getByRole('button', { name: 'Not right' }).click();
+  await expect(page.getByText('What should I change? Write it below.')).toBeVisible();
+  await expect(page.getByLabel('Your message')).toBeFocused();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('not-right.png') });
+  await ask(page, 'it was 60');
+  await expect(page.getByRole('group', { name: 'Add this expense?' })).toContainText('₹60');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('new-version.png') });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('That is all.')).toBeVisible();
+});
+
+test('a message while it works changes its direction', async ({ page }, info) => {
+  const account = await newAccount();
+  await fill(account.uid);
+  await open(page, account, { wait: 2000 });
+  await ask(page, 'Explain my spending');
+  await expect(page.getByText(/\d+ entries, ₹.* spent/)).toBeVisible();
+  await page.getByLabel('Your message').fill('No, my to-dos');
+  await page.screenshot({ path: info.outputPath('steering.png') });
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('You have no to-dos. Do you want to add one?')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'By category' })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('steered.png') });
 });
