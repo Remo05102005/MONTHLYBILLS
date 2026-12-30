@@ -58,6 +58,8 @@ test('a month that this phone does not know yet is not shown as zero', async ({ 
   await silence(page);
   await page.goto('/');
   await page.getByText(/^[A-Z]{3} \d{4}$/).click();
+  // Two months back: Home gets the month before ready by itself.
+  await page.getByRole('button', { name: '←' }).click();
   await page.getByRole('button', { name: '←' }).click();
   await expect(total(page)).toHaveText('–');
   await expect(page.getByText(/Nothing in \w+ yet/)).toHaveCount(0);

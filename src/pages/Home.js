@@ -6,6 +6,7 @@ import { withShortLimit } from '../utils/withTimeLimit';
 import lazyPage from '../utils/lazyPage';
 import { fetchTodos } from '../store/todoSlice';
 import { isAnyWaiting, watchWaiting } from '../firebase/outbox';
+import { getMonthReady } from '../firebase/transactions';
 import { restoreFromTrash } from '../firebase/trash';
 import { KEEP_OPEN_TEXT, WAITING_TEXT } from '../components/WaitingNote';
 import useSlow from '../hooks/useSlow';
@@ -31,7 +32,7 @@ import {
 import { Add as AddIcon } from '@mui/icons-material';
 import { addTransactionAsync, setTransactions, deleteTransactionAsync, updateTransactionAsync, fetchTransactionsByMonth, refreshTransactionsByMonth } from '../store/transactionSlice';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
-import { format, startOfMonth, endOfMonth } from 'date-fns';
+import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
 import { monthView } from '../core/monthView';
@@ -142,14 +143,16 @@ const Home = () => {
     dispatch(refreshTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
   });
 
-  // Once this page is there, get the chat and the chart ready, so that they open at once.
+  // Once this page is there, get the chat, the chart and the report ready, so that they open at once.
   useEffect(() => {
     const timer = setTimeout(() => {
       SubbaraoChat.preload();
       preloadChart();
+      // The report compares with the month before.
+      if (currentUser) getMonthReady(currentUser.uid, subMonths(new Date(), 1));
     }, 5000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [currentUser]);
 
   useEffect(() => {
     if (subbaraoOpen) setChatWanted(true);

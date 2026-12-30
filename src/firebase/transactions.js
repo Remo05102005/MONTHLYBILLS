@@ -102,8 +102,29 @@ const fetchMonth = async (uid, monthYearPath) => {
   return snapshot.val();
 };
 
+// A longer question, such as one of the assistant about several years, must not push out the months in use.
+const MOST_MONTHS_TO_KEEP = 12;
+
 /** The month as this phone last saw it, with what is not sent yet. Undefined if it knows nothing of this month. */
 export const lastSeenMonth = (uid, date) => lastSeen(uid, `transactions/${getMonthYearPath(date)}`);
+
+/** All these months together, as this phone last saw them. Undefined if it does not know every one of them. */
+export const lastSeenRange = (uid, startDate, endDate) => {
+  try {
+    const months = getMonthPathsInRange(startDate, endDate).map((path) => lastSeen(uid, `transactions/${path}`)?.value);
+    // null is a month without expenses. Anything else that is no list is a broken copy.
+    return months.every((month) => typeof month === 'object') ? Object.assign({}, ...months) : undefined;
+  } catch (error) {
+    console.error('The saved copy could not be read:', error);
+    return undefined;
+  }
+};
+
+/** Loads a month once, so that this phone knows it when it is needed. It never throws. */
+export const getMonthReady = async (uid, date) => {
+  if (lastSeenMonth(uid, date)) return;
+  await fetchTransactionsForMonth(uid, getMonthYearPath(date)).catch(() => {});
+};
 
 /**
  * Fetch transactions by date range using the new month/year structure
@@ -121,8 +142,8 @@ export const fetchTransactionsByDateRange = async (uid, startDate, endDate) => {
     const months = await Promise.all(monthPaths.map((monthPath) => fetchMonth(uid, monthPath)));
     months.forEach((month, i) => {
       const list = `transactions/${monthPaths[i]}`;
-      // Only a month that somebody opened is kept on the phone, and not the whole year of a report.
-      Object.assign(allTransactions, monthPaths.length === 1 ? learn(uid, list, month) : withWaiting(uid, list, month));
+      const keeps = monthPaths.length <= MOST_MONTHS_TO_KEEP;
+      Object.assign(allTransactions, keeps ? learn(uid, list, month) : withWaiting(uid, list, month));
     });
     
     return Object.keys(allTransactions).length > 0 ? allTransactions : null;

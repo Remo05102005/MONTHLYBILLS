@@ -7,18 +7,30 @@ import NextIcon from '@mui/icons-material/ChevronRight';
 import ExpandIcon from '@mui/icons-material/ExpandMore';
 import PdfIcon from '@mui/icons-material/PictureAsPdf';
 import { useAuth } from '../contexts/AuthContext';
-import { fetchTransactionsByDateRange } from '../firebase/transactions';
-import { withTimeLimit } from '../firebase/widget';
+import { watchWaiting } from '../firebase/outbox';
+import { fetchTransactionsByDateRange, lastSeenRange } from '../firebase/transactions';
 import useOnReturn from '../hooks/useOnReturn';
 import lazyPage from '../utils/lazyPage';
+import { withShortLimit } from '../utils/withTimeLimit';
 import { comparisonText, itemText, monthReport, moreOrLess, rupees } from '../utils/monthReport';
 
 const PdfPreviewDialog = lazyPage(() => import('../components/PdfPreviewDialog'));
 
-const loadMonths = async (uid, month, monthsBefore) => {
-  const records = await withTimeLimit(fetchTransactionsByDateRange(uid, startOfMonth(subMonths(month, monthsBefore)), endOfMonth(month)), 30);
-  return Object.entries(records || {}).map(([id, t]) => ({ ...t, id }));
+const toList = (records) => Object.entries(records || {}).map(([id, t]) => ({ ...t, id }));
+
+const rangeOf = (month, monthsBefore) => [startOfMonth(subMonths(month, monthsBefore)), endOfMonth(month)];
+
+/** What the database has now. */
+const loadMonths = async (uid, month, monthsBefore) => toList(await fetchTransactionsByDateRange(uid, ...rangeOf(month, monthsBefore)));
+
+/** What this phone saw last. Undefined if a month is missing: sums and comparisons would then be wrong. */
+const savedMonths = (uid, month, monthsBefore) => {
+  const records = lastSeenRange(uid, ...rangeOf(month, monthsBefore));
+  return records && toList(records);
 };
+
+// Seconds to wait for the database. With a saved copy there is something to show instead.
+const patience = (saved) => (saved ? 10 : 30);
 
 const monthFrom = (text) => {
   const month = parse(text || '', 'yyyy-MM', new Date());
@@ -79,37 +91,56 @@ export default function Report() {
   const shownMonth = useRef(monthKey);
   shownMonth.current = monthKey;
 
+  // At once, until the database has answered.
+  const saved = useMemo(() => savedMonths(uid, month, 1), [uid, month]);
+
   const load = useCallback(async () => {
     const mine = ++latest.current;
     setFailed(false);
     try {
-      const transactions = await loadMonths(uid, month, 1);
-      if (mine === latest.current) setLoaded({ monthKey, transactions });
+      // An answer that comes after the time limit is still used.
+      const work = loadMonths(uid, month, 1).then((transactions) => {
+        if (mine !== latest.current) return;
+        setLoaded({ monthKey, transactions });
+        setFailed(false);
+      });
+      await withShortLimit(work, patience(saved));
     } catch (error) {
       console.error('Error loading the report:', error);
       if (mine === latest.current) setFailed(true);
     }
-  }, [uid, month, monthKey]);
+  }, [uid, month, monthKey, saved]);
 
   useEffect(() => {
     load();
     return () => { latest.current += 1; };
   }, [load]);
   useOnReturn(load);
+  // Changes from an earlier visit have been sent, or were not used.
+  useEffect(() => watchWaiting((news) => { if (news) load(); }), [load]);
 
-  const ready = loaded?.monthKey === monthKey;
-  const report = useMemo(() => (ready ? monthReport(loaded.transactions, month) : null), [ready, loaded, month]);
+  const transactions = loaded?.monthKey === monthKey ? loaded.transactions : saved;
+  const report = useMemo(() => (transactions ? monthReport(transactions, month) : null), [transactions, month]);
 
   const go = (step) => setParams({ month: format(addMonths(month, step), 'yyyy-MM') }, { replace: true });
 
   const openPdf = async () => {
     setBuilding(true);
     try {
-      const [{ generateMonthlyReport }, transactions] = await Promise.all([import('../utils/reportGenerator'), loadMonths(uid, month, 11)]);
-      const doc = generateMonthlyReport(transactions, month);
+      const savedYear = savedMonths(uid, month, 11);
+      let isSaved = false;
+      const year = withShortLimit(loadMonths(uid, month, 11), patience(savedYear)).catch((error) => {
+        if (!savedYear) throw error;
+        isSaved = true;
+        return savedMonths(uid, month, 11) || savedYear; // changed here meanwhile
+      });
+      const [{ generateMonthlyReport }, entries] = await Promise.all([import('../utils/reportGenerator'), year]);
+      const doc = generateMonthlyReport(entries, month);
       const name = format(month, 'MMMM yyyy');
       // Not if another month is shown by now.
-      if (shownMonth.current === monthKey) setPdf({ doc, fileName: `report-${monthKey}.pdf`, title: `${name} report`, shareText: `Report for ${name}` });
+      if (shownMonth.current !== monthKey) return;
+      setPdf({ doc, fileName: `report-${monthKey}.pdf`, title: `${name} report`, shareText: `Report for ${name}` });
+      if (isSaved) setMessage({ severity: 'info', text: 'No internet. This PDF is made from what this phone saw last.' });
     } catch (error) {
       console.error('Error making the PDF:', error);
       setMessage({ severity: 'error', text: 'Could not make the PDF. Check your internet and try again.' });
@@ -127,8 +158,8 @@ export default function Report() {
       </Box>
 
       {failed && (
-        <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} onClick={load}>Try again</Button>}>
-          {ready ? 'Could not look for new expenses.' : 'Could not load the report.'} Check your internet.
+        <Alert severity={report ? 'info' : 'error'} sx={{ mb: 2 }} action={<Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} onClick={load}>Try again</Button>}>
+          {report ? 'No internet. This is what this phone saw last.' : 'Could not load the report. Check your internet.'}
         </Alert>
       )}
       {!report && !failed && <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress aria-label="Loading" /></Box>}
