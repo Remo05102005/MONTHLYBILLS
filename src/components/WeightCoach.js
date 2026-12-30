@@ -26,9 +26,9 @@ const WeightCoach = ({ weights, journey, daily, measurements, height, gender }) 
   const { checkin: c, bodyComp: b, tips } = data;
 
   return (
-    <Card sx={{ mb: 3, borderRadius: 2 }}>
+    <Card sx={{ mb: 2 }}>
       <CardContent>
-        <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 0.5 }}>🧑‍🏫 Coach</Typography>
+        <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 0.5 }}>Coach</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Week of {format(c.weekStart, 'd MMM')}
         </Typography>
