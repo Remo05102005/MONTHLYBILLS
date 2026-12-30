@@ -49,7 +49,7 @@ import {
   Add as AddIcon,
   CalendarToday as CalendarIcon,
   Insights as InsightsIcon,
-  PictureAsPdf as PdfIcon,
+  Assessment as ReportIcon,
   TrendingUp as TrendingUpIcon,
   TrendingDown as TrendingDownIcon,
   Equalizer as EqualizerIcon,
@@ -57,9 +57,7 @@ import {
   Close as CloseIcon,
 } from '@mui/icons-material';
 import { addTransactionAsync, setTransactions, deleteTransactionAsync, updateTransactionAsync, fetchTransactionsByMonth, refreshTransactionsByMonth } from '../store/transactionSlice';
-import { fetchTransactionsByDateRange, fetchTransactionsForMonth } from '../firebase/transactions';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
-import { auth } from '../firebase/config';
 // jsPDF, jspdf-autotable, html2canvas, and the report/PDF generator utils are
 // all dynamically imported at their point of use below — they're only needed
 // when the user actually shares/downloads something, and are heavy enough
@@ -69,7 +67,6 @@ import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfYear, 
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
 import EmptyMonth from '../components/EmptyMonth';
-import ReportProgress from '../components/ReportProgress';
 import { useAuth } from '../contexts/AuthContext';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -110,22 +107,14 @@ const Home = () => {
   const transactions = useSelector(state => state.transactions.transactions);
   const listLoading = useSelector(state => state.transactions.loading);
   const todos = useSelector(state => state.todos.todos);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
   const [notice, setNotice] = useState(null);
   const [chatWanted, setChatWanted] = useState(false);
   // Generated report waiting in the preview: { doc, fileName, title, text }
   const [pdfPreview, setPdfPreview] = useState(null);
-  // Progress of the monthly report build: { stage, done, total, label } or null
-  const [reportProgress, setReportProgress] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
-  const [reportTransactions, setReportTransactions] = useState([]);
-  const [openReportMonthDialog, setOpenReportMonthDialog] = useState(false);
-  const [selectedReportMonth, setSelectedReportMonth] = useState(new Date());
-  const [openExpenditureMonthDialog, setOpenExpenditureMonthDialog] = useState(false);
-  const [selectedExpenditureMonth, setSelectedExpenditureMonth] = useState(new Date());
   const [openMonthDialog, setOpenMonthDialog] = useState(false);
   const [editTransaction, setEditTransaction] = useState(null);
   const [selectedInsight, setSelectedInsight] = useState('');
@@ -329,13 +318,7 @@ const Home = () => {
     return { pendingCount };
   }, [todos]);
 
-  const handleGenerateReport = () => {
-    setOpenReportMonthDialog(true);
-  };
-
-  const handleGenerateExpenditureList = () => {
-    setOpenExpenditureMonthDialog(true);
-  };
+  const openReport = () => navigate(`/report?month=${format(selectedMonth, 'yyyy-MM')}`);
 
   // Refresh the viewed month, so the table reflects a transaction that moved in or out of it.
   // It can run long after the tap, so it asks which month is shown by then.
@@ -786,161 +769,6 @@ const Home = () => {
     }
   };
 
-  // Add ReportMonthDialog component
-  const ReportMonthDialog = ({ open, onClose }) => (
-    <Dialog open={open} onClose={reportProgress ? undefined : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{reportProgress ? 'Creating Report' : 'Select Month for Report'}</DialogTitle>
-      <DialogContent>
-        {reportProgress ? <ReportProgress progress={reportProgress} /> : (
-        <LocalizationProvider dateAdapter={AdapterDateFns}>
-          <DatePicker
-            views={["year", "month"]}
-            label="Select Month"
-            minDate={new Date('2000-01-01')}
-            maxDate={new Date('2100-12-31')}
-            value={selectedReportMonth}
-            onChange={(month) => { if (isMonth(month)) setSelectedReportMonth(month); }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                fullWidth
-                sx={{ mt: 2 }}
-              />
-            )}
-          />
-        </LocalizationProvider>
-        )}
-      </DialogContent>
-      {!reportProgress && (
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button
-          onClick={async () => {
-            const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-            const MONTHS = 12;
-            try {
-              setLoading(true);
-              const selectedStart = startOfMonth(selectedReportMonth);
-              const toList = (obj) => (obj ? Object.entries(obj).map(([id, t]) => ({ id, ...t })) : []);
-
-              // Loaded on demand: jsPDF + jspdf-autotable pull ~150KB into whichever
-              // chunk imports them, and most page visits never generate a report.
-              const modulePromise = import('../utils/reportGenerator');
-
-              // Data is stored per month. All 12 months are asked for at once, and the bar fills as they arrive.
-              const monthStarts = Array.from({ length: MONTHS }, (_, i) => addMonths(selectedStart, i - (MONTHS - 1)));
-              let arrived = 0;
-              setReportProgress({ stage: 'fetch', done: 0, total: MONTHS, label: format(selectedStart, 'MMMM yyyy') });
-              const lists = await Promise.all(monthStarts.map(async (monthStart, i) => {
-                try {
-                  return toList(await fetchTransactionsByDateRange(auth.currentUser.uid, monthStart, endOfMonth(monthStart)));
-                } catch (monthErr) {
-                  // Older months are a bonus; only the selected month must load.
-                  if (i === MONTHS - 1) throw monthErr;
-                  console.warn(`Could not load ${format(monthStart, 'MMM yyyy')} for the report:`, monthErr);
-                  return [];
-                } finally {
-                  arrived += 1;
-                  setReportProgress({ stage: 'fetch', done: arrived, total: MONTHS, label: format(monthStart, 'MMMM yyyy') });
-                }
-              }));
-              const txs = lists[MONTHS - 1];
-              const history = lists.slice(0, -1).flat();
-              setReportTransactions(txs);
-
-              setReportProgress({ stage: 'build', done: MONTHS, total: MONTHS, label: '' });
-              const { generateMonthlyReport } = await modulePromise;
-              await pause(350); // let the "drawing" state paint before the heavy work
-              const doc = generateMonthlyReport(txs, selectedReportMonth, history);
-              const fileName = `financial_monthly_report_${format(selectedReportMonth, 'yyyy-MM')}.pdf`;
-
-              setReportProgress({ stage: 'done', done: MONTHS, total: MONTHS, label: '' });
-              await pause(700);
-              setPdfPreview({
-                doc,
-                fileName,
-                title: `Monthly Report - ${format(selectedReportMonth, 'MMMM yyyy')}`,
-                text: `Financial report for ${format(selectedReportMonth, 'MMMM yyyy')}`,
-              });
-              onClose();
-            } catch (err) {
-              console.error('Error generating report:', err);
-              setError(`Failed to generate report: ${err.message}`);
-            } finally {
-              setReportProgress(null);
-              setLoading(false);
-            }
-          }}
-          color="primary"
-          variant="contained"
-        >
-          Generate & Preview Report
-        </Button>
-      </DialogActions>
-      )}
-    </Dialog>
-  );
-
-  // Add ExpenditureMonthDialog component
-  const ExpenditureMonthDialog = ({ open, onClose }) => (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Select Month for Expenditure List</DialogTitle>
-      <DialogContent>
-        <LocalizationProvider dateAdapter={AdapterDateFns}>
-          <DatePicker
-            views={["year", "month"]}
-            label="Select Month"
-            minDate={new Date('2000-01-01')}
-            maxDate={new Date('2100-12-31')}
-            value={selectedExpenditureMonth}
-            onChange={(month) => { if (isMonth(month)) setSelectedExpenditureMonth(month); }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                fullWidth
-                sx={{ mt: 2 }}
-              />
-            )}
-          />
-        </LocalizationProvider>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button 
-          onClick={async () => {
-            try {
-              setLoading(true);
-              const startDate = startOfMonth(selectedExpenditureMonth);
-              const endDate = endOfMonth(selectedExpenditureMonth);
-              const transactions = await fetchTransactionsByDateRange(auth.currentUser.uid, startDate, endDate);
-              const txs = transactions ? Object.entries(transactions).map(([id, t]) => ({ id, ...t })) : [];
-              const periodLabel = format(selectedExpenditureMonth, 'MMMM yyyy');
-              const { generateCategoryAnalysisPDF } = await import('../utils/pdfGenerator');
-              const doc = generateCategoryAnalysisPDF(txs, periodLabel);
-              const fileName = `expense_category_analysis_${format(selectedExpenditureMonth, 'yyyy-MM')}.pdf`;
-              setPdfPreview({
-                doc,
-                fileName,
-                title: `Expenditure Analysis - ${periodLabel}`,
-                text: `Expenditure analysis for ${periodLabel}`,
-              });
-              onClose();
-            } catch (err) {
-              console.error('Error generating expenditure list:', err);
-              setError(`Failed to generate expenditure list: ${err.message}`);
-            } finally {
-              setLoading(false);
-            }
-          }} 
-          color="primary" 
-          variant="contained"
-        >
-          Generate & Preview Expenditure List
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-
   const handleShare = async () => {
     if (!shareRef.current) return;
     const { default: html2canvas } = await import('html2canvas');
@@ -1325,13 +1153,12 @@ const Home = () => {
           📈 View Analytics
         </Button>
       </Grid>
-              <Grid item xs={6}>
+              <Grid item xs={12}>
                 <Button
                   fullWidth
                   variant="outlined"
-                  startIcon={loading ? <CircularProgress size={20} /> : <PdfIcon sx={{ fontSize: 20 }} />}
-                  onClick={handleGenerateReport}
-                  disabled={loading}
+                  startIcon={<ReportIcon sx={{ fontSize: 20 }} />}
+                  onClick={openReport}
                   sx={{
                     borderRadius: 2,
                     textTransform: 'none',
@@ -1352,37 +1179,7 @@ const Home = () => {
                     boxShadow: '0 2px 8px rgba(33, 150, 243, 0.15)',
                   }}
                 >
-                  Monthly Report
-                </Button>
-              </Grid>
-              <Grid item xs={6}>
-                <Button
-                  fullWidth
-                  variant="outlined"
-                  startIcon={<PdfIcon sx={{ fontSize: 20 }} />}
-                  onClick={handleGenerateExpenditureList}
-                  disabled={loading}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    py: 1.25,
-                    px: 1,
-                    minHeight: 48,
-                    fontSize: '0.85rem',
-                    fontWeight: 600,
-                    borderColor: 'secondary.light',
-                    color: 'secondary.main',
-                    backgroundColor: 'rgba(156, 39, 176, 0.05)',
-                    '&:hover': {
-                      backgroundColor: 'rgba(156, 39, 176, 0.1)',
-                      borderColor: 'secondary.main',
-                      transform: 'translateY(-1px)',
-                    },
-                    transition: 'all 0.2s ease',
-                    boxShadow: '0 2px 8px rgba(156, 39, 176, 0.15)',
-                  }}
-                >
-                  Expenditure List
+                  Monthly report
                 </Button>
               </Grid>
               <Grid item xs={12}>
@@ -1416,39 +1213,22 @@ const Home = () => {
           ) : (
             /* Desktop: Original layout */
             <>
-              <Grid item xs={12} md={4}>
+              <Grid item xs={12} md={6}>
                 <Button
                   fullWidth
                   variant="outlined"
-                  startIcon={loading ? <CircularProgress size={24} /> : <PdfIcon />}
-                  onClick={handleGenerateReport}
-                  disabled={loading}
+                  startIcon={<ReportIcon />}
+                  onClick={openReport}
                   sx={{
                     borderRadius: 2,
                     textTransform: 'none',
                     py: 1.5
                   }}
                 >
-                  Monthly Report
+                  Monthly report
                 </Button>
               </Grid>
-              <Grid item xs={12} md={4}>
-                <Button
-                  fullWidth
-                  variant="outlined"
-                  startIcon={<PdfIcon />}
-                  onClick={handleGenerateExpenditureList}
-                  disabled={loading}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    py: 1.5
-                  }}
-                >
-                  Expenditure List
-                </Button>
-              </Grid>
-              <Grid item xs={12} md={4}>
+              <Grid item xs={12} md={6}>
                 <Button
                   fullWidth
                   variant="contained"
@@ -1651,13 +1431,6 @@ const Home = () => {
       </Dialog>
 
       {/* Add the ReportMonthDialog to the JSX */}
-      {/* Called as a function (it is declared inside Home) so progress updates
-          re-render it in place instead of remounting and restarting the animation. */}
-      {ReportMonthDialog({
-        open: openReportMonthDialog,
-        onClose: () => setOpenReportMonthDialog(false),
-      })}
-
       {/* Preview any generated PDF before it is downloaded or shared */}
       {pdfPreview && (
       <Suspense fallback={<Backdrop open sx={{ zIndex: 1300 }}><CircularProgress color="inherit" /></Backdrop>}>
@@ -1672,12 +1445,6 @@ const Home = () => {
       />
       </Suspense>
       )}
-
-      {/* Add the ExpenditureMonthDialog to the JSX */}
-      {ExpenditureMonthDialog({
-        open: openExpenditureMonthDialog,
-        onClose: () => setOpenExpenditureMonthDialog(false),
-      })}
 
       {/* Add the MonthDialog to the JSX */}
       <Dialog 
