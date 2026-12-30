@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the files that the web app made, never the queue or the key. -->
+<!-- Only the files that the web app made and the photos taken for it, never the queue or the key. -->
 <paths>
     <cache-path name="files" path="files/" />
 </paths>

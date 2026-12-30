@@ -1,15 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { Box, IconButton, Menu, MenuItem, Typography } from '@mui/material';
 import { AttachFile as AttachIcon, Close as CloseIcon, InsertDriveFileOutlined as FileIcon } from '@mui/icons-material';
-import { androidAppVersion } from '../utils/androidApp';
+import { canTakePhoto } from '../utils/androidApp';
 import readFile, { FileError, fileUrl, isPicture } from '../utils/attachment';
 
 // Android shows the camera, the gallery or the files, whichever is asked for. Everything else offers all of them at once.
-// The Android app has no camera yet: that needs a new version of the app.
 const choices = () => {
   if (!/Android/.test(navigator.userAgent)) return null;
   const photoAndFile = [['Choose a photo', 'photo'], ['Choose a file', 'file']];
-  return androidAppVersion() ? photoAndFile : [['Take a photo', 'camera'], ...photoAndFile];
+  return canTakePhoto() ? [['Take a photo', 'camera'], ...photoAndFile] : photoAndFile;
 };
 
 /** Picks one file. onFile gets it ready to send, onError gets the words to show. */
