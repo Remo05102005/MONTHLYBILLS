@@ -1,6 +1,8 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { addTransactionToDB, updateTransactionInDB, deleteTransactionFromDB, fetchTransactionsByDateRange, fetchAllTransactions, lastSeenMonth } from '../firebase/transactions';
+import { undoDelete } from '../firebase/trash';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
+import { keepSame } from '../utils/keepSame';
 import { auth } from '../firebase/config';
 
 const initialState = {
@@ -21,9 +23,11 @@ let refreshing = false;
 // The key comes last: a record can hold an old `id` of its own.
 const toList = (records) => Object.entries(records || {}).map(([id, t]) => ({ ...t, id }));
 
-const showsSame = (getState, txs, month) => {
+/** Puts the list on the screen, but only if something in it is different. Records that did not change stay the same objects. */
+const show = (dispatch, getState, txs, month) => {
   const shown = getState().transactions;
-  return shown.month === month && JSON.stringify(txs) === JSON.stringify(shown.transactions);
+  const next = shown.month === month ? keepSame(shown.transactions, txs) : txs;
+  if (next !== shown.transactions || shown.month !== month) dispatch(setTransactions(next, month));
 };
 
 /** The list as this phone last saw it. Undefined if it does not know it, or if the copy cannot be read. */
@@ -44,19 +48,44 @@ export const showLastSeenMonth = (uid) => (dispatch, getState) => {
   if (last) dispatch(setTransactions(last, getMonthYearPath(now)));
 };
 
+/**
+ * The month on the screen again, from what this phone knows: with every change that is made here, and not one more.
+ * So a change shows before the database has confirmed it, and goes away when it is refused.
+ */
+const showOwnChanges = (uid) => (dispatch, getState) => {
+  const { month } = getState().transactions;
+  if (!month || auth.currentUser?.uid !== uid) return;
+  const [number, year] = month.split('_').map(Number);
+  const last = savedList(uid, new Date(year, number - 1, 1));
+  if (last) show(dispatch, getState, last, month);
+};
+
+/** Runs a change. The screen follows as soon as it is safe on this phone, and once more when it is over. */
+const change = async (dispatch, onKept, work) => {
+  const { uid } = auth.currentUser;
+  try {
+    return await work(uid, () => {
+      dispatch(showOwnChanges(uid));
+      onKept?.();
+    });
+  } finally {
+    dispatch(showOwnChanges(uid));
+  }
+};
+
 const replaceTransactions = async (dispatch, getState, load, startDate = null) => {
   const uid = auth.currentUser.uid;
   const requestId = ++latestReplaceRequestId;
   // Until the database answers, and without internet it never does: the month as it was last seen.
   const month = startDate && getMonthYearPath(startDate);
   const last = startDate && savedList(uid, startDate);
-  if (last && !showsSame(getState, last, month)) dispatch(setTransactions(last, month));
+  if (last) show(dispatch, getState, last, month);
   openLoads += 1;
   try {
     const txs = toList(await load(uid));
     // Also not after a logout: the reply belongs to the account that asked.
-    if (requestId === latestReplaceRequestId && auth.currentUser?.uid === uid && !(last && showsSame(getState, txs, month))) {
-      dispatch(setTransactions(txs, month));
+    if (requestId === latestReplaceRequestId && auth.currentUser?.uid === uid) {
+      show(dispatch, getState, txs, month);
     }
     return txs;
   } catch (error) {
@@ -110,10 +139,9 @@ export const refreshTransactionsByMonth = ({ startDate, endDate }) => async (dis
     if (
       requestId === latestReplaceRequestId &&
       auth.currentUser?.uid === uid &&
-      getState().transactions.transactions === before &&
-      !showsSame(getState, txs, month)
+      getState().transactions.transactions === before
     ) {
-      dispatch(setTransactions(txs, month));
+      show(dispatch, getState, txs, month);
     }
   } catch (error) {
     // Nobody asked for this, so what is on the screen simply stays.
@@ -123,36 +151,29 @@ export const refreshTransactionsByMonth = ({ startDate, endDate }) => async (dis
   }
 };
 
+// Each of these calls onKept once the change is safe on this phone and on the screen. The promise ends when the
+// database has answered, and that can take as long as the internet is away.
+
 export const addTransactionAsync = createAsyncThunk(
   'transactions/addTransactionAsync',
-  async (transaction) => {
-    const uid = auth.currentUser.uid;
-    // Write to Firebase and return the real push-id. Callers are responsible for
-    // re-fetching whichever month range they're currently displaying afterward
-    // (guessing "is this the currently viewed month" here caused stale/incorrect
-    // optimistic state, since it compared against today's real date rather than
-    // the month the user actually has selected).
-    const id = await addTransactionToDB(uid, transaction);
-    return { ...transaction, id };
-  }
+  ({ transaction, onKept }, { dispatch }) => change(dispatch, onKept, (uid, kept) => addTransactionToDB(uid, transaction, kept))
 );
 
 export const updateTransactionAsync = createAsyncThunk(
   'transactions/updateTransactionAsync',
-  async ({ id, transaction, previousMonthYearPath }) => {
-    const uid = auth.currentUser.uid;
-    await updateTransactionInDB(uid, id, transaction, previousMonthYearPath);
-    return { id, transaction };
-  }
+  ({ id, transaction, previousMonthYearPath, onKept }, { dispatch }) => change(
+    dispatch, onKept, (uid, kept) => updateTransactionInDB(uid, id, transaction, previousMonthYearPath, kept)
+  )
 );
 
 export const deleteTransactionAsync = createAsyncThunk(
   'transactions/deleteTransactionAsync',
-  async ({ id, monthYearPath }) => {
-    const uid = auth.currentUser.uid;
-    await deleteTransactionFromDB(uid, id, monthYearPath);
-    return id;
-  }
+  ({ id, monthYearPath, onKept }, { dispatch }) => change(dispatch, onKept, (uid, kept) => deleteTransactionFromDB(uid, id, monthYearPath, kept))
+);
+
+export const undoDeleteAsync = createAsyncThunk(
+  'transactions/undoDeleteAsync',
+  ({ id, onKept }, { dispatch }) => change(dispatch, onKept, (uid, kept) => undoDelete(uid, id, kept))
 );
 
 const transactionSlice = createSlice({
@@ -196,10 +217,8 @@ const transactionSlice = createSlice({
       .addCase(deleteTransactionAsync.pending, (state) => {
         state.loading = true;
       })
-      .addCase(deleteTransactionAsync.fulfilled, (state, action) => {
+      .addCase(deleteTransactionAsync.fulfilled, (state) => {
         state.loading = false;
-        // Remove the deleted transaction from the state
-        state.transactions = state.transactions.filter(txn => txn.id !== action.payload);
       })
       .addCase(deleteTransactionAsync.rejected, (state, action) => {
         state.loading = false;
@@ -208,14 +227,8 @@ const transactionSlice = createSlice({
       .addCase(updateTransactionAsync.pending, (state) => {
         state.loading = true;
       })
-      .addCase(updateTransactionAsync.fulfilled, (state, action) => {
+      .addCase(updateTransactionAsync.fulfilled, (state) => {
         state.loading = false;
-        // Update the transaction in the state
-        const index = state.transactions.findIndex(txn => txn.id === action.payload.id);
-        if (index !== -1) {
-          // Replaced, as in the database: a note that was emptied must not stay.
-          state.transactions[index] = { ...action.payload.transaction, id: action.payload.id };
-        }
       })
       .addCase(updateTransactionAsync.rejected, (state, action) => {
         state.loading = false;
@@ -226,7 +239,6 @@ const transactionSlice = createSlice({
       })
       .addCase(addTransactionAsync.fulfilled, (state) => {
         state.loading = false;
-        // Caller re-fetches the currently viewed month's range after this resolves.
       })
       .addCase(addTransactionAsync.rejected, (state, action) => {
         state.loading = false;

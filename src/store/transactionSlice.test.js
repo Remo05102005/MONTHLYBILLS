@@ -15,6 +15,7 @@ jest.mock('firebase/database', () => ({
     mockReads.push({ path, answer: (value) => resolve({ exists: () => value !== null, val: () => value }), fail: () => reject(new Error('offline')) });
   }),
   update: async (path, changes) => { mockUpdates.push([path, changes]); },
+  set: async () => {},
   remove: async () => {},
 }));
 
@@ -115,10 +116,19 @@ test('editing a widget expense drops its key, and moving it to another month is 
   await store.dispatch(updateTransactionAsync({ id, transaction: edited, previousMonthYearPath: '12_2026' }));
   const { description, ...saved } = edited;
   expect(mockUpdates).toEqual([['users/u1', { [`transactions/01_2027/${id}`]: saved, [`transactions/12_2026/${id}`]: null }]]);
-  const [shown] = store.getState().transactions.transactions;
-  expect(shown.amount).toBe(70);
-  expect(shown.description).toBeUndefined();
-  expect(shown.widgetToken).toBeUndefined();
+  expect(ids()).toEqual([]); // it belongs to January now
+});
+
+test('an edit shows before the database has answered, and the other records stay the same objects', async () => {
+  await loadDecember({ a: milk, b: eggs });
+  const [first] = store.getState().transactions.transactions;
+  const onKept = jest.fn(() => {
+    const [same, edited] = store.getState().transactions.transactions;
+    expect(same).toBe(first);
+    expect(edited).toEqual({ ...milk, amount: 70, id: 'b' });
+  });
+  await store.dispatch(updateTransactionAsync({ id: 'b', transaction: { ...milk, amount: 70, id: 'b' }, previousMonthYearPath: '12_2026', onKept }));
+  expect(onKept).toHaveBeenCalledTimes(1);
 });
 
 test('returning to the tab calls back once, and not again and again', async () => {

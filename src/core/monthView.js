@@ -23,6 +23,13 @@ const summaryOf = (days, today) => {
   };
 };
 
+// The rows of the list, kept for as long as their record is. A row that stays the same object is not drawn again.
+const rows = new WeakMap();
+const rowOf = (record, cumulativeSum) => {
+  if (rows.get(record)?.cumulativeSum !== cumulativeSum) rows.set(record, { ...record, cumulativeSum });
+  return rows.get(record);
+};
+
 /**
  * entries     the month's records, in the order they came. One without a usable date is in no month.
  * statistics  the sums of the month
@@ -48,7 +55,7 @@ export const monthView = (transactions, month, today = new Date()) => {
     if (isIncome(t)) day.income += amount;
     else day.expense += amount;
     balance += isIncome(t) ? amount : -amount;
-    day.transactions.push({ ...t, cumulativeSum: balance });
+    day.transactions.push(rowOf(t, balance));
   });
 
   const used = days.filter((day) => day.transactions.length > 0).map((day) => ({ ...day, key: format(day.date, 'yyyy-MM-dd') }));
