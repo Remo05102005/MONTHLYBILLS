@@ -1,4 +1,4 @@
-import { billPaymentId, billReminders, billsOfMonth, budgetProgress, dueText, readPlan } from './monthPlan';
+import { billPaymentId, billsOfMonth, budgetProgress, readPlan } from './monthPlan';
 
 const today = new Date(2026, 1, 20, 12); // 20 Feb, a month of 28 days
 const spend = (category, amount, more) => ({ id: `${category}${amount}`, type: 'expense', category, amount, date: today.toISOString(), ...more });
@@ -28,12 +28,4 @@ test('a bill is paid by its own record or by an expense with its name, and day 3
   expect(gas).toMatchObject({ paid: false, late: false });
   expect(gas.due.getDate()).toBe(28);
   expect(billsOfMonth(plan, [], today, today)[0].late).toBe(true);
-});
-
-test('late bills and bills due within three days are reminded of now, paid ones never', () => {
-  const bill = (name, dueDay) => [name, { name, amount: 100, dueDay }];
-  const plan = readPlan({ bills: Object.fromEntries([bill('Paid', 1), bill('Late', 19), bill('Today', 20), bill('Next', 21), bill('Soon', 23), bill('Later', 24)]) });
-  const { now, later } = billReminders(billsOfMonth(plan, [spend('Bills', 100, { subCategory: 'Paid' })], today, today), today);
-  expect(now.map((b) => `${b.name} ${dueText(b, today)}`)).toEqual(['Late was due 19 Feb', 'Today due today', 'Next due tomorrow', 'Soon due in 3 days']);
-  expect(later.map((b) => `${b.name} ${dueText(b, today)}`)).toEqual(['Later due 24 Feb']);
 });

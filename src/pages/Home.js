@@ -139,7 +139,6 @@ const Home = () => {
   const [selectedDay, setSelectedDay] = useState(null);
   const [subbaraoOpen, setSubbaraoOpen] = useState(false);
   const [graphModalOpen, setGraphModalOpen] = useState(false);
-  const [loadedMonth, setLoadedMonth] = useState(null); // the selected month, once its expenses are there
   const shareRef = useRef();
   const dayShareRef = useRef();
 
@@ -166,7 +165,6 @@ const Home = () => {
       // stay empty with no indication anything went wrong. Surface it instead.
       dispatch(fetchTransactionsByMonth({ startDate, endDate }))
         .unwrap()
-        .then(() => setLoadedMonth(selectedMonth))
         .catch((err) => {
           console.error('Error fetching transactions for selected month:', err);
           setError('Failed to load transactions for this month. Check your connection and try again.');
@@ -1288,7 +1286,7 @@ const Home = () => {
           {FinancialSummaryCard()}
         </Grid>
       </Grid>
-      <MonthPlanCard transactions={filteredTransactions} month={selectedMonth} ready={loadedMonth === selectedMonth || filteredTransactions.length > 0} />
+      <MonthPlanCard transactions={filteredTransactions} month={selectedMonth} />
 
 
       <Box sx={{ mt: 4, mb: 3 }}>
