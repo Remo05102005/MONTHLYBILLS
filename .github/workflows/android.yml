@@ -65,7 +65,9 @@ jobs:
             export WIDGET_KEY_FILE="$RUNNER_TEMP/widget.jks"
             echo "::notice::Signed with the permanent key"
           else
-            echo "::warning::No permanent key in the secrets: a throwaway signature"
+            # Phones refuse an update with another signature, so such a version must never reach the website.
+            echo "::error::No permanent key in the secrets: nothing is released"
+            exit 1
           fi
           ./gradlew --no-daemon assembleRelease
           mkdir -p ../public/download

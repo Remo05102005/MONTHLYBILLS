@@ -49,6 +49,8 @@ class HttpApi(private val base: String) : Api {
             status to text
         } catch (_: IOException) {
             Api.NO_ANSWER to ""
+        } catch (_: SecurityException) {
+            Api.NO_ANSWER to "" // some phones let the owner take the internet away from an app
         } finally {
             connection?.disconnect()
         }

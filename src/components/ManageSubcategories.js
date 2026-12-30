@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -77,25 +77,30 @@ const ManageSubcategories = ({ open, onClose }) => {
     Others: [],
   };
 
-  useEffect(() => {
-    if (open && currentUser) {
-      loadCustomSubcategories();
-    }
-  }, [open, selectedCategory, currentUser]);
+  // The category on the screen, for work that ends after the person went on to another one.
+  const shownCategory = useRef(selectedCategory);
+  shownCategory.current = selectedCategory;
 
-  const loadCustomSubcategories = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const subcats = await getCustomSubcategories(currentUser.uid, selectedCategory);
-      setCustomSubcategories(subcats || []);
-    } catch (err) {
-      console.error('Error loading custom subcategories:', err);
-      setError('Failed to load custom subcategories');
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    if (!open || !currentUser) return undefined;
+    let current = true;
+    const loadCustomSubcategories = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const subcats = await getCustomSubcategories(currentUser.uid, selectedCategory);
+        if (current) setCustomSubcategories(subcats || []);
+      } catch (err) {
+        console.error('Error loading custom subcategories:', err);
+        if (current) setError('Failed to load custom subcategories');
+      } finally {
+        if (current) setLoading(false);
+      }
+    };
+    loadCustomSubcategories();
+    // An answer for the category before must not appear under this one: a rename or delete would go to the wrong place.
+    return () => { current = false; };
+  }, [open, selectedCategory, currentUser]);
 
   const handleAddSubcategory = async () => {
     if (!newSubcategory.trim()) {
@@ -129,6 +134,7 @@ const ManageSubcategories = ({ open, onClose }) => {
         name: newSubcategory.trim(),
         createdAt: new Date().toISOString()
       };
+      if (shownCategory.current !== selectedCategory) return;
       setCustomSubcategories(prev => [...prev, newSubcat]);
       
       // Reset form
@@ -174,6 +180,7 @@ const ManageSubcategories = ({ open, onClose }) => {
       await renameCustomSubcategory(currentUser.uid, selectedCategory, old, newName.trim());
       
       // Update local state
+      if (shownCategory.current !== selectedCategory) return;
       setCustomSubcategories(prev => 
         prev.map(subcat => 
           subcat.name === oldName 
@@ -211,6 +218,7 @@ const ManageSubcategories = ({ open, onClose }) => {
       await deleteCustomSubcategory(currentUser.uid, selectedCategory, subcategoryName);
       
       // Update local state
+      if (shownCategory.current !== selectedCategory) return;
       setCustomSubcategories(prev => prev.filter(subcat => subcat.name !== subcategoryName));
       
       setSuccess('Custom subcategory deleted successfully!');
@@ -287,6 +295,9 @@ const ManageSubcategories = ({ open, onClose }) => {
               label="Category"
               onChange={(e) => {
                 setSelectedCategory(e.target.value);
+                setCustomSubcategories([]);
+                setEditingSubcategory(null);
+                setEditError('');
                 setShowAddForm(false);
                 setNewSubcategory('');
                 setNewSubcategoryError('');

@@ -1,5 +1,5 @@
 const { test, expect, signIn } = require('./helpers');
-const { newAccount, fill, addChats } = require('./data');
+const { newAccount, fill, addChats, stored } = require('./data');
 
 // The assistant with a pretend model. Everything else is real: the tools, the chart, the database and its rules.
 const FULL = 'Most of your money went to **milk**.\n\n### What stands out\n- You bought them often, in small amounts.\n- The rest is spread over many small things.\n\n### What you could do\n1. Buy milk for two days at a time.\n2. Look at this again next month.';
@@ -193,4 +193,18 @@ test('one record of a list can be edited before all are saved', async ({ page },
   await page.goto('/');
   await expect(page.getByText('₹85').first()).toBeVisible();
   await expect(page.getByText('₹50').first()).toBeVisible();
+});
+
+test('the chat goes on when the internet drops after an answer, and is stored once it is back', async ({ page, context }) => {
+  const { uid } = await newAccount().then(async (account) => { await open(page, account); return account; });
+  await expect(page.getByLabel('Your message')).toBeVisible(); // the page itself has arrived
+  await context.setOffline(true); // the pretend model still answers, the database does not
+  await ask(page, 'First');
+  await expect(page.getByText('That is all.')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'New chat' })).toBeEnabled();
+  await ask(page, 'Second');
+  await expect(page.getByText('That is all.')).toHaveCount(2);
+  await context.setOffline(false);
+  const questions = async () => Object.values(await stored(uid, 'sessions') || {}).map((chat) => Object.values(chat.conversations || {}).filter(Boolean).map((c) => c.query));
+  await expect.poll(questions, { timeout: 60000 }).toEqual([['First', 'Second']]);
 });

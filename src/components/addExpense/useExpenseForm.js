@@ -53,6 +53,9 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
   // different "Others" transactions back-to-back wouldn't otherwise trigger
   // that effect a second time.
   const [openSessionId, setOpenSessionId] = useState(0);
+  // Where the form is now, for work that ends later: the person may be in another category or another entry by then.
+  const place = useRef('');
+  place.current = `${openSessionId}|${transactionType}|${category}`;
 
   // Before the form can be seen. Later, it would also clear a digit that was typed at once.
   useLayoutEffect(() => {
@@ -215,6 +218,7 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
 
   const handleTypeChange = (newType) => {
     if (newType === transactionType) return;
+    pendingRawSubCategoryRef.current = null;
     blurActive();
     setTouched(true);
     setTransactionType(newType);
@@ -242,6 +246,7 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
     blurActive();
     setTouched(true);
     if (cat !== category) {
+      pendingRawSubCategoryRef.current = null;
       setCategory(cat);
       setSubCategory('');
       // Drop the previous category's own subcategories right away so they never flash.
@@ -263,6 +268,7 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
   };
 
   const handleSubcategorySelect = (name) => {
+    pendingRawSubCategoryRef.current = null; // what is picked now counts, not what was saved before
     haptic();
     blurActive();
     setTouched(true);
@@ -277,6 +283,7 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
   };
 
   const handleOtherSelect = () => {
+    pendingRawSubCategoryRef.current = null;
     setTouched(true);
     setSubCategory('Other');
     setShowOtherTextBox(true);
@@ -297,16 +304,22 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
       return;
     }
 
+    const from = place.current;
     try {
       setIsSavingCustomSubcategory(true);
       const exists = await checkSubcategoryExists(currentUser.uid, category, name);
       if (exists) {
-        setCustomSubcategoryError('This subcategory already exists');
+        if (place.current === from) setCustomSubcategoryError('This subcategory already exists');
         return;
       }
 
       await saveCustomSubcategory(currentUser.uid, category, name);
       syncWidgets(currentUser.uid); // the phone widget offers it too
+      // Notify parent component that a custom subcategory was added
+      if (onCustomSubcategoryAdded) {
+        onCustomSubcategoryAdded();
+      }
+      if (place.current !== from) return;
       // Add the new subcategory to the state immediately
       setCustomSubcategories(prev => [...prev, { name, createdAt: new Date().toISOString() }]);
       setSubCategory(name);
@@ -317,14 +330,9 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
       setShowCustomSubcategoryInput(false);
       setCustomSubcategoryError('');
       blurActive();
-
-      // Notify parent component that a custom subcategory was added
-      if (onCustomSubcategoryAdded) {
-        onCustomSubcategoryAdded();
-      }
     } catch (error) {
       console.error('Error saving custom subcategory:', error);
-      setCustomSubcategoryError('Failed to save. Please try again.');
+      if (place.current === from) setCustomSubcategoryError('Failed to save. Please try again.');
     } finally {
       setIsSavingCustomSubcategory(false);
     }
