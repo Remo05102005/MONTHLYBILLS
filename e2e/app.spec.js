@@ -103,10 +103,21 @@ test('an added expense is still there after loading the app again', async ({ pag
 test('an added to-do is still there after loading the app again', async ({ page }) => {
   await signIn(page, await newAccount());
   await page.goto('/todo');
-  await page.locator('.MuiFab-root').filter({ has: page.getByTestId('AddIcon') }).click();
-  await page.getByLabel('What do you need to do?').fill('Pay the milkman');
-  await page.getByRole('button', { name: 'Add Todo' }).click();
-  await expect(page.getByLabel('What do you need to do?')).toBeHidden();
+  await page.getByLabel('Add a task').fill('Pay the milkman');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('Pay the milkman')).toBeVisible();
+  await page.waitForTimeout(1000); // the page shows a task before the database has it
   await page.reload();
   await expect(page.getByText('Pay the milkman')).toBeVisible();
+});
+
+test('an added weight is still there after loading the app again', async ({ page }) => {
+  await signIn(page, await newAccount());
+  await page.goto('/weight');
+  await page.getByLabel("Today's weight (kg)").fill('74.6');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('74.6 kg')).toBeVisible();
+  await page.waitForTimeout(1000); // the page shows a weight before the database has it
+  await page.reload();
+  await expect(page.getByText('74.6 kg')).toBeVisible();
 });
