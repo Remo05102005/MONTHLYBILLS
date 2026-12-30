@@ -7,7 +7,7 @@
 skip() { echo "Skipping this build: $1"; exit 0; }
 build() { echo "Building: $1"; exit 1; }
 
-# Two old Netlify projects also build this repository, and always fail.
+# Two old Netlify projects also watch this repository. Nobody uses them, so their builds end here, as "canceled".
 case "$SITE_NAME" in
   common-man | common-man2) skip "$SITE_NAME is an old project, the app is aadhayavyaya" ;;
 esac

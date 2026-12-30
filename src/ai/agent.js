@@ -3,11 +3,24 @@ import { AiError } from './callModel';
 import outputTools from './outputs';
 
 const HISTORY = 12;
-const MAX_CALLS = 16; // to the model for one question, helpers included
+const MAX_CALLS = 40; // to the model for one question, helpers included
+const KEPT_BACK = 5; // of these, so that the assistant can still answer when helpers used up the rest
 const stopped = () => new DOMException('Stopped', 'AbortError');
 
 const textOf = (content) =>
   (content?.parts || []).filter((part) => part.text && !part.thought).map((part) => part.text).join('').trim();
+
+// "I'm looking into it" is not an answer. The words are only a hint: the model itself is asked whether it is done.
+const PROMISE = new RegExp([
+  String.raw`\b(let me|let['’]s|i['’]?ll|i will|i['’]?m|i am|we['’]?ll|going to)\b(?! know)[^.?!\n]{0,50}\b(look|check|find|search|see|analy[sz]|compar|review|calculat|add(ing)? up|go(ing)? (through|over)|pull|dig|get|fetch|gather|prepar|work|stud|put|show|draw)`,
+  String.raw`\b((one|just a) (moment|second|minute|sec)|please wait|hold on|working on it)\b`,
+  String.raw`chust(a|u)|choost|okk?a nimisham|చూస్త|వెతుకు|ఒక్క నిమిషం`,
+  String.raw`(\.\.\.|…|:)$`,
+].join('|'), 'i');
+const soundsUnfinished = (text) => text.length < 600 && PROMISE.test(text);
+const DONE = /^\W*done\W*$/i;
+const CHECK = `(From the app, not from the person) You stopped, and the person has only your last message. If it fully answers the question, or asks for something you really need, reply with the single word DONE. If not, go on now: use your tools and then write the complete answer.`;
+const LAST = 'This is the last step. You cannot look up more. Write the complete answer now from what you have found, and say what is missing.';
 
 const longer = (a, b) => (a.length > b.length ? a : b);
 
@@ -93,19 +106,31 @@ const runLoop = async ({ agent, contents, tools, context, callModel, confirm, on
   let model;
   let early = '';
   let emptyAnswers = 0;
+  let worked = false; // a tool was used
+  let held = ''; // an answer that may be only a promise
+  let checks = 0;
 
   for (let step = 1; step <= agent.maxSteps; step += 1) {
+    if (context.calls >= (agent === ASSISTANT ? MAX_CALLS : MAX_CALLS - KEPT_BACK)) throw new AiError('failed');
     context.calls += 1;
-    if (context.calls > MAX_CALLS) throw new AiError('failed');
-    const answer = await callModel({
+    const last = step === agent.maxSteps || context.calls === MAX_CALLS;
+    const request = {
       job: agent.job,
       ...(model && { model }),
-      systemInstruction: { parts: [{ text: agent.instructions(now) }] },
+      systemInstruction: { parts: [{ text: `${agent.instructions(now)}${last ? `\n\n${LAST}` : ''}` }] },
       contents,
       tools: [{ functionDeclarations: tools.map((t) => t.declaration) }],
       // The last step has to be an answer.
-      ...(step === agent.maxSteps && { toolConfig: { functionCallingConfig: { mode: 'NONE' } } }),
-    }, signal);
+      ...(last && { toolConfig: { functionCallingConfig: { mode: 'NONE' } } }),
+    };
+    let answer;
+    try {
+      answer = await callModel(request, signal);
+    } catch (error) {
+      // Only the question whether it was done got no reply. The answer itself is there.
+      if (held && !signal?.aborted && !soundsUnfinished(held)) return held;
+      throw error;
+    }
     if (signal?.aborted) throw stopped();
     const { content } = answer;
     model = answer.model;
@@ -113,19 +138,38 @@ const runLoop = async ({ agent, contents, tools, context, callModel, confirm, on
     const calls = (content?.parts || []).filter((part) => part.functionCall).map((part) => part.functionCall);
     const text = textOf(content);
     if (!calls.length) {
+      if (held && DONE.test(text)) return held;
       const words = longer(early, text);
+      const unfinished = soundsUnfinished(words) || /TOOL_CALL|FUNCTION_CALL/.test(answer.finishReason);
+      // Without any look at the records, a few words can be a promise in any language.
+      const doubtful = unfinished || (!worked && !checks && words.length < 280 && !words.endsWith('?'));
+      if (words && doubtful && !last && checks < 3) {
+        checks += 1;
+        held = words;
+        early = '';
+        contents.push(content?.parts?.length ? content : { role: 'model', parts: [{ text: words }] }, { role: 'user', parts: [{ text: CHECK }] });
+        continue;
+      }
+      if (words && unfinished && (!worked || checks >= 3)) throw new AiError('unfinished');
       if (words) return answer.finishReason === 'MAX_TOKENS' ? `${words}…\n\n(This answer became too long and was cut. Ask me to go on.)` : words;
       emptyAnswers += 1;
-      if (emptyAnswers > 1) throw new AiError('failed');
+      if (emptyAnswers > 2 || last) throw new AiError('failed');
       continue;
     }
 
+    if (held) {
+      onStep({ id: context.nextStep(), label: held.slice(0, 240), state: 'said' });
+      held = '';
+    }
+    worked = true;
     contents.push(content); // unchanged: Gemini checks its own signatures in here
     const picked = calls.map((call) => tools.find((t) => t.declaration.name === call.name));
     // Some models write the answer beside the charts, and after them nothing or only a closing line.
     const answered = picked.every((tool) => tool?.show);
-    early = answered ? longer(early, text) : '';
-    if (text && !answered) onStep({ id: context.nextStep(), label: text.slice(0, 240), state: 'said' });
+    const isAnswer = answered && !soundsUnfinished(text);
+    if (!answered) early = '';
+    else if (isAnswer) early = longer(early, text);
+    if (text && !isAnswer) onStep({ id: context.nextStep(), label: text.slice(0, 240), state: 'said' });
 
     const responses = new Array(calls.length);
     const start = async (i) => {
@@ -172,7 +216,7 @@ const helperTool = (tools, shared) => ({
       agent,
       contents: [{ role: 'user', parts: [{ text: String(task).slice(0, 2000) }] }],
       // Only tools that read, whatever the list says.
-      tools: tools.filter((t) => t.run && agent.toolNames.includes(t.declaration.name)),
+      tools: tools.filter((t) => t.run),
       // What a helper says is for the assistant. What it looks at is worth seeing.
       onStep: (step) => step.state !== 'said' && shared.onStep(step),
     });

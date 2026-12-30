@@ -15,6 +15,8 @@ const model = async (page, { wait = 0 } = {}) => {
     let parts = [{ text: wait ? FULL : 'That is all.' }];
     if (last.text === 'Show my spending') parts = call('summarize_transactions', { start_date: `${year - 1}-01-01`, end_date: `${year}-12-31`, type: 'expense', group_by: 'category' });
     if (last.text === 'Explain my spending') parts = [{ text: 'Let me look at what you bought.' }, ...call('summarize_transactions', { start_date: `${year - 1}-01-01`, end_date: `${year}-12-31`, type: 'expense', group_by: 'category' })];
+    if (last.text === 'Look into it') parts = [{ text: "I'm looking into it." }];
+    if (last.text?.includes('DONE') && contents[contents.length - 2].parts[0].text.includes('looking')) parts = call('list_todos', {});
     if (last.functionResponse?.response.result_id) parts = call('show_chart', { title: 'By category', result_id: last.functionResponse.response.result_id });
     await route.fulfill({ headers: cors, json: { content: { role: 'model', parts }, finishReason: 'STOP', model: 'pretend' } });
   });
@@ -89,4 +91,12 @@ test('it shows what it is doing while it works, and then a full answer', async (
   await page.getByRole('button', { name: /^2 steps in/ }).click();
   await expect(page.getByText('Drawing the chart')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('it does not stop at a promise', async ({ page }) => {
+  await open(page, await newAccount());
+  await ask(page, 'Look into it');
+  await expect(page.getByText('That is all.')).toBeVisible();
+  await page.getByRole('button', { name: /^1 step in/ }).click();
+  await expect(page.getByText('Checking your to-dos')).toBeVisible();
 });
