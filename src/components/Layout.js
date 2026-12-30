@@ -147,6 +147,7 @@ const Layout = ({ children }) => {
         component="main"
         sx={{
           flexGrow: 1,
+          minWidth: 0, // without it, wide content widens the whole page on a small phone
           p: 3,
           width: { sm: `calc(100% - ${drawerWidth}px)` },
           mt: 8,

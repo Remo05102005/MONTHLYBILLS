@@ -42,7 +42,12 @@ export default function Signup() {
       if (from?.pathname === '/connect-widget') navigate(from, { replace: true });
       else navigate('/');
     } catch (error) {
-      setError('Failed to create an account. ' + error.message);
+      setError({
+        'auth/email-already-in-use': 'This email already has an account. Sign in instead.',
+        'auth/weak-password': 'Use a password with at least 6 characters.',
+        'auth/invalid-email': 'Check the email address.',
+        'auth/network-request-failed': 'No internet. Check your connection and try again.',
+      }[error.code] || 'Could not create the account. Please try again.');
     }
     setLoading(false);
   }

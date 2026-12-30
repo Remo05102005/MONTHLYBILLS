@@ -51,6 +51,7 @@ import {
 } from '@mui/icons-material';
 import { fetchTodos, addTodoAsync, updateTodoAsync, deleteTodoAsync, cleanupSubscription } from '../store/todoSlice';
 import { auth } from '../firebase/config';
+import useSaveOnce, { NO_ANSWER } from '../hooks/useSaveOnce';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
@@ -119,6 +120,8 @@ const TodoList = () => {
   const [todoToDelete, setTodoToDelete] = useState(null);
   const [success, setSuccess] = useState(null);
   const [localError, setLocalError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const saveOnce = useSaveOnce(() => setLocalError('The last change was not saved. Please make it again.'));
   const [refreshing, setRefreshing] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
@@ -236,13 +239,13 @@ const TodoList = () => {
 
     try {
       // Save/Update todo in realtime database
-      if (editingTodo) {
-        await dispatch(updateTodoAsync({ id: editingTodo.id, todo: todoData })).unwrap();
-      } else {
-        await dispatch(addTodoAsync(todoData)).unwrap();
-      }
+      const result = await saveOnce(() => dispatch(
+        editingTodo ? updateTodoAsync({ id: editingTodo.id, todo: todoData }) : addTodoAsync(todoData)
+      ).unwrap());
+      if (result === 'busy') return;
 
-      setSuccess(editingTodo ? 'Todo updated successfully!' : 'Todo added successfully!');
+      if (result === 'waiting') setNotice(NO_ANSWER);
+      else setSuccess(editingTodo ? 'Todo updated successfully!' : 'Todo added successfully!');
       handleCloseModal();
     } catch (err) {
       console.error('Error saving todo:', err);
@@ -267,8 +270,10 @@ const TodoList = () => {
   const handleDeleteTodo = async () => {
     if (todoToDelete) {
       try {
-        await dispatch(deleteTodoAsync(todoToDelete.id)).unwrap();
-        setSuccess('Todo deleted successfully!');
+        const result = await saveOnce(() => dispatch(deleteTodoAsync(todoToDelete.id)).unwrap());
+        if (result === 'busy') return;
+        if (result === 'waiting') setNotice(NO_ANSWER);
+        else setSuccess('Todo deleted successfully!');
         setDeleteDialogOpen(false);
         setTodoToDelete(null);
       } catch (err) {
@@ -281,6 +286,7 @@ const TodoList = () => {
   const handleCloseSnackbar = () => {
     setSuccess(null);
     setLocalError(null);
+    setNotice(null);
   };
 
   // Filter and search todos
@@ -1037,21 +1043,21 @@ const TodoList = () => {
 
       {/* Success/Error Snackbar */}
       <Snackbar
-        open={!!(success || localError)}
+        open={!!(success || localError || notice)}
         autoHideDuration={6000}
         onClose={handleCloseSnackbar}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert
           onClose={handleCloseSnackbar}
-          severity={localError ? 'error' : 'success'}
+          severity={localError ? 'error' : notice ? 'info' : 'success'}
           sx={{
             width: '100%',
             borderRadius: 2,
             boxShadow: 3
           }}
         >
-          {localError || success}
+          {localError || notice || success}
         </Alert>
       </Snackbar>
     </Box>

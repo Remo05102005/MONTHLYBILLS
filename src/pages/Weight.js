@@ -74,6 +74,7 @@ import {
   subscribeToMeasurements,
   subscribeToDaily,
 } from '../firebase/weight';
+import useSaveOnce, { NO_ANSWER } from '../hooks/useSaveOnce';
 import PdfPreviewDialog from '../components/PdfPreviewDialog';
 import WeightJourney from '../components/WeightJourney';
 import WeightMeasurements from '../components/WeightMeasurements';
@@ -127,6 +128,15 @@ const Weight = () => {
   // Generated weight report waiting in the preview: { doc, fileName }
   const [pdfPreview, setPdfPreview] = useState(null);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const saveOnce = useSaveOnce(() => setError('The last change was not saved. Please make it again.'));
+  // Says how it went. False for a second tap, which does nothing.
+  const save = async (work, done) => {
+    const result = await saveOnce(work);
+    if (result === 'waiting') setNotice(NO_ANSWER);
+    else if (result === 'saved') setSuccess(done);
+    return result !== 'busy';
+  };
   const [height, setHeight] = useState(170); // height in cm
   const [targetWeight, setTargetWeight] = useState(null); // custom target weight, null means use BMI normal range
   const [gender, setGender] = useState('male'); // 'male' or 'female'
@@ -343,14 +353,12 @@ const Weight = () => {
       const todayStr = format(new Date(), 'yyyy-MM-dd');
       const existing = weights.find((w) => format(w.date, 'yyyy-MM-dd') === todayStr);
       const now = new Date().toISOString();
-      if (existing) {
-        await updateWeightInDB(currentUser.uid, existing.id, {
+      await save(() => (existing
+        ? updateWeightInDB(currentUser.uid, existing.id, {
           date: todayStr, weight: value, createdAt: existing.createdAt || now, updatedAt: now,
-        });
-      } else {
-        await addWeightToDB(currentUser.uid, { date: todayStr, weight: value, createdAt: now, updatedAt: now });
-      }
-      setSuccess("Today's weight logged! ⚖️");
+        })
+        : addWeightToDB(currentUser.uid, { date: todayStr, weight: value, createdAt: now, updatedAt: now })
+      ), "Today's weight logged! ⚖️");
     } catch (err) {
       console.error('Error quick logging weight:', err);
       setError('Failed to save weight. Please try again.');
@@ -369,9 +377,8 @@ const Weight = () => {
       }
 
       try {
-        await saveHeight(currentUser.uid, heightValue);
+        if (!await save(() => saveHeight(currentUser.uid, heightValue), 'Height updated successfully! 📏')) return;
         setHeight(heightValue);
-        setSuccess('Height updated successfully! 📏');
         handleCloseModal();
       } catch (err) {
         console.error('Error saving height:', err);
@@ -393,14 +400,14 @@ const Weight = () => {
       }
       try {
         const goalDate = formData.goalDate || null;
-        await saveJourneySettings(currentUser.uid, {
+        const saved = await save(() => saveJourneySettings(currentUser.uid, {
           targetWeight: target,
           startWeight: start,
           goalDate,
-        });
+        }), 'Journey goal saved! 🎯');
+        if (!saved) return;
         setTargetWeight(target);
         setJourneySettings((s) => ({ ...s, startWeight: start, goalDate }));
-        setSuccess('Journey goal saved! 🎯');
         handleCloseModal();
       } catch (err) {
         console.error('Error saving journey settings:', err);
@@ -412,9 +419,8 @@ const Weight = () => {
     if (modalMode === 'set-gender') {
       // Only save gender
       try {
-        await saveGender(currentUser.uid, formData.gender);
+        if (!await save(() => saveGender(currentUser.uid, formData.gender), 'Gender updated successfully! 👤')) return;
         setGender(formData.gender);
-        setSuccess('Gender updated successfully! 👤');
         handleCloseModal();
       } catch (err) {
         console.error('Error saving gender:', err);
@@ -452,14 +458,10 @@ const Weight = () => {
         updatedAt: new Date().toISOString(),
       };
 
-      if (editingWeight) {
-        await updateWeightInDB(currentUser.uid, editingWeight.id, weightData);
-        setSuccess('Weight updated successfully! ⚖️');
-      } else {
-        await addWeightToDB(currentUser.uid, weightData);
-        setSuccess('Weight added successfully! ⚖️');
-      }
-      handleCloseModal();
+      const saved = editingWeight
+        ? await save(() => updateWeightInDB(currentUser.uid, editingWeight.id, weightData), 'Weight updated successfully! ⚖️')
+        : await save(() => addWeightToDB(currentUser.uid, weightData), 'Weight added successfully! ⚖️');
+      if (saved) handleCloseModal();
     } catch (err) {
       console.error('Error saving weight:', err);
       setError('Failed to save weight. Please try again.');
@@ -468,8 +470,7 @@ const Weight = () => {
 
   const handleDeleteWeight = async (weightId) => {
     try {
-      await deleteWeightFromDB(currentUser.uid, weightId);
-      setSuccess('Weight deleted successfully!');
+      await save(() => deleteWeightFromDB(currentUser.uid, weightId), 'Weight deleted successfully!');
     } catch (err) {
       console.error('Error deleting weight:', err);
       setError('Failed to delete weight. Please try again.');
@@ -781,7 +782,7 @@ const Weight = () => {
           value={tab}
           onChange={(e, v) => setTab(v)}
           variant="fullWidth"
-          sx={{ mb: 2, bgcolor: 'background.paper', borderRadius: 2, position: 'sticky', top: 0, zIndex: 10, boxShadow: 1 }}
+          sx={{ mb: 2, bgcolor: 'background.paper', borderRadius: 2, '& .MuiTab-root': { minWidth: 0 }, position: 'sticky', top: 0, zIndex: 10, boxShadow: 1 }}
         >
           <Tab label="Today" />
           <Tab label="Progress" />
@@ -1896,17 +1897,17 @@ const Weight = () => {
       />
 
       <Snackbar
-        open={!!success}
+        open={!!(success || notice)}
         autoHideDuration={6000}
-        onClose={() => setSuccess(null)}
+        onClose={() => { setSuccess(null); setNotice(null); }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert
-          onClose={() => setSuccess(null)}
-          severity="success"
+          onClose={() => { setSuccess(null); setNotice(null); }}
+          severity={notice ? 'info' : 'success'}
           sx={{ width: '100%', borderRadius: 2, boxShadow: 3 }}
         >
-          {success}
+          {notice || success}
         </Alert>
       </Snackbar>
 

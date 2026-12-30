@@ -414,8 +414,8 @@ const Home = () => {
       }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <InsightsIcon sx={{ fontSize: 24, mr: 1 }} />
-            <Typography variant="h6" sx={{ fontWeight: 'bold', letterSpacing: '0.5px' }}>
+            <InsightsIcon sx={{ fontSize: 24, mr: 1, display: { xs: 'none', sm: 'block' } }} />
+            <Typography variant="h6" sx={{ fontWeight: 'bold', letterSpacing: '0.5px', fontSize: { xs: '0.875rem', sm: '1.25rem' }, lineHeight: 1.3 }}>
               FINANCIAL SUMMARY
             </Typography>
           </Box>
@@ -431,7 +431,7 @@ const Home = () => {
               cursor: 'pointer',
               backgroundColor: 'rgba(255,255,255,0.1)',
               borderRadius: 2,
-              px: 1.5,
+              px: { xs: 1, sm: 1.5 },
               py: 0.5,
               transition: 'all 0.3s ease',
               border: '1px solid rgba(255,255,255,0.2)',
@@ -449,7 +449,7 @@ const Home = () => {
             }}
           >
             <CalendarIcon sx={{ fontSize: 16, opacity: 0.8 }} />
-            <Typography sx={{ fontWeight: 'bold' }}>
+            <Typography noWrap sx={{ fontWeight: 'bold', fontSize: { xs: '0.875rem', sm: '1rem' } }}>
               {format(selectedMonth, 'MMM yyyy').toUpperCase()}
             </Typography>
             <Box
@@ -1597,6 +1597,8 @@ const Home = () => {
         autoHideDuration={notice && !error ? null : 6000}
         onClose={handleCloseSnackbar}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        // Above the round buttons, so that the next expense can be added at once.
+        sx={{ bottom: { xs: 96, sm: 96 } }}
       >
         <Alert
           onClose={handleCloseSnackbar}
