@@ -1,10 +1,7 @@
-import { endOfMonth, format, isSameMonth, isValid, startOfDay } from 'date-fns';
+import { endOfMonth, isSameMonth } from 'date-fns';
 import { expenseCategories } from '../constants/categories';
 
-// The sums behind "Budget & bills". Plain functions: nothing here reads or writes the database.
-
-/** The category that a regular bill is saved under. Its name becomes the subcategory. */
-export const BILL_CATEGORY = 'Bills';
+// The sums behind the budget. Plain functions: nothing here reads or writes the database.
 
 const positive = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0);
 
@@ -18,16 +15,7 @@ export const readPlan = (raw) => {
     const limit = positive(budgets.categories?.[name]);
     if (limit) categories[name] = limit;
   });
-  const bills = Object.entries(raw?.bills || {})
-    .filter(([, bill]) => bill && typeof bill.name === 'string' && bill.name.trim())
-    .map(([id, bill]) => ({
-      id,
-      name: bill.name.trim(),
-      amount: positive(bill.amount),
-      dueDay: Math.min(31, Math.max(1, Math.round(Number(bill.dueDay)) || 1)),
-    }))
-    .sort((a, b) => a.dueDay - b.dueDay || a.name.localeCompare(b.name));
-  return { total: positive(budgets.total), categories, bills };
+  return { total: positive(budgets.total), categories };
 };
 
 export const hasBudget = (plan) => plan.total > 0 || Object.keys(plan.categories).length > 0;
@@ -58,31 +46,6 @@ export const budgetProgress = (plan, transactions, month, today = new Date()) =>
     categories: Object.entries(plan.categories).map(([name, limit]) => ({ name, ...compare(limit, spentBy[name] || 0) })),
   };
 };
-
-/** One fixed id per bill and month, so that a bill cannot be added twice. */
-export const billPaymentId = (billId, month) => `bill_${billId}_${format(month, 'MM_yyyy')}`;
-
-const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-
-/**
- * The bills of one month. A bill counts as paid when it was marked paid here, and also when an expense with its
- * name is there already, for example from the add form or the phone widget.
- */
-export const billsOfMonth = (plan, transactions, month, today = new Date()) =>
-  plan.bills.map((bill) => {
-    const payment = transactions.find((t) => t.id === billPaymentId(bill.id, month))
-      || transactions.find((t) => t.type !== 'income' && t.category === BILL_CATEGORY && sameName(t.subCategory, bill.name));
-    const due = new Date(month.getFullYear(), month.getMonth(), Math.min(bill.dueDay, endOfMonth(month).getDate()));
-    const paidOn = payment && new Date(payment.date);
-    return {
-      ...bill,
-      due,
-      paid: !!payment,
-      paidAmount: payment ? Number(payment.amount) || 0 : 0,
-      paidOn: paidOn && isValid(paidOn) ? paidOn : null,
-      late: !payment && due < startOfDay(today),
-    };
-  });
 
 export const perDay = ({ perDay: amount, daysLeft }) =>
   `about ₹${Math.floor(amount).toLocaleString('en-IN')} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`;

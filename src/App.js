@@ -29,7 +29,6 @@ const SharedConversation = lazyPage(() => import('./pages/SharedConversation'));
 const SubbaraoTimeline = lazyPage(() => import('./pages/SubbaraoTimeline'));
 const TodoList = lazyPage(() => import('./pages/TodoList'));
 const Plan = lazyPage(() => import('./pages/Plan'));
-const Search = lazyPage(() => import('./pages/Search'));
 const Weight = lazyPage(() => import('./pages/Weight'));
 const Widgets = lazyPage(() => import('./pages/Widgets'));
 const ConnectWidget = lazyPage(() => import('./pages/ConnectWidget'));
@@ -102,7 +101,7 @@ function AppContent() {
 
   // Once the first screen is there, get the small pages ready, so that they open at once.
   React.useEffect(() => {
-    const timer = setTimeout(() => [TodoList, Plan, Search, Profile].forEach((page) => page.preload()), 2000);
+    const timer = setTimeout(() => [TodoList, Plan, Profile].forEach((page) => page.preload()), 2000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -173,16 +172,6 @@ function AppContent() {
                 <PrivateRoute>
                   <Layout>
                     <Plan />
-                  </Layout>
-                </PrivateRoute>
-              }
-            />
-            <Route
-              path="/search"
-              element={
-                <PrivateRoute>
-                  <Layout>
-                    <Search />
                   </Layout>
                 </PrivateRoute>
               }
