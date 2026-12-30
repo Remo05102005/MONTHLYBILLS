@@ -81,7 +81,10 @@ class EntryActivity : Activity() {
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable) = showSave()
+            override fun afterTextChanged(s: Editable) {
+                Store.get(this@EntryActivity).touch()
+                showSave()
+            }
         }
         amount.addTextChangedListener(watcher)
         other.addTextChangedListener(watcher)
@@ -192,6 +195,7 @@ class EntryActivity : Activity() {
     override fun onPause() {
         super.onPause()
         keep()
+        Store.get(this).touch() // the widget shows what was typed
         if (isFinishing) WidgetViews.wave(this) else WidgetViews.updateAll(this)
     }
 

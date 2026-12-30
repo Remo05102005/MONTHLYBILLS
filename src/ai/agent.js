@@ -1,6 +1,7 @@
 import { ASSISTANT, HELPERS } from './agents';
 import { AiError } from './callModel';
 import outputTools from './outputs';
+import planTool, { openParts } from './plan';
 
 const HISTORY = 12;
 const MAX_CALLS = 40; // to the model for one question, helpers included
@@ -20,11 +21,12 @@ const PROMISE = new RegExp([
 const soundsUnfinished = (text) => text.length < 600 && PROMISE.test(text);
 const DONE = /^\W*done\W*$/i;
 const CHECK = `(From the app, not from the person) You stopped, and the person has only your last message. If it fully answers the question, or asks for something you really need, reply with the single word DONE. If not, go on now: use your tools and then write the complete answer.`;
+const stillOpen = (parts) => `\nStill open in your plan: ${parts.join('; ')}. Do these now, or mark them with plan_work as done or skipped if they are.`;
 const LAST = 'This is the last step. You cannot look up more. Write the complete answer now from what you have found, and say what is missing.';
 
 // The person can write while the assistant works: { waiting(), take() }. It reads their words before its next step.
 const SILENCE = { waiting: () => false, take: () => [] };
-const STEER = '(From the app) The person wrote this while you were still working, and has not seen an answer yet. Follow it: where it differs from what they asked before, it counts, and otherwise do both. Charts and lists that you have shown were taken away again, so show those that still fit once more.';
+const STEER = '(From the app) The person wrote this while you were still working, and has not seen an answer yet. Follow it: where it differs from what they asked before, it counts, and otherwise do both. Charts and lists that you have shown were taken away again, so show those that still fit once more. If you have a plan, bring it up to date with plan_work.';
 const NOT_SHOWN = { status: 'not_shown', message: 'Nothing was saved and the person was not asked about this one, because they wrote something new first. Follow their words, and propose this again if it still fits.' };
 
 const longer = (a, b) => (a.length > b.length ? a : b);
@@ -54,6 +56,7 @@ const makeContext = (words) => {
     words,
     calls: 0,
     blocks: [],
+    plan: [],
     saved: [],
     unsure: [],
     keep: (result) => {
@@ -77,12 +80,29 @@ const tell = (describe, value) => {
   }
 };
 
+/** The arguments with the person's edits: { amount: 60 }, or { 'records.1.amount': 60 } inside a list. */
+const withEdits = (args, edits) => {
+  const edited = JSON.parse(JSON.stringify(args)); // older phones have no structuredClone
+  Object.entries(edits).forEach(([path, value]) => {
+    const keys = path.split('.');
+    const last = keys.pop();
+    keys.reduce((node, key) => node[key], edited)[last] = value;
+  });
+  return edited;
+};
+
 /** Runs one tool, and tells the person what is being done and what came out: onStep({ id, label, detail, found, state }). */
-const runTool = async (tool, args, context, { confirm, onStep }) => {
+const runTool = async (tool, args, context, { confirm, onStep, position }) => {
+  if (tool.plan) {
+    const answer = await applyTool(tool, args, context, {});
+    // Always the same id: the list on the screen changes in its place.
+    if (!answer.error) onStep({ id: 'plan', label: tool.label, state: 'plan', parts: context.plan });
+    return answer;
+  }
   const step = { id: context.nextStep(), label: tool.label, detail: tell(tool.about, args) };
   const report = (state, more) => onStep({ ...step, ...more, state });
   report('doing');
-  const answer = await applyTool(tool, args, context, { confirm, onSaving: () => report('doing', { label: 'Saving' }) });
+  const answer = await applyTool(tool, args, context, { confirm, position, onSaving: () => report('doing', { label: 'Saving' }) });
   if (answer.error) report('failed');
   else if (answer.status === 'declined') report('failed', { found: 'not saved' });
   else if (answer.status === 'change_wanted') report('failed', { found: 'you want it different' });
@@ -91,7 +111,7 @@ const runTool = async (tool, args, context, { confirm, onStep }) => {
   return answer;
 };
 
-const applyTool = async (tool, args, context, { confirm, onSaving }) => {
+const applyTool = async (tool, args, context, { confirm, onSaving, position }) => {
   try {
     if (tool.run) return await tool.run(args, context);
     if (tool.show) {
@@ -101,9 +121,16 @@ const applyTool = async (tool, args, context, { confirm, onSaving }) => {
       return { status: 'shown', message: 'The person sees it. If you have not written the answer in words yet, write it now, in full.' };
     }
     // What the person sees and what is saved come from the same checked values.
-    const change = await tool.prepare(args);
+    let change = await tool.prepare(args);
+    let edited = null;
+    // The person's own corrections go through the same checks. A wrong one throws, and the card says why.
+    const revise = async (edits) => {
+      const revised = await tool.prepare(withEdits(args, edits));
+      change = revised;
+      edited = edits;
+    };
     if (context.words.waiting()) return NOT_SHOWN;
-    const reply = await confirm({ title: change.title, lines: change.lines });
+    const reply = await confirm({ title: change.title, lines: change.lines, fields: change.fields, revise, position });
     if (reply?.change) {
       return {
         status: 'change_wanted',
@@ -123,7 +150,7 @@ const applyTool = async (tool, args, context, { confirm, onSaving }) => {
       throw error;
     }
     context.saved.push(change.done);
-    return { status: 'saved', record: change.lines };
+    return { status: 'saved', record: change.lines, ...(edited && { edited_by_the_person: edited }) };
   } catch (error) {
     return { error: error.message || 'This did not work' };
   }
@@ -182,13 +209,14 @@ const runLoop = async ({ agent, contents, tools, context, callModel, confirm, on
       if (held && DONE.test(text)) return held;
       const reply = longer(early, text);
       const unfinished = soundsUnfinished(reply) || /TOOL_CALL|FUNCTION_CALL/.test(answer.finishReason);
+      const open = agent === ASSISTANT ? openParts(context.plan) : [];
       // Without any look at the records, a few words can be a promise in any language.
-      const doubtful = unfinished || (!worked && !checks && reply.length < 280 && !reply.endsWith('?'));
+      const doubtful = unfinished || open.length > 0 || (!worked && !checks && reply.length < 280 && !reply.endsWith('?'));
       if (reply && doubtful && !last && checks < 3) {
         checks += 1;
         held = reply;
         early = '';
-        contents.push(content?.parts?.length ? content : { role: 'model', parts: [{ text: reply }] }, { role: 'user', parts: [{ text: CHECK }] });
+        contents.push(content?.parts?.length ? content : { role: 'model', parts: [{ text: reply }] }, { role: 'user', parts: [{ text: open.length ? CHECK + stillOpen(open) : CHECK }] });
         continue;
       }
       if (reply && unfinished && (!worked || checks >= 3)) throw new AiError('unfinished');
@@ -198,30 +226,37 @@ const runLoop = async ({ agent, contents, tools, context, callModel, confirm, on
       continue;
     }
 
+    const picked = calls.map((call) => tools.find((t) => t.declaration.name === call.name));
+    const isClosing = (tool, i) => tool?.plan && !openParts(calls[i].args?.steps).length;
+    // Only the plan was ticked off: the answer from before is still the answer.
+    if (held && picked.every(isClosing) && !soundsUnfinished(held)) {
+      early = held;
+      held = '';
+    }
     if (held) {
       onStep({ id: context.nextStep(), label: held.slice(0, 240), state: 'said' });
       held = '';
     }
     worked = true;
     contents.push(content); // unchanged: Gemini checks its own signatures in here
-    const picked = calls.map((call) => tools.find((t) => t.declaration.name === call.name));
     // Some models write the answer beside the charts, and after them nothing or only a closing line.
-    const answered = picked.every((tool) => tool?.show);
+    const answered = picked.every((tool, i) => tool?.show || isClosing(tool, i));
     const isAnswer = answered && !soundsUnfinished(text);
     if (!answered) early = '';
     else if (isAnswer) early = longer(early, text);
     if (text && !isAnswer) onStep({ id: context.nextStep(), label: text.slice(0, 240), state: 'said' });
 
     const responses = new Array(calls.length);
+    const changes = calls.map((_, i) => i).filter((i) => picked[i]?.prepare);
     const start = async (i) => {
       responses[i] = picked[i]
-        ? await runTool(picked[i], calls[i].args || {}, context, { confirm, onStep })
+        ? await runTool(picked[i], calls[i].args || {}, context, { confirm, onStep, position: { number: changes.indexOf(i) + 1, of: changes.length } })
         : { error: `There is no tool named ${calls[i].name}` };
     };
     const order = calls.map((_, i) => i);
     // Reading can happen at the same time. Changes come one after the other: never two questions on the screen.
     await Promise.all(order.filter((i) => !picked[i]?.prepare).map(start));
-    for (const i of order.filter((n) => picked[n]?.prepare)) {
+    for (const i of changes) {
       if (signal?.aborted) throw stopped();
       // Their words about one change may be about the next one too.
       if (responses.some((r) => r?.status === 'change_wanted')) responses[i] = NOT_SHOWN;
@@ -270,7 +305,9 @@ const helperTool = (tools, shared) => ({
 /**
  * Answers one question. file, if there is one, is { mimeType, data } (see utils/attachment.js). Returns { text, blocks }, where blocks are charts, lists and buttons (see outputs.js).
  * onStep(step) is called when a step begins and again, with the same id, when it ends.
- * confirm({ title, lines }) must resolve to true before anything is written. { change: 'their words' } asks for a new version.
+ * confirm({ title, lines, fields, revise, position }) must resolve to true before anything is written.
+ * { change: 'their words' } asks for a new version.
+ * After edits on the card, revise(edits) has to succeed first; then the edited values are what is saved.
  * words gives what the person writes in the meantime, see SILENCE. What is not taken when this ends was not read.
  */
 export default async function runAgent({ question, file, history = [], tools, callModel, confirm, onStep = () => {}, signal, words = SILENCE, now = new Date() }) {
@@ -281,7 +318,7 @@ export default async function runAgent({ question, file, history = [], tools, ca
       ...shared,
       agent: ASSISTANT,
       contents: [...toContents(history, Boolean(file)), { role: 'user', parts: withFile(file, question) }],
-      tools: [...tools, ...outputTools, helperTool(tools, shared)],
+      tools: [...tools, ...outputTools, planTool, helperTool(tools, shared)],
     });
     return { text, blocks: context.blocks };
   } catch (error) {

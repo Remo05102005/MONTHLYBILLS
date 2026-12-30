@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The whole logo breathes, and beats once. See logo_moving.xml. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <objectAnimator
+        android:duration="12000"
+        android:interpolator="@android:anim/linear_interpolator"
+        android:repeatCount="infinite"
+        android:repeatMode="restart">
+        <propertyValuesHolder
+            android:propertyName="scaleX"
+            android:valueType="floatType">
+            <keyframe
+                android:fraction="0"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.125"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1.04"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.25"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.75"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.7708"
+                android:interpolator="@android:anim/decelerate_interpolator"
+                android:value="0.92"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.8"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1.06"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.8333"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="1"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+        </propertyValuesHolder>
+    </objectAnimator>
+    <objectAnimator
+        android:duration="12000"
+        android:interpolator="@android:anim/linear_interpolator"
+        android:repeatCount="infinite"
+        android:repeatMode="restart">
+        <propertyValuesHolder
+            android:propertyName="scaleY"
+            android:valueType="floatType">
+            <keyframe
+                android:fraction="0"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.125"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1.04"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.25"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.75"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.7708"
+                android:interpolator="@android:anim/decelerate_interpolator"
+                android:value="0.92"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.8"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1.06"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.8333"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="1"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+        </propertyValuesHolder>
+    </objectAnimator>
+</set>

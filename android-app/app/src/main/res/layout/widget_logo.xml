@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Until the first tap, in every size: only the moving logo, and the small status below it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/logo_ground"
+    android:clipToOutline="true"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="8dp">
+    <ProgressBar
+        style="@style/Widget.Pulse"
+        android:id="@+id/logo"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:indeterminateDrawable="@drawable/logo_moving" />
+    <FrameLayout
+        android:id="@+id/status"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginTop="2dp"
+        android:background="@drawable/logo_check"
+        android:contentDescription="@string/status_online_long">
+        <ProgressBar
+            style="@style/Widget.Pulse"
+            android:id="@+id/status_online"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_margin="1dp"
+            android:indeterminateDrawable="@drawable/pulse_online" />
+        <ProgressBar
+            style="@style/Widget.Pulse"
+            android:id="@+id/status_waiting"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_margin="1dp"
+            android:indeterminateDrawable="@drawable/pulse_waiting"
+            android:visibility="gone" />
+        <ProgressBar
+            style="@style/Widget.Pulse"
+            android:id="@+id/status_offline"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_margin="1dp"
+            android:indeterminateDrawable="@drawable/pulse_offline"
+            android:visibility="gone" />
+        <ProgressBar
+            style="@style/Widget.Pulse"
+            android:id="@+id/status_server"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_margin="1dp"
+            android:indeterminateDrawable="@drawable/pulse_server"
+            android:visibility="gone" />
+        <ProgressBar
+            style="@style/Widget.Pulse"
+            android:id="@+id/status_checking"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_margin="1dp"
+            android:indeterminateDrawable="@drawable/status_checking"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>
