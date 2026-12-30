@@ -1,0 +1,24 @@
+// Runs after `react-scripts build`. The app starts with a small file that asks for the rest (src/index.js). This names
+// the rest in index.html, so that the browser fetches everything at once. Without it the app works too, only slower.
+const fs = require('fs');
+const path = require('path');
+
+const build = path.resolve(process.env.BUILD_PATH || 'build');
+const page = path.join(build, 'index.html');
+
+try {
+  const { files } = JSON.parse(fs.readFileSync(path.join(build, 'asset-manifest.json'), 'utf8'));
+  const main = fs.readFileSync(path.join(build, files['main.js']), 'utf8');
+  // src/index.js has one import(), which became calls like n.e(780)
+  const parts = [...new Set([...main.matchAll(/\b\w+\.e\((\d+)\)/g)].map((match) => match[1]))]
+    .map((id) => Object.values(files).find((file) => file.startsWith(`/static/js/${id}.`) && file.endsWith('.js')));
+  if (!parts.length || parts.length > 6 || parts.includes(undefined)) throw new Error(`parts of the start not found: ${parts}`);
+
+  const html = fs.readFileSync(page, 'utf8');
+  const links = parts.map((file) => `<link rel="preload" as="script" href="${file}"/>`).join('');
+  if (!html.includes('<script defer')) throw new Error('no place for them in index.html');
+  fs.writeFileSync(page, html.replace('<script defer', `${links}<script defer`));
+  console.log(`The start loads together: ${parts.join(' ')}`);
+} catch (error) {
+  console.warn('index.html stays as it is:', error.message);
+}

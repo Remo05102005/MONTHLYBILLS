@@ -47,10 +47,20 @@ export function AuthProvider({ children }) {
   }
 
   useEffect(() => {
-    let shownUid = null;
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    let timer;
+    const show = (user) => {
       setCurrentUser(user);
       setLoading(false);
+    };
+    let first = true;
+    let shownUid = null;
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      clearTimeout(timer);
+      // Drawing the first screen keeps a phone busy for half a second. These few milliseconds let the database
+      // connection (firebase/config.js) go out before that, so that the expenses are on their way meanwhile.
+      if (first && user) timer = setTimeout(() => show(user), 10);
+      else show(user);
+      first = false;
       // Also when another account logs in without a logout in between.
       if (!user || (shownUid && shownUid !== user.uid)) {
         // Clear any previously-loaded user's data so it can't linger on
@@ -66,7 +76,7 @@ export function AuthProvider({ children }) {
       if (user) dispatch(showLastSeenMonth(user.uid));
     });
 
-    return unsubscribe;
+    return () => { clearTimeout(timer); unsubscribe(); };
   }, [dispatch]);
 
   const value = {

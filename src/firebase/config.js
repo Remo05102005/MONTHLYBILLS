@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence } from 'firebase/auth';
-import { getDatabase } from 'firebase/database';
+import { getDatabase, ref } from 'firebase/database';
 import { checkAccount, skipAccountCheck } from '../utils/quickStart';
 
 // Your web app's Firebase configuration
@@ -25,6 +25,9 @@ export const auth = initializeAuth(app, {
 });
 auth.authStateReady().finally(endSkipping).then(() => checkAccount(auth));
 export const realtimeDb = getDatabase(app);
+// The first use of the database opens its connection. Done here, it opens as soon as the account is known, while the
+// first screen is still being drawn. In a timeout, because the tests first point it to a database of their own.
+setTimeout(() => ref(realtimeDb), 0);
 
 // Initialize Analytics (only in supported environments)
 // Loaded after the app has started, so that it does not hold up the first screen.
