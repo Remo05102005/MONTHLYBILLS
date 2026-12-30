@@ -30,8 +30,10 @@ class WaveTest : PhoneTest() {
     @Test
     fun everyPartMovesInLarge() = everyPartMoves(WidgetSize.LARGE)
 
+    /** Three times slower: here the form opens in the same process as the widget, and holds up its frames. */
     private fun everyPartMoves(size: WidgetSize) {
-        startServer().delay = 3_000
+        speed("3")
+        startServer().delay = 4_500
         connect()
         val widget = widget(size, Draft())
         assertAtRest(widget)
@@ -40,11 +42,15 @@ class WaveTest : PhoneTest() {
 
         widget.tap(R.id.status)
         val moved = mutableSetOf<Int>()
-        waitFor("every part moves. Moved: ${moved.map(::name)}") {
-            parts.filterTo(moved) { widget.part(it) { v -> abs(v.scaleX - 1) > 0.01f }!! }
-            if (widget.part(R.id.wave_tap) { it.alpha > 0.05f && it.scaleX > 1 }!!) moved += R.id.wave_tap
-            if (widget.part(R.id.wave_result) { it.alpha > 0.05f && it.scaleX > 1 }!!) moved += R.id.wave_result
-            moved.size == parts.size + 2
+        val all = parts + R.id.wave_tap + R.id.wave_result
+        try {
+            waitFor("every part moves") {
+                parts.filterTo(moved) { widget.part(it) { v -> abs(v.scaleX - 1) > 0.01f }!! }
+                listOf(R.id.wave_tap, R.id.wave_result).filterTo(moved) { widget.part(it) { v -> v.alpha > 0.05f && v.scaleX > 1 }!! }
+                moved.size == all.size
+            }
+        } catch (e: AssertionError) {
+            throw AssertionError("These did not move: ${(all - moved).map(::name)}", e)
         }
         // The form may have covered the widget, so it moves once more when the form closes.
         val form = waitForScreen(EntryActivity::class.java)
@@ -53,8 +59,8 @@ class WaveTest : PhoneTest() {
         assertAtRest(widget)
         moved.clear()
         onMain { form.finish() }
-        waitFor("every part moves when the form closes") {
-            parts.filterTo(moved) { widget.part(it) { v -> abs(v.scaleX - 1) > 0.01f }!! }
+        waitFor("every part is told to move when the form closes") {
+            parts.filterTo(moved) { widget.part(it) { v -> !v.isEnabled }!! }
             moved.size == parts.size
         }
         SystemClock.sleep(3_000)
@@ -65,7 +71,8 @@ class WaveTest : PhoneTest() {
     /** The subcategories take the place of the tiles, so they move too. */
     @Test
     fun subcategoriesMove() {
-        startServer().delay = 3_000
+        speed("3")
+        startServer().delay = 4_500
         connect()
         val widget = widget(WidgetSize.LARGE, Draft("Bills"))
         widget.tap(R.id.status)

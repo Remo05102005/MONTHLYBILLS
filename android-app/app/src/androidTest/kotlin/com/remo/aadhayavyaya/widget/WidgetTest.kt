@@ -210,6 +210,7 @@ class WidgetTest : PhoneTest() {
     fun aTapBesideTheTilesOpensTheForm() {
         connect()
         val widget = widget()
+        waitFor("the form in the widget") { widget.shows(R.id.box_amount) }
         widget.tap(android.R.id.background)
         waitForScreen(EntryActivity::class.java).back()
         waitForScreen(WidgetHostActivity::class.java)
