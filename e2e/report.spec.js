@@ -122,3 +122,25 @@ test('the next account on the phone gets its own report', async ({ page }) => {
   await expect(page.getByText('Nothing recorded this month.')).toBeVisible();
   expect(await page.evaluate(() => window.seen)).not.toContain(expense);
 });
+
+test('the charts agree with the totals, a day shows its entries, and a month can be opened', async ({ page }) => {
+  const { uid, expense } = await homeWasOpen(page);
+  await page.goto('/report');
+  await expect(spent(page)).toHaveText(expense);
+  const now = new Date();
+  const part = (name) => page.getByRole('region', { name });
+  await expect(part(/^Compared with /).getByText(expense)).toBeVisible();
+
+  const day = part('Day by day').getByRole('button', { disabled: false }).first();
+  await day.click();
+  await expect(day).toHaveAttribute('aria-expanded', 'true');
+  await expect(part('Day by day').getByRole('listitem').first()).toBeVisible();
+
+  // These months come after the rest of the report.
+  const before = subMonths(now, 2);
+  const bar = part('The last 6 months').getByRole('button', { name: new RegExp(`^${format(before, 'MMMM yyyy')}: spent`) });
+  await expect(bar).toHaveAccessibleName(new RegExp(`spent ${rupees(await spentIn(uid, before))},`));
+  await bar.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(format(before, 'MMMM yyyy'));
+  await expect(spent(page)).toHaveText(rupees(await spentIn(uid, before)));
+});
