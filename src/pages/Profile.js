@@ -21,6 +21,7 @@ import {
 import { Settings as SettingsIcon, Backup as BackupIcon, Share as ShareIcon, Download as DownloadIcon } from '@mui/icons-material';
 import ManageSubcategories from '../components/ManageSubcategories';
 import RecentlyDeleted from '../components/RecentlyDeleted';
+import AppErrors from '../components/AppErrors';
 
 // Only these belong to this page. The account also holds the expenses, which must never be written back from here.
 const FIELDS = ['displayName', 'phoneNumber', 'address', 'avatar'];
@@ -295,6 +296,7 @@ export default function Profile() {
               Download
             </Button>
           </Box>
+          <AppErrors currentUser={currentUser} databaseUrl={DATABASE_URL} />
         </Paper>
       )}
 
