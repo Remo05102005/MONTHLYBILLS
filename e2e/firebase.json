@@ -1,0 +1,13 @@
+{
+  "database": { "rules": ".app/database.rules.json" },
+  "hosting": { "public": ".app/build", "rewrites": [{ "source": "**", "destination": "/index.html" }] },
+  "emulators": {
+    "singleProjectMode": true,
+    "auth": { "host": "127.0.0.1", "port": 9099 },
+    "database": { "host": "127.0.0.1", "port": 9000 },
+    "hosting": { "host": "127.0.0.1", "port": 5000 },
+    "ui": { "enabled": false },
+    "hub": { "host": "127.0.0.1" },
+    "logging": { "host": "127.0.0.1" }
+  }
+}
