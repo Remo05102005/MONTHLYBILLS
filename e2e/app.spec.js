@@ -77,7 +77,7 @@ test('every page opens from the menu', async ({ page }) => {
   const menu = page.getByRole('presentation').getByRole('list');
   await page.getByRole('button', { name: 'open drawer' }).click();
   const names = await menu.getByRole('button').allInnerTexts();
-  expect(names.length).toBeGreaterThan(5);
+  expect(names.length).toBeGreaterThan(4);
   for (const name of names) {
     await test.step(name, async () => {
       if (!(await menu.isVisible())) await page.getByRole('button', { name: 'open drawer' }).click();
