@@ -22,20 +22,30 @@ const DONE = /^\W*done\W*$/i;
 const CHECK = `(From the app, not from the person) You stopped, and the person has only your last message. If it fully answers the question, or asks for something you really need, reply with the single word DONE. If not, go on now: use your tools and then write the complete answer.`;
 const LAST = 'This is the last step. You cannot look up more. Write the complete answer now from what you have found, and say what is missing.';
 
+// The person can write while the assistant works: { waiting(), take() }. It reads their words before its next step.
+const SILENCE = { waiting: () => false, take: () => [] };
+const STEER = '(From the app) The person wrote this while you were still working, and has not seen an answer yet. Follow it: where it differs from what they asked before, it counts, and otherwise do both. Charts and lists that you have shown were taken away again, so show those that still fit once more.';
+const NOT_SHOWN = { status: 'not_shown', message: 'Nothing was saved and the person was not asked about this one, because they wrote something new first. Follow their words, and propose this again if it still fits.' };
+
 const longer = (a, b) => (a.length > b.length ? a : b);
 
 const toContents = (history) =>
-  history.slice(-HISTORY).map(({ type, content }) => ({
-    role: type === 'user' ? 'user' : 'model',
-    parts: [{ text: String(content || '-').slice(0, 4000) }],
-  }));
+  history.slice(-HISTORY).reduce((all, { type, content }) => {
+    const role = type === 'user' ? 'user' : 'model';
+    const part = { text: String(content || '-').slice(0, 4000) };
+    // What the person added while the assistant worked belongs to the same question.
+    if (all.length && all[all.length - 1].role === role) all[all.length - 1].parts.push(part);
+    else all.push({ role, parts: [part] });
+    return all;
+  }, []);
 
 /** What everyone who works on one question shares. Results stay in here; the model only gets their id. */
-const makeContext = () => {
+const makeContext = (words) => {
   const results = new Map();
   let steps = 0;
   return {
     nextStep: () => { steps += 1; return steps; },
+    words,
     calls: 0,
     blocks: [],
     saved: [],
@@ -69,6 +79,8 @@ const runTool = async (tool, args, context, { confirm, onStep }) => {
   const answer = await applyTool(tool, args, context, { confirm, onSaving: () => report('doing', { label: 'Saving' }) });
   if (answer.error) report('failed');
   else if (answer.status === 'declined') report('failed', { found: 'not saved' });
+  else if (answer.status === 'change_wanted') report('failed', { found: 'you want it different' });
+  else if (answer.status === 'not_shown') report('failed', { found: 'waits for what you wrote' });
   else report('done', { found: answer.status === 'saved' ? 'saved' : tell(tool.found, answer) });
   return answer;
 };
@@ -84,7 +96,17 @@ const applyTool = async (tool, args, context, { confirm, onSaving }) => {
     }
     // What the person sees and what is saved come from the same checked values.
     const change = await tool.prepare(args);
-    if (!(await confirm({ title: change.title, lines: change.lines }))) {
+    if (context.words.waiting()) return NOT_SHOWN;
+    const reply = await confirm({ title: change.title, lines: change.lines });
+    if (reply?.change) {
+      return {
+        status: 'change_wanted',
+        their_words: reply.change,
+        message: 'Nothing was saved. The person wants this to be different, see their_words. Work that in, keep what they did not mention, and call the tool again so that they see the new version. Ask only if you cannot tell what they want. If they no longer want it, leave it.',
+      };
+    }
+    // Only a clear yes saves.
+    if (reply !== true) {
       return { status: 'declined', message: 'The person did not want this. Nothing was saved.' };
     }
     onSaving();
@@ -111,6 +133,17 @@ const runLoop = async ({ agent, contents, tools, context, callModel, confirm, on
   let checks = 0;
 
   for (let step = 1; step <= agent.maxSteps; step += 1) {
+    const { words } = context;
+    if (agent !== ASSISTANT && words.waiting()) throw new Error('Not finished, because the person wrote something new');
+    const added = agent === ASSISTANT ? words.take() : [];
+    if (added.length) {
+      // An answer that was being checked is out of date.
+      if (held) contents.splice(-2);
+      held = '';
+      early = '';
+      context.blocks.length = 0;
+      contents.push({ role: 'user', parts: [...added.map((text) => ({ text })), { text: STEER }] });
+    }
     if (context.calls >= (agent === ASSISTANT ? MAX_CALLS : MAX_CALLS - KEPT_BACK)) throw new AiError('failed');
     context.calls += 1;
     const last = step === agent.maxSteps || context.calls === MAX_CALLS;
@@ -134,24 +167,26 @@ const runLoop = async ({ agent, contents, tools, context, callModel, confirm, on
     if (signal?.aborted) throw stopped();
     const { content } = answer;
     model = answer.model;
+    // Written without knowing what the person has just added: think again, with their words.
+    if (words.waiting() && !last) continue;
 
     const calls = (content?.parts || []).filter((part) => part.functionCall).map((part) => part.functionCall);
     const text = textOf(content);
     if (!calls.length) {
       if (held && DONE.test(text)) return held;
-      const words = longer(early, text);
-      const unfinished = soundsUnfinished(words) || /TOOL_CALL|FUNCTION_CALL/.test(answer.finishReason);
+      const reply = longer(early, text);
+      const unfinished = soundsUnfinished(reply) || /TOOL_CALL|FUNCTION_CALL/.test(answer.finishReason);
       // Without any look at the records, a few words can be a promise in any language.
-      const doubtful = unfinished || (!worked && !checks && words.length < 280 && !words.endsWith('?'));
-      if (words && doubtful && !last && checks < 3) {
+      const doubtful = unfinished || (!worked && !checks && reply.length < 280 && !reply.endsWith('?'));
+      if (reply && doubtful && !last && checks < 3) {
         checks += 1;
-        held = words;
+        held = reply;
         early = '';
-        contents.push(content?.parts?.length ? content : { role: 'model', parts: [{ text: words }] }, { role: 'user', parts: [{ text: CHECK }] });
+        contents.push(content?.parts?.length ? content : { role: 'model', parts: [{ text: reply }] }, { role: 'user', parts: [{ text: CHECK }] });
         continue;
       }
-      if (words && unfinished && (!worked || checks >= 3)) throw new AiError('unfinished');
-      if (words) return answer.finishReason === 'MAX_TOKENS' ? `${words}…\n\n(This answer became too long and was cut. Ask me to go on.)` : words;
+      if (reply && unfinished && (!worked || checks >= 3)) throw new AiError('unfinished');
+      if (reply) return answer.finishReason === 'MAX_TOKENS' ? `${reply}…\n\n(This answer became too long and was cut. Ask me to go on.)` : reply;
       emptyAnswers += 1;
       if (emptyAnswers > 2 || last) throw new AiError('failed');
       continue;
@@ -182,7 +217,9 @@ const runLoop = async ({ agent, contents, tools, context, callModel, confirm, on
     await Promise.all(order.filter((i) => !picked[i]?.prepare).map(start));
     for (const i of order.filter((n) => picked[n]?.prepare)) {
       if (signal?.aborted) throw stopped();
-      await start(i);
+      // Their words about one change may be about the next one too.
+      if (responses.some((r) => r?.status === 'change_wanted')) responses[i] = NOT_SHOWN;
+      else await start(i);
     }
     if (signal?.aborted) throw stopped();
     contents.push({
@@ -227,10 +264,11 @@ const helperTool = (tools, shared) => ({
 /**
  * Answers one question. Returns { text, blocks }, where blocks are charts, lists and buttons (see outputs.js).
  * onStep(step) is called when a step begins and again, with the same id, when it ends.
- * confirm({ title, lines }) must resolve to true before anything is written.
+ * confirm({ title, lines }) must resolve to true before anything is written. { change: 'their words' } asks for a new version.
+ * words gives what the person writes in the meantime, see SILENCE. What is not taken when this ends was not read.
  */
-export default async function runAgent({ question, history = [], tools, callModel, confirm, onStep = () => {}, signal, now = new Date() }) {
-  const context = makeContext();
+export default async function runAgent({ question, history = [], tools, callModel, confirm, onStep = () => {}, signal, words = SILENCE, now = new Date() }) {
+  const context = makeContext(words);
   const shared = { context, callModel, confirm, onStep, signal, now };
   try {
     const text = await runLoop({
