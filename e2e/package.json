@@ -1,0 +1,13 @@
+{
+  "name": "browser-checks",
+  "private": true,
+  "description": "Opens the web app in a real browser, with a pretend database. See README.md.",
+  "scripts": {
+    "build": "bash build.sh",
+    "test": "firebase --non-interactive emulators:exec --log-verbosity QUIET --project demo-checks --only auth,database,hosting \"playwright test\""
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "firebase-tools": "13.35.1"
+  }
+}
