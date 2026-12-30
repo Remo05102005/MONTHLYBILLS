@@ -185,7 +185,7 @@ class EntryActivity : Activity() {
     override fun onPause() {
         super.onPause()
         keep()
-        WidgetViews.updateAll(this)
+        if (isFinishing) WidgetViews.wave(this) else WidgetViews.updateAll(this)
     }
 
     override fun onStop() {

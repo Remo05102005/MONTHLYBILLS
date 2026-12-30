@@ -46,8 +46,18 @@ class WaveTest : PhoneTest() {
             if (widget.part(R.id.wave_result) { it.alpha > 0.05f && it.scaleX > 1 }!!) moved += R.id.wave_result
             moved.size == parts.size + 2
         }
-        waitForScreen(EntryActivity::class.java).back()
-        SystemClock.sleep(7_000)
+        // The form may have covered the widget, so it moves once more when the form closes.
+        val form = waitForScreen(EntryActivity::class.java)
+        waitFor("the answer is no longer new") { !store.status.checking(System.currentTimeMillis()) && !store.status.fresh(System.currentTimeMillis()) }
+        SystemClock.sleep(1_000)
+        assertAtRest(widget)
+        moved.clear()
+        onMain { form.finish() }
+        waitFor("every part moves when the form closes") {
+            parts.filterTo(moved) { widget.part(it) { v -> abs(v.scaleX - 1) > 0.01f }!! }
+            moved.size == parts.size
+        }
+        SystemClock.sleep(3_000)
         assertAtRest(widget)
         widget.checkNoError()
     }

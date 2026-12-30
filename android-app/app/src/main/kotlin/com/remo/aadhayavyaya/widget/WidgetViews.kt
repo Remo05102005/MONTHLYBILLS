@@ -9,6 +9,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -77,6 +80,20 @@ object WidgetViews {
         else -> R.drawable.tile_others
     }
 
+    /** As long as the wave in res/animator takes, in milliseconds. */
+    const val WAVE = 900L
+
+    /** Until when the wave runs without a check. Not kept: after a restart there is nothing to move. */
+    @Volatile private var waveUntil = 0L
+
+    /** Draws the widget and moves all of it once: after a save, and when the small form that may have covered it closes. */
+    fun wave(context: Context) {
+        val app = context.applicationContext
+        waveUntil = SystemClock.uptimeMillis() + WAVE
+        updateAll(app)
+        Handler(Looper.getMainLooper()).postDelayed({ updateAll(app) }, WAVE + 50)
+    }
+
     /** From any thread. One at a time, and each reads the newest state, so the last one drawn is the right one. */
     @Synchronized
     fun updateAll(context: Context) {
@@ -93,7 +110,8 @@ object WidgetViews {
         val now = System.currentTimeMillis()
         return State(
             store.draft, store.categories, store.uid != null, waiting,
-            status, status.look(now, waiting, store.checkedAt), status.checking(now), status.fresh(now), store.newVersion?.name,
+            status, status.look(now, waiting, store.checkedAt), status.checking(now), status.fresh(now),
+            status.checking(now) || SystemClock.uptimeMillis() < waveUntil, store.newVersion?.name,
         )
     }
 
@@ -111,7 +129,7 @@ object WidgetViews {
     }
 
     /**
-     * @param checking the server is being asked: the wave runs through the widget
+     * @param moving the server is being asked, or something was just done: the wave runs through the widget
      * @param fresh the answer has just come: the wave runs once more, in its color
      */
     private class State(
@@ -123,6 +141,7 @@ object WidgetViews {
         val look: Look,
         val checking: Boolean,
         val fresh: Boolean,
+        val moving: Boolean,
         val newVersion: String?,
     ) {
         /** The status is told in words, too: during a check and for some seconds after it. */
@@ -297,8 +316,8 @@ object WidgetViews {
      * is switched off (see Widget.Wave in styles.xml). An update that changes nothing here does not start it again.
      */
     private fun drawWave(views: RemoteViews, state: State, size: WidgetSize) {
-        for (id in MOVES) views.setBoolean(id, "setEnabled", !state.checking)
-        for (row in 0 until size.subRows) views.setBoolean(SUB_ROWS[row], "setEnabled", !state.checking)
+        for (id in MOVES) views.setBoolean(id, "setEnabled", !state.moving)
+        for (row in 0 until size.subRows) views.setBoolean(SUB_ROWS[row], "setEnabled", !state.moving)
         views.setImageViewResource(
             R.id.wave_result,
             when (state.look) {

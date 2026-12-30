@@ -62,9 +62,6 @@ class StatusJob : JobService() {
         private const val ID = 1_900_000_000
         private const val ANSWER_LIMIT = 6_000L
 
-        /** As long as the wave in res/animator takes. */
-        private const val WAVE = 900L
-
         /** On the main thread, so two taps come one after the other and the second finds the check of the first. */
         fun start(context: Context) {
             val store = Store.get(context)
@@ -93,7 +90,7 @@ class StatusJob : JobService() {
             val store = Store.get(context)
             val ping = StatusCheck(APP_URL) { hasInternet(context) }.run(store.key, ANSWER_LIMIT)
             // A fast answer lets the wave through the widget end first.
-            Thread.sleep((token + WAVE - System.currentTimeMillis()).coerceIn(0, WAVE))
+            Thread.sleep((token + WidgetViews.WAVE - System.currentTimeMillis()).coerceIn(0, WidgetViews.WAVE))
             if (store.status.began != token) return
             when (ping) {
                 is Ping.Online -> store.connected(ping.account)

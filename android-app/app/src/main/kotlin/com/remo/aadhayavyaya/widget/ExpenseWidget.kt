@@ -56,7 +56,7 @@ class TapReceiver : BroadcastReceiver() {
             PICK_SUB -> store.draft = draft.pickSub(name ?: return)
             CATEGORY -> store.draft = draft.openCategory()
             MORE -> store.draft = draft.nextPage()
-            SAVE -> save(context)
+            SAVE -> if (save(context)) return WidgetViews.wave(context)
         }
         WidgetViews.updateAll(context)
     }
