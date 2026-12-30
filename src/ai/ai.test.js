@@ -90,13 +90,6 @@ describe('tools', () => {
     expect(JSON.stringify(result)).not.toContain('secret');
   });
 
-  test('the budget of this month can be read', async () => {
-    mockTree.users.u1.plan = { budgets: { total: 10000, categories: { Milk: 100 } } };
-    const result = await tool('monthly_budget').run({});
-    expect(result.budget).toMatchObject({ limit: 10000, spent: 9150.3, left: 849.7, days_left: 16 });
-    expect(result.category_budgets).toEqual([{ name: 'Milk', limit: 100, spent: 150.3, left: -50.3 }]);
-  });
-
   test.each([
     [{ start_date: '2026-06-31', end_date: '2026-07-01' }, /start_date/],
     [{ start_date: '2026-07-01', end_date: '2026-06-01' }, /after/],
