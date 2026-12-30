@@ -43,6 +43,9 @@ class LogoTest : PhoneTest() {
     @Test
     fun itMovesAllTheTime() {
         val widget = logo(WidgetSize.WIDE)
+        // The first background work loads the widget anew once, see StatusTest. For a moment there is no logo then.
+        SystemClock.sleep(15_000)
+        waitFor("the logo") { widget.shows(R.id.logo) }
         val start = SystemClock.uptimeMillis()
         val frames = List(14) { i ->
             val wait = start + i * 900 - SystemClock.uptimeMillis()
