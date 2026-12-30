@@ -50,6 +50,7 @@ abstract class PhoneTest {
 
     @Before
     open fun clean() {
+        Store.open = 3_600_000 // most tests are about the form, and some take longer than a minute
         theme("light")
         fontScale(1f)
         turn(landscape = false)
@@ -81,7 +82,11 @@ abstract class PhoneTest {
         server = null
     }
 
-    fun connect() = store.connected(Account(FakeServer.UID, Categories.BUILT_IN))
+    /** With the form in the widget, as after a tap on the logo. */
+    fun connect() {
+        store.connected(Account(FakeServer.UID, Categories.BUILT_IN))
+        store.touch()
+    }
 
     /** Fills the form without a tap. Like the app, only on the main thread. */
     fun fill(draft: Draft) = onMain {

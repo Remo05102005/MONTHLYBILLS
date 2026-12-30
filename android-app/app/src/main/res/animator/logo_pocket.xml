@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pocket catches the coin and swings. See logo_moving.xml. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <objectAnimator
+        android:duration="12000"
+        android:interpolator="@android:anim/linear_interpolator"
+        android:repeatCount="infinite"
+        android:repeatMode="restart">
+        <propertyValuesHolder
+            android:propertyName="scaleY"
+            android:valueType="floatType">
+            <keyframe
+                android:fraction="0"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.3708"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.3833"
+                android:interpolator="@android:anim/decelerate_interpolator"
+                android:value="0.88"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.4083"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1.05"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.4292"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="1"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+        </propertyValuesHolder>
+    </objectAnimator>
+    <objectAnimator
+        android:duration="12000"
+        android:interpolator="@android:anim/linear_interpolator"
+        android:repeatCount="infinite"
+        android:repeatMode="restart">
+        <propertyValuesHolder
+            android:propertyName="rotation"
+            android:valueType="floatType">
+            <keyframe
+                android:fraction="0"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="0"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.5333"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="0"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.5583"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="-7"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.5917"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="7"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.625"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="-5"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.6583"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="5"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.6917"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="0"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="1"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="0"
+                android:valueType="floatType" />
+        </propertyValuesHolder>
+    </objectAnimator>
+</set>

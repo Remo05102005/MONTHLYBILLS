@@ -102,6 +102,16 @@ class Store private constructor(context: Context) : Login, Form {
                 .commit()
         }
 
+    /**
+     * The widget shows its form, and not only the logo, for [OPEN] after the last use. It is a time and not a yes or no,
+     * so it also ends if the order to end it is lost, such as in a restart.
+     */
+    val openFor: Long
+        get() = (prefs.getLong("openedAt", 0) + open - System.currentTimeMillis()).let { if (it in 1..open) it else 0 }
+
+    /** The widget is in use. */
+    fun touch() = prefs.edit().putLong("openedAt", System.currentTimeMillis()).apply()
+
     /** What the widget knows about the server. */
     val status: Status
         get() = Status(
@@ -180,6 +190,11 @@ class Store private constructor(context: Context) : Login, Form {
     }
 
     companion object {
+        const val OPEN = 60_000L
+
+        /** The tests of the form make it longer. */
+        @Volatile var open = OPEN
+
         @Volatile private var instance: Store? = null
 
         fun get(context: Context): Store = instance ?: synchronized(this) {
