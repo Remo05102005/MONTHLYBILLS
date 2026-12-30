@@ -19,7 +19,7 @@ exports.newAccount = async () => {
   return { uid: localId, email, password };
 };
 
-/** Fourteen months of expenses, income, weights, to-dos, a budget and bills. */
+/** Fourteen months of expenses, income, weights and to-dos, and the budget and bills that older accounts still hold. */
 exports.fill = async (uid) => {
   const now = new Date();
   const kinds = [['Vegetables'], ['Petrol', 'Bike'], ['Bills', 'Electricity'], ['Others', 'Gift'], ['Milk']];
