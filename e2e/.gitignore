@@ -1,0 +1,5 @@
+!package-lock.json
+.app/
+.firebase/
+test-results/
+*.log
