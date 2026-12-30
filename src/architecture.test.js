@@ -15,7 +15,6 @@ const BELOW_SCREENS = ['firebase', 'store', 'utils', 'services', 'constants', 'c
 
 // The first reads old shared chats, which belong to no account. The second notes errors, also when src/firebase is broken.
 const USES_DATABASE_ITSELF = ['pages/SharedConversation.js', 'utils/appErrors.js'];
-const NOT_USED = ['components/ExpenditureList.js', 'test-sessions.js', 'test-sharing.js', 'utils/storage.js'];
 
 const walk = (folder) => fs.readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
   const full = path.join(folder, entry.name);
@@ -102,5 +101,5 @@ test('data and calculations do not depend on screens', () => {
 
 test('every file is used', () => {
   const used = reach(['index.js'], ['now', 'later']);
-  expect(Object.keys(imports).filter((name) => !used.has(name) && !NOT_USED.includes(name))).toEqual([]);
+  expect(Object.keys(imports).filter((name) => !used.has(name))).toEqual([]);
 });

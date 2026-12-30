@@ -326,7 +326,7 @@ export const buildBadges = (journey, measurements = []) => {
 };
 
 /** Longest consecutive-day logging run in the data. */
-export const longestStreak = (weights) => {
+const longestStreak = (weights) => {
   const days = Array.from(new Set((weights || []).map((e) => format(startOfDay(e.date), 'yyyy-MM-dd')))).sort();
   let best = 0;
   let run = 0;

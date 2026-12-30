@@ -3,6 +3,7 @@ import { isAnyWaiting, lastSeen, learn, saveSafely } from './outbox';
 import { withShortLimit } from '../utils/withTimeLimit';
 import { ref, update } from 'firebase/database';
 import { realtimeDb } from './config';
+import { expenseCategories } from '../constants/categories';
 
 // Firebase Realtime Database keys can't contain '.', '#', '$', '[', ']', and
 // '/' is a path separator (it would silently create an extra nesting level).
@@ -113,7 +114,7 @@ export const getCustomSubcategories = async (uid, category) => {
 };
 
 // Get all custom subcategories for a user
-export const getAllCustomSubcategories = async (uid) => {
+const getAllCustomSubcategories = async (uid) => {
   try {
     const path = `users/${uid}/customSubcategories`;
     const data = await getData(path);
@@ -161,32 +162,9 @@ export const checkSubcategoryExists = async (uid, category, subcategory) => {
     const customSubcategories = await getCustomSubcategories(uid, category);
     const customExists = customSubcategories.some(sc => sc.name.trim().toLowerCase() === normalizedSubcategory);
     
-    // Check default subcategories (hardcoded in the app)
-    const defaultSubcategories = {
-      Milk: [],
-      Vegetables: [],
-      Fruits: [],
-      Groceries: [],
-      Chicken: [],
-      Eggs: [],
-      Petrol: ['Bike', 'Scooty', 'Car'],
-      Bills: [
-        'Phone Bill',
-        'Electricity',
-        'Toll Gate',
-        'Rent',
-        'Gas',
-        'Cable',
-        'Wife',
-        'Children',
-        'Medical',
-        'Fees',
-      ],
-      Others: [],
-    };
-    
-    const defaultExists = defaultSubcategories[category] && 
-      defaultSubcategories[category].some(defaultSub => defaultSub.trim().toLowerCase() === normalizedSubcategory);
+    // Check the subcategories that every account has
+    const defaultExists = expenseCategories[category] && 
+      expenseCategories[category].some(defaultSub => defaultSub.trim().toLowerCase() === normalizedSubcategory);
     
     return customExists || defaultExists;
   } catch (error) {

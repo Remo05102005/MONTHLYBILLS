@@ -1,4 +1,4 @@
-import { ref, push, set, get, onValue, remove, update, query as pick, orderByKey, endBefore, limitToLast } from 'firebase/database';
+import { ref, push, set, get, remove, update, query as pick, orderByKey, endBefore, limitToLast } from 'firebase/database';
 import { realtimeDb } from './config';
 
 // Session management for Subbarao chats
@@ -150,92 +150,6 @@ export const deleteChatSession = async (userId, sessionId) => {
     await remove(sessionRef);
   } catch (error) {
     console.error('Error deleting chat session:', error);
-    throw error;
-  }
-};
-
-export const updateSessionTitle = async (userId, sessionId, title) => {
-  try {
-    const sessionRef = ref(realtimeDb, `users/${userId}/sessions/${sessionId}`);
-    await update(sessionRef, { 
-      title: title,
-      updatedAt: new Date().toISOString()
-    });
-  } catch (error) {
-    console.error('Error updating session title:', error);
-    throw error;
-  }
-};
-
-export const listenToChatSessions = (userId, callback) => {
-  const sessionsRef = ref(realtimeDb, `users/${userId}/sessions`);
-  
-  const unsubscribe = onValue(sessionsRef, (snapshot) => {
-    if (snapshot.exists()) {
-      const sessions = [];
-      snapshot.forEach((childSnapshot) => {
-        const session = childSnapshot.val();
-        // Only include sessions with conversations
-        if (session.conversationCount > 0) {
-          sessions.push({
-            id: childSnapshot.key,
-            ...session
-          });
-        }
-      });
-      
-      // Sort by session number descending (newest first)
-      const sortedSessions = sessions.sort((a, b) => b.sessionNumber - a.sessionNumber);
-      callback(sortedSessions);
-    } else {
-      callback([]);
-    }
-  });
-  
-  return unsubscribe;
-};
-
-export const listenToChatSession = (userId, sessionId, callback) => {
-  const sessionRef = ref(realtimeDb, `users/${userId}/sessions/${sessionId}`);
-  
-  const unsubscribe = onValue(sessionRef, (snapshot) => {
-    if (snapshot.exists()) {
-      const sessionData = snapshot.val();
-      
-      // Convert conversations object to array and sort by conversation number
-      const conversationsArray = Object.values(sessionData.conversations || {})
-        .sort((a, b) => a.conversationNumber - b.conversationNumber);
-      
-      callback({
-        id: sessionId,
-        ...sessionData,
-        conversations: conversationsArray
-      });
-    } else {
-      callback(null);
-    }
-  });
-  
-  return unsubscribe;
-};
-
-// Create a public share entry for a session's data so we can share a short link
-export const createPublicShare = async (userId, sessionId, payload) => {
-  try {
-    const sharesRef = ref(realtimeDb, `public_shares`);
-    const newShareRef = push(sharesRef);
-
-    const shareData = {
-      owner: userId,
-      sessionId: sessionId,
-      payload: payload,
-      createdAt: new Date().toISOString()
-    };
-
-    await set(newShareRef, shareData);
-    return newShareRef.key;
-  } catch (error) {
-    console.error('Error creating public share:', error);
     throw error;
   }
 };
