@@ -81,10 +81,7 @@ class EntryActivity : Activity() {
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable) {
-                Store.get(this@EntryActivity).touch()
-                showSave()
-            }
+            override fun afterTextChanged(s: Editable) = showSave()
         }
         amount.addTextChangedListener(watcher)
         other.addTextChangedListener(watcher)
@@ -191,10 +188,16 @@ class EntryActivity : Activity() {
         if (next != store.draft) store.draft = next
     }
 
+    override fun onResume() {
+        super.onResume()
+        Store.get(this).typing = true
+    }
+
     /** Also when it is closed with Back or by a tap beside it: what was typed is never lost. */
     override fun onPause() {
         super.onPause()
         keep()
+        Store.get(this).typing = false
         Store.get(this).touch() // the widget shows what was typed
         if (isFinishing) WidgetViews.wave(this) else WidgetViews.updateAll(this)
     }

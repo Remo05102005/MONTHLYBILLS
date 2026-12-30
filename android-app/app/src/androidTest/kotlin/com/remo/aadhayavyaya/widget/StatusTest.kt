@@ -84,7 +84,9 @@ class StatusTest : PhoneTest() {
         fill(Draft("Milk", null, "45"))
         val widget = widget()
         widget.tap(R.id.save)
-        waitFor("it waits") { store.queue.all().size == 1 && widget.shows(R.id.status_waiting) }
+        waitFor("it waits, and only Saved is told") { store.queue.all().size == 1 && widget.shows(R.id.saved_text) && !widget.shows(R.id.status) }
+        fill(Draft())
+        waitFor("the status is back") { widget.shows(R.id.status_waiting) }
         movesQuietly("waiting", widget)
         val server = startServer()
         widget.tap(R.id.status)

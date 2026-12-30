@@ -81,6 +81,9 @@ object WidgetViews {
         else -> R.drawable.tile_others
     }
 
+    private val main = Handler(Looper.getMainLooper())
+    private val LOGO_LATER = Any()
+
     /** As long as the wave in res/animator takes, in milliseconds. */
     const val WAVE = 900L
 
@@ -104,14 +107,17 @@ object WidgetViews {
         val store = Store.get(context)
         val state = state(store)
         for (id in ids) manager.updateAppWidget(id, responsive(context, state, manager.getAppWidgetOptions(id)))
-        if (state.open) logoLater(context, store.openFor)
+        if (state.open) logoLater(context.applicationContext, store.openFor)
     }
 
     /**
      * Back to the logo when nobody has used the widget for a while. Each drawing gives the order anew. It never wakes the
-     * phone: if the screen is off, the logo is there when it comes on.
+     * phone: if the screen is off, the logo is there when it comes on. The alarm can be some seconds late, so the process
+     * looks itself, too, if it still runs.
      */
     private fun logoLater(context: Context, wait: Long) {
+        main.removeCallbacksAndMessages(LOGO_LATER)
+        main.postAtTime({ updateAll(context) }, LOGO_LATER, SystemClock.uptimeMillis() + wait + 100)
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
         alarms.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + wait + 200, tap(context, TapReceiver.LOGO))
     }
@@ -184,8 +190,10 @@ object WidgetViews {
         views.setViewVisibility(R.id.subs, if (subs) View.VISIBLE else View.GONE)
         if (subs) drawSubs(context, views, state, size) else drawTiles(context, views, state)
         drawStatus(context, views, state, entry(context, EntryActivity.AMOUNT, 1))
+        // After Save only "Saved" is told. The sending goes on quietly, and the logo's status says later if it could not.
+        views.setViewVisibility(R.id.status, if (draft.saved == null) View.VISIBLE else View.GONE)
         drawUpdate(context, views, state)
-        drawSave(context, views, state, size)
+        drawSave(context, views, state)
         drawWave(views, state, size)
         // Beside the tiles. What has a tap of its own keeps it.
         views.setOnClickPendingIntent(android.R.id.background, entry(context, EntryActivity.AMOUNT, 1))
@@ -352,7 +360,7 @@ object WidgetViews {
                 Look.NO_INTERNET, Look.SERVER_PROBLEM -> R.drawable.wave_bad
             },
         )
-        views.setBoolean(R.id.wave_result, "setEnabled", !state.fresh)
+        views.setBoolean(R.id.wave_result, "setEnabled", !state.fresh || state.draft.saved != null)
     }
 
     /** A new version of the app: one more button, which opens the small window that updates it. */
@@ -381,7 +389,7 @@ object WidgetViews {
      * One button at a fixed place: Save, or what was just saved. While Save cannot be used, the words of the status
      * take its place for some seconds. Otherwise they are the small line below, so Save is never hidden.
      */
-    private fun drawSave(context: Context, views: RemoteViews, state: State, size: WidgetSize) {
+    private fun drawSave(context: Context, views: RemoteViews, state: State) {
         val saved = state.draft.saved
         val next = state.draft.next(state.categories)
         val ready = next == null
@@ -409,9 +417,8 @@ object WidgetViews {
         val count = if (state.waiting > 0) context.getString(R.string.waiting, state.waiting) else null
         val line = when {
             inside -> count.takeIf { state.look != Look.WAITING } // not the same words twice
+            saved != null -> null
             state.speaks -> words(context, state, short = true)
-            // No room for three lines; the arrow in the status says that it waits.
-            saved != null && size != WidgetSize.LARGE -> null
             else -> count
         }
         show(R.id.waiting_text, line != null)
