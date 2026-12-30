@@ -75,8 +75,8 @@ jobs:
           printf '{"versionCode":%s,"versionName":"%s"}\n' "$code" "$name" > ../public/download/version.json
       - name: Commit
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "Remo05102005"
+          git config user.email "123799293+Remo05102005@users.noreply.github.com"
           git add public/download
           git commit -m "build: Android widget app for the download button"
           git push
