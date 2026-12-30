@@ -123,6 +123,45 @@ class LogoTest : PhoneTest() {
         widget.checkNoError()
     }
 
+    /** A check is still running when Save is tapped: its answer is not shown, and the logo comes back soon. */
+    @Test
+    fun saveIsQuiet() {
+        Store.open = Store.OPEN
+        val server = startServer().apply { delay = 3_000 }
+        val widget = logo(WidgetSize.LARGE, draft = Draft("Milk", null, "45", "Two packets"))
+        widget.tap(android.R.id.background)
+        waitFor("the check runs") { store.status.checking(System.currentTimeMillis()) && widget.shows(R.id.save_text) }
+        widget.tap(R.id.save)
+        val saved = SystemClock.uptimeMillis()
+        waitFor("Saved") { widget.shows(R.id.saved_text) }
+        picture("logo-5-saved", widget.picture(settle = 1_200))
+        while (onMain { !widget.shows(R.id.logo) }) {
+            onMain {
+                if (!widget.shows(R.id.logo)) for (id in listOf(R.id.status, R.id.status_text, R.id.waiting_text)) assertFalse(widget.shows(id))
+            }
+            assertTrue("the logo does not come back", SystemClock.uptimeMillis() - saved < 25_000)
+            SystemClock.sleep(100)
+        }
+        assertTrue("the logo came too early", SystemClock.uptimeMillis() - saved > 8_000)
+        waitFor("it is sent once", 60) { server.expenses.size == 1 && store.queue.all().isEmpty() }
+        widget.checkNoError()
+    }
+
+    /** While the small form is open, the widget behind it stays. */
+    @Test
+    fun theLogoWaitsForTheSmallForm() {
+        Store.open = 3_000
+        val widget = logo(WidgetSize.LARGE)
+        widget.tap(android.R.id.background)
+        waitFor("the form") { widget.shows(R.id.box_amount) }
+        widget.tap(R.id.box_amount)
+        val form = waitForScreen(EntryActivity::class.java)
+        SystemClock.sleep(8_000)
+        assertTrue(onMain { widget.shows(R.id.box_amount) })
+        onMain { form.finish() }
+        waitFor("the logo is back", 40) { widget.shows(R.id.logo) }
+    }
+
     /** The time goes on from the last tap, and a clock that was set back does not hold the form open. */
     @Test
     fun howLongTheFormStays() {

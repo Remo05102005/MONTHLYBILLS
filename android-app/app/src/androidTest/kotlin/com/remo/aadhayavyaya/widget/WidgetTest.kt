@@ -161,7 +161,7 @@ class WidgetTest : PhoneTest() {
         widget.tap(R.id.save)
         waitFor("it is in the queue") { store.queue.all().size == 1 }
         widget.waitForText(R.id.saved_text, app.getString(R.string.saved, "₹1,250.5"))
-        if (size == WidgetSize.LARGE) widget.waitForText(R.id.waiting_text, app.getString(R.string.waiting, 1)) // no room in the others
+        assertTrue("something about the connection", onMain { listOf(R.id.status, R.id.status_text, R.id.waiting_text).none { widget.shows(it) } })
         with(store.queue.all().single()) {
             assertEquals("Milk", category)
             assertEquals("1250.5", amount)

@@ -107,7 +107,10 @@ class Store private constructor(context: Context) : Login, Form {
      * so it also ends if the order to end it is lost, such as in a restart.
      */
     val openFor: Long
-        get() = (prefs.getLong("openedAt", 0) + open - System.currentTimeMillis()).let { if (it in 1..open) it else 0 }
+        get() = if (typing) open else (prefs.getLong("openedAt", 0) + open - System.currentTimeMillis()).let { if (it in 1..open) it else 0 }
+
+    /** The small form is open over the widget: then the widget is in use, also while nothing is typed. */
+    @Volatile var typing = false
 
     /** The widget is in use. */
     fun touch() = prefs.edit().putLong("openedAt", System.currentTimeMillis()).apply()
@@ -190,7 +193,7 @@ class Store private constructor(context: Context) : Login, Form {
     }
 
     companion object {
-        const val OPEN = 60_000L
+        const val OPEN = 10_000L
 
         /** The tests of the form make it longer. */
         @Volatile var open = OPEN

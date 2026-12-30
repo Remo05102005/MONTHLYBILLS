@@ -55,8 +55,9 @@ that also removes expenses that still wait to be sent.
   **Widgets**. Then the widget shows only **Connect** again and keeps what waits.
 - An expense that the database refuses 3 times while the login is good is set aside. The app shows it, to try again or remove it.
 - Until someone taps it, the connected widget is only a large moving logo and the small status sign (`widget_logo.xml`,
-  `logo_moving.xml`). The first tap shows the form with everything that was in it, and asks the server once. A minute after the
+  `logo_moving.xml`). The first tap shows the form with everything that was in it, and asks the server once. Ten seconds after the
   last use the logo comes back (`Store.openFor`), by an alarm that never wakes the phone. Without a login, Connect stays in view.
+- After Save the widget says only "Saved": the status sign and its words are away, and the sending goes on quietly.
 - A tap on the moving sign beside Save, on Amount or Note, or beside the tiles opens the small form at once. The form then
   starts one check of the server and the key (`StatusJob`, `core/StatusCheck.kt`) and never waits for it. A wave runs through the
   whole widget, and again in the color of the answer: check mark = online, cross = no internet, exclamation mark =
