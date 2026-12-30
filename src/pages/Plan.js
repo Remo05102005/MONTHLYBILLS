@@ -12,7 +12,7 @@ import { getPlan, payBill, removeBill, saveBill, saveBudgets } from '../firebase
 import { fetchTransactionsByDateRange } from '../firebase/transactions';
 import { withTimeLimit } from '../firebase/widget';
 import useOnReturn from '../hooks/useOnReturn';
-import { billsOfMonth, budgetProgress, hasBudget, perDay, rupees } from '../utils/monthPlan';
+import { billsOfMonth, budgetProgress, dueText, hasBudget, perDay, rupees } from '../utils/monthPlan';
 
 const NOT_SAVED = 'Could not save. Check your internet and look here again before you retry.';
 
@@ -158,7 +158,7 @@ const BillRow = ({ bill, first, onEdit, onPay }) => (
       <Typography variant="body2" color={bill.late ? 'error.main' : 'text.secondary'}>
         {bill.paid
           ? `${rupees(bill.paidAmount)} paid${bill.paidOn ? ` on ${format(bill.paidOn, 'd MMM')}` : ''}`
-          : `${rupees(bill.amount)}, ${bill.late ? 'was due' : 'due'} ${format(bill.due, 'd MMM')}`}
+          : `${rupees(bill.amount)}, ${dueText(bill)}`}
       </Typography>
     </Box>
     <Button color="inherit" aria-label={`Edit ${bill.name}`} onClick={onEdit} sx={{ minHeight: 44 }}>Edit</Button>
