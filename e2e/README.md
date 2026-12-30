@@ -4,7 +4,7 @@ Opens every page of the web app on a pretend phone and fails when one crashes or
 
 It runs by itself on every pull request (`.github/workflows/web.yml`). It uses a pretend database on the same computer (the Firebase emulators, with the real `database.rules.json`), and its browser cannot reach anything on the internet, so the live data is never touched.
 
-To run it by hand (needs Java 11 or newer):
+To run it by hand (needs Java 11 or newer, and Node 24):
 
 ```
 npm ci

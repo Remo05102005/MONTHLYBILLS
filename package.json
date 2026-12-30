@@ -18,6 +18,8 @@
     "@netlify/blobs": "^8.2.0",
     "@react-spring/web": "^10.0.1",
     "@reduxjs/toolkit": "^2.2.1",
+    "@rsbuild/core": "2.3.10",
+    "@rsbuild/plugin-react": "2.1.1",
     "date-fns": "^2.30.0",
     "firebase": "^11.7.3",
     "firebase-admin": "^13.6.0",
@@ -29,21 +31,14 @@
     "react-dom": "^18.2.0",
     "react-redux": "^9.1.0",
     "react-router-dom": "^6.22.1",
-    "react-scripts": "5.0.1",
     "recharts": "^2.15.2",
     "web-vitals": "^2.1.4"
   },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build && node scripts/preload-start.js",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject"
-  },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
+    "start": "rsbuild dev",
+    "build": "rsbuild build && node scripts/preload-start.js",
+    "test": "jest",
+    "lint": "eslint src"
   },
   "browserslist": {
     "production": [
@@ -56,5 +51,18 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
+  },
+  "devDependencies": {
+    "@babel/core": "8.1.9",
+    "@babel/preset-env": "8.1.5",
+    "@babel/preset-react": "8.1.5",
+    "@eslint/js": "10.0.1",
+    "babel-jest": "30.5.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.1",
+    "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2",
+    "whatwg-fetch": "3.6.20"
   }
 }
