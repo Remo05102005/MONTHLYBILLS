@@ -12,7 +12,7 @@ let mockSilent = null; // no internet: Firebase waits and does not answer
 
 jest.mock('../firebase/config', () => ({ auth: {}, realtimeDb: {} }));
 jest.mock('react-redux', () => ({ useDispatch: () => () => {} }));
-jest.mock('../store/transactionSlice', () => ({ resetTransactions: () => ({}) }));
+jest.mock('../store/transactionSlice', () => ({ resetTransactions: () => ({}), showLastSeenMonth: () => ({}) }));
 jest.mock('../store/todoSlice', () => ({ resetTodos: () => ({}), cleanupSubscription: () => ({}) }));
 jest.mock('../firebase/customSubcategories', () => ({
   getCustomSubcategories: async (uid, category) => (category === 'Milk' ? [{ name: 'Curd' }] : []),

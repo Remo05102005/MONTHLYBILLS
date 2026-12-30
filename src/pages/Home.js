@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import React, { Suspense, useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { syncWidgets } from '../firebase/widget';
@@ -6,6 +6,7 @@ import { withShortLimit } from '../utils/withTimeLimit';
 import lazyPage from '../utils/lazyPage';
 import { fetchTodos } from '../store/todoSlice';
 import { isAnyWaiting, watchWaiting } from '../firebase/outbox';
+import { restoreFromTrash } from '../firebase/trash';
 import { KEEP_OPEN_TEXT, WAITING_TEXT } from '../components/WaitingNote';
 import useSlow from '../hooks/useSlow';
 import useOnReturn from '../hooks/useOnReturn';
@@ -102,6 +103,8 @@ const safeGetMonthYearPath = (date) => {
   }
 };
 
+const DELETED = 'Transaction deleted successfully!';
+
 const Home = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -109,6 +112,7 @@ const Home = () => {
   const dispatch = useDispatch();
   const { currentUser } = useAuth();
   const transactions = useSelector(state => state.transactions.transactions);
+  const loadedMonth = useSelector(state => state.transactions.month);
   const listLoading = useSelector(state => state.transactions.loading);
   const noAnswer = useSlow(listLoading, 5000);
   const todos = useSelector(state => state.todos.todos);
@@ -125,6 +129,7 @@ const Home = () => {
   const [selectedInsight, setSelectedInsight] = useState('');
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState(null);
+  const [deletedId, setDeletedId] = useState(null); // the last one deleted, for Undo
   const [customSubcategoryAdded, setCustomSubcategoryAdded] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -149,8 +154,14 @@ const Home = () => {
     // eslint-disable-next-line
   }, [currentUser]);
 
-  // Fetch transactions when selected month changes
-  useEffect(() => {
+  // Until the chosen month is there, from this phone or from the database, its totals are not known. They are not 0.
+  const isKnown = loadedMonth === format(selectedMonth, 'MM_yyyy');
+  const note = (text) => (isKnown ? text : (listLoading && 'Loading') || '\u00a0');
+  const rupees = (value) => (isKnown ? `₹${value.toLocaleString('en-IN')}` : '–');
+
+  // Fetch transactions when selected month changes. Before the screen is drawn, so that a month that this phone
+  // has seen before shows at once.
+  useLayoutEffect(() => {
     if (currentUser) {
       const startDate = startOfMonth(selectedMonth);
       const endDate = endOfMonth(selectedMonth);
@@ -197,7 +208,7 @@ const Home = () => {
     [transactions, selectedMonth]
   );
 
-  const monthEmpty = !listLoading && filteredTransactions.length === 0;
+  const monthEmpty = isKnown && !listLoading && filteredTransactions.length === 0;
 
   // Task statistics
   const taskStatistics = useMemo(() => {
@@ -237,6 +248,16 @@ const Home = () => {
       reloadMonth(); // it shows the change already
       work.then(() => { setNotice(null); setSuccess(done); reloadMonth(); }, () => { setNotice(null); setError(failed); });
       return false;
+    }
+  };
+
+  const undoDelete = async () => {
+    setSuccess(null);
+    try {
+      await answered(restoreFromTrash(currentUser.uid, deletedId), 'The transaction is back.', 'Not put back. Try again from Profile, under Recently deleted.');
+    } catch (err) {
+      console.error('Error restoring transaction:', err);
+      setError('Not put back. Try again from Profile, under Recently deleted.');
     }
   };
 
@@ -391,10 +412,10 @@ const Home = () => {
                   width: '100%'
                 }}
               >
-                ₹{statistics.income.toLocaleString('en-IN')}
+                {rupees(statistics.income)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {filteredTransactions.length} transactions
+                {note(`${filteredTransactions.length} transactions`)}
               </Typography>
             </Box>
           </Grid>
@@ -440,10 +461,10 @@ const Home = () => {
                   width: '100%'
                 }}
               >
-                ₹{statistics.expenses.toLocaleString('en-IN')}
+                {rupees(statistics.expenses)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {statistics.activeDays} active days
+                {note(`${statistics.activeDays} active days`)}
               </Typography>
             </Box>
           </Grid>
@@ -489,7 +510,7 @@ const Home = () => {
                   width: '100%'
                 }}
               >
-                ₹{Math.round(statistics.avgDailyExpense).toLocaleString('en-IN')}
+                {rupees(Math.round(statistics.avgDailyExpense))}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
                 Per day
@@ -538,10 +559,10 @@ const Home = () => {
                   width: '100%'
                 }}
               >
-                ₹{statistics.savings.toLocaleString('en-IN')}
+                {rupees(statistics.savings)}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {statistics.savings >= 0 ? 'Surplus' : 'Deficit'} • {statistics.savingsRate.toFixed(1)}% rate
+                {note(`${statistics.savings >= 0 ? 'Surplus' : 'Deficit'} • ${statistics.savingsRate.toFixed(1)}% rate`)}
               </Typography>
             </Box>
           </Grid>
@@ -769,7 +790,7 @@ const Home = () => {
 
   return (
     <Box sx={{ p: isMobile ? 2 : 3, pb: isMobile ? 10 : 3 }}>
-      {noAnswer && <Alert severity="info" sx={{ mb: 2 }}>No internet. This is what this phone saw last.</Alert>}
+      {noAnswer && <Alert severity="info" sx={{ mb: 2 }}>{isKnown ? 'No internet. This is what this phone saw last.' : 'No internet. This month shows as soon as it is back.'}</Alert>}
       <Grid container spacing={3}>
         <Grid item xs={12}>
           {/* Called and not rendered as a component: declared in Home, it would be built anew each time */}
@@ -915,13 +936,13 @@ const Home = () => {
         </Grid>
       </Box>
       
-      {!monthEmpty && <Box sx={{ mt: 4 }}>
+      {!monthEmpty && (isKnown || listLoading) && <Box sx={{ mt: 4 }}>
         <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
           Financial Overview
         </Typography>
         <TransactionList
           days={groupedTransactions}
-          loading={listLoading && !noAnswer}
+          loading={listLoading && !(noAnswer && isKnown)}
           isMobile={isMobile}
           onDay={handleDayClick}
           onOpen={openDetails}
@@ -1045,6 +1066,7 @@ const Home = () => {
         <Alert
           onClose={handleCloseSnackbar}
           severity={error ? 'error' : notice ? 'info' : 'success'}
+          action={!error && !notice && success === DELETED ? <Button color="inherit" size="small" onClick={undoDelete}>Undo</Button> : undefined}
           sx={{ width: '100%' }}
         >
           {error || notice || success}
@@ -1056,7 +1078,7 @@ const Home = () => {
         <DialogTitle>Delete Transaction</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Are you sure you want to delete this transaction? This action cannot be undone.
+            Delete this transaction? You can put it back from Profile, under Recently deleted.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -1071,10 +1093,11 @@ const Home = () => {
                 // so deleteTransactionFromDB falls back to its 12-month scan instead of
                 // blocking the delete entirely.
                 const monthYearPath = safeGetMonthYearPath(transactionToDelete.date);
+                setDeletedId(transactionToDelete.id);
                 setDeleteDialogOpen(false); // at once, so that a second tap finds nothing to delete
                 await answered(
                   dispatch(deleteTransactionAsync({ id: transactionToDelete.id, monthYearPath })).unwrap(),
-                  'Transaction deleted successfully!',
+                  DELETED,
                   'The transaction was not deleted. Please try again.'
                 );
               } catch (err) {

@@ -11,6 +11,8 @@ exports.test = base.extend({
     page.on('console', (message) => {
       if (message.type() === 'error' && message.text().startsWith('This page stopped working')) crashes.push(message.text());
     });
+    // Something that the Content-Security-Policy in netlify.toml does not allow.
+    page.on('console', (message) => { if (/Content Security Policy/.test(message.text())) crashes.push(message.text()); });
     await use(page);
     expect(crashes, 'crashes on the page').toEqual([]);
   },

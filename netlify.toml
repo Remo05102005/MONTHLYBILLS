@@ -28,7 +28,9 @@
   to = "/index.html"
   status = 200
 
-# Headers for better performance
+# Safety headers. The Content-Security-Policy lists every address that the site may use: Firebase for sign-in and
+# data, Google for the font and the visitor count. Code that got into a page could not send anything elsewhere.
+# A new address has to be added here first. The browser checks in e2e/ run with this same list.
 [[headers]]
   for = "/*"
   [headers.values]
@@ -36,6 +38,8 @@
     X-XSS-Protection = "1; mode=block"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'sha256-DVfFdn2t7+gxDeju/krovYKGrUVYDre015km4P98O5I=' https://*.firebasedatabase.app https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' blob: data: https://aadhayavyaya.netlify.app https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebase.googleapis.com https://firebaseinstallations.googleapis.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; frame-src 'self' blob: https://*.firebasedatabase.app; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
 # Headers for static assets
 [[headers]]

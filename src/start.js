@@ -38,6 +38,12 @@ watchErrors();
 initializeCapacitor();
 if (!window.Capacitor) startOffline(); // Capacitor brings its own files
 
+// public/index.html loads the font without holding up the page. It is used once it is here.
+const font = document.querySelector('link[rel="stylesheet"][media="print"]');
+const showFont = () => { font.media = 'all'; };
+if (font?.sheet) showFont();
+else font?.addEventListener('load', showFont);
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>

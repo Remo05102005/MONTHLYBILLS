@@ -18,8 +18,9 @@ jest.mock('firebase/database', () => ({
   remove: async () => {},
 }));
 
-const { default: reducer, fetchTransactionsByMonth, refreshTransactionsByMonth, updateTransactionAsync, deleteTransactionAsync, resetTransactions } = require('./transactionSlice');
+const { default: reducer, fetchTransactionsByMonth, refreshTransactionsByMonth, updateTransactionAsync, deleteTransactionAsync, resetTransactions, showLastSeenMonth } = require('./transactionSlice');
 const useOnReturn = require('../hooks/useOnReturn').default;
+const { forgetSaved, remember } = require('../firebase/savedCopy');
 
 const TOKEN = 'ab'.repeat(20);
 const DEC = { startDate: new Date(2026, 11, 1), endDate: new Date(2026, 11, 31) };
@@ -37,6 +38,7 @@ const loadDecember = async (records) => {
 
 beforeEach(() => {
   mockAuth.currentUser = { uid: 'u1' };
+  forgetSaved();
   mockReads.length = 0;
   mockUpdates.length = 0;
   store = configureStore({ reducer: { transactions: reducer } });
@@ -139,4 +141,61 @@ test('returning to the tab calls back once, and not again and again', async () =
   jest.advanceTimersByTime(5000);
   expect(back).toHaveBeenCalledTimes(2);
   jest.useRealTimers();
+});
+
+describe('the start with what this phone saw last', () => {
+  const { getMonthYearPath } = require('../utils/transactionPathUtils');
+  const month = getMonthYearPath(new Date());
+  const list = `transactions/${month}`;
+  const state = () => store.getState().transactions;
+  const thisMonth = { startDate: new Date(), endDate: new Date() };
+
+  test('shows this month before any question to the database, and only to its own account', () => {
+    remember('u1', list, { a: milk });
+    store.dispatch(showLastSeenMonth('u2'));
+    expect(state()).toMatchObject({ transactions: [], month: null });
+    store.dispatch(showLastSeenMonth('u1'));
+    expect(state()).toMatchObject({ transactions: [{ ...milk, id: 'a' }], month });
+    expect(mockReads).toHaveLength(0);
+  });
+
+  test('is replaced by the answer, and nothing is drawn again when the answer is the same', async () => {
+    remember('u1', list, { a: milk });
+    store.dispatch(showLastSeenMonth('u1'));
+    const before = state().transactions;
+    store.dispatch(fetchTransactionsByMonth(thisMonth));
+    mockReads.pop().answer({ a: milk });
+    await settle();
+    expect(state().transactions).toBe(before);
+    store.dispatch(fetchTransactionsByMonth(thisMonth));
+    mockReads.pop().answer({ b: eggs });
+    await settle();
+    expect(ids()).toEqual(['b']);
+  });
+
+  test.each(['{"value":', '7', '"text"', '{"value":"text"}', '{"value":{"a":null}}'])('does not break on the broken copy %s', async (text) => {
+    localStorage.setItem(`savedCopy:u1:${list}`, text);
+    store.dispatch(showLastSeenMonth('u1'));
+    store.dispatch(fetchTransactionsByMonth(thisMonth));
+    mockReads.pop().answer({ a: milk });
+    await settle();
+    expect(ids()).toEqual(['a']);
+  });
+});
+
+test('a month counts as known only when it was loaded, also when both months are empty', async () => {
+  const month = () => store.getState().transactions.month;
+  await loadDecember(null);
+  expect(month()).toBe('12_2026');
+  store.dispatch(fetchTransactionsByMonth(JAN));
+  expect(month()).toBe('12_2026');
+  mockReads.pop().fail();
+  await settle();
+  expect(month()).toBe('12_2026');
+  store.dispatch(refreshTransactionsByMonth(JAN)); // coming back to the app tries once more
+  mockReads.pop().answer(null);
+  await settle();
+  expect(month()).toBe('01_2027');
+  store.dispatch(resetTransactions());
+  expect(month()).toBeNull();
 });

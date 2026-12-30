@@ -110,6 +110,54 @@ test('an expense counts in the month, and its day opens as a PDF', async ({ page
   await expect(page.getByRole('dialog').last().locator('canvas, iframe, img').first()).toBeVisible();
 });
 
+test('a deleted expense can be put back', async ({ page }) => {
+  const account = await newAccount();
+  await signIn(page, account);
+  await page.locator('.MuiFab-root').filter({ has: page.getByTestId('AddIcon') }).click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Amount').fill('1234');
+  await form.getByRole('button', { name: 'Vegetables' }).click();
+  await form.getByRole('button', { name: /^Save/ }).click();
+  await expect(form).toBeHidden();
+  await page.reload();
+  await page.getByText('1,234').first().waitFor();
+  await page.getByRole('button', { name: /delete/i }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('The transaction is back.')).toBeVisible();
+  await page.reload();
+  await page.getByText('1,234').first().waitFor();
+
+  await page.getByRole('button', { name: /delete/i }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('Transaction deleted successfully!')).toBeVisible();
+
+  await page.goto('/profile');
+  await page.getByRole('button', { name: 'Recently Deleted' }).click();
+  await expect(page.getByText('₹1,234 · Vegetables')).toBeVisible();
+  await page.getByRole('button', { name: 'Restore' }).click();
+  await expect(page.getByText('₹1,234 · Vegetables')).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByText('1,234').first()).toBeVisible();
+});
+
+test('the reports are made and shown', async ({ page }) => {
+  const account = await newAccount();
+  await fill(account.uid);
+  await signIn(page, account);
+  const pdf = page.getByRole('dialog').locator('canvas').first();
+
+  await page.goto('/report');
+  await page.getByRole('button', { name: 'Share or save as PDF' }).click();
+  await expect(pdf).toBeVisible();
+
+  await page.goto('/weight');
+  await page.getByRole('tab', { name: 'Progress' }).click();
+  await page.getByRole('button', { name: 'Share', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: 'PDF report' }).click();
+  await expect(pdf).toBeVisible();
+});
+
 test('the parts of the start load together, and a lost one is asked for again', async ({ page }) => {
   let lost = 0;
   await page.route(/\.chunk\.js/, (route) => (lost++ < 2 ? route.abort() : route.continue()));

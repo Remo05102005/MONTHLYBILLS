@@ -89,6 +89,7 @@ test('an edit and a delete without internet arrive too', async ({ page, context 
   await context.setOffline(false);
   page = await reopen(page, '/profile'); // sent from any page
   await expect.poll(async () => Object.keys(await stored(uid, 'todos')), { timeout: 30000 }).toEqual(['a', 'c']);
+  expect(Object.values(await stored(uid, 'trash'))).toMatchObject([{ from: 'todos/b', data: { title: 'Late one' } }]); // can be put back
   expect((await stored(uid, 'todos')).a).toMatchObject({ title: 'Changed one', category: 'personal' });
 });
 
