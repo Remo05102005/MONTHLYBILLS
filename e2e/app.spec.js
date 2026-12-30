@@ -121,3 +121,23 @@ test('an added weight is still there after loading the app again', async ({ page
   await page.reload();
   await expect(page.getByText('74.6 kg')).toBeVisible();
 });
+
+test('the parts of the start load together, and a lost one is asked for again', async ({ page }) => {
+  let lost = 0;
+  await page.route(/\.chunk\.js/, (route) => (lost++ < 2 ? route.abort() : route.continue()));
+  await page.goto('/login');
+  await expect(page.locator('#email')).toBeVisible();
+  expect(lost).toBeGreaterThan(2);
+  // Written by scripts/preload-start.js
+  expect(await page.locator('link[rel=preload][as=script]').count()).toBeGreaterThan(0);
+});
+
+test('without internet at the start, the app says so and can try again', async ({ page }) => {
+  await page.route(/\.chunk\.js/, (route) => route.abort());
+  await page.goto('/login');
+  const again = page.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible({ timeout: 15000 });
+  await page.unroute(/\.chunk\.js/);
+  await again.click();
+  await expect(page.locator('#email')).toBeVisible();
+});

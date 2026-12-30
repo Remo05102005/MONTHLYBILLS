@@ -1,66 +1,20 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import { Provider } from 'react-redux';
-import { store } from './store/store';
-import App from './App';
-import reportWebVitals from './reportWebVitals';
+// Only this small file changes with every version. The app itself comes in parts, and the largest part, the libraries,
+// keeps its name for as long as they stay the same: then the phone does not download it again after an update.
+// scripts/preload-start.js names the parts in index.html, so that they load together with this file.
 
-// Capacitor initialization
-const initializeCapacitor = async () => {
-  try {
-    // Check if running in Capacitor
-    if (window.Capacitor) {
-      console.log('Running in Capacitor environment');
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-      // Initialize Capacitor plugins
-      const { Capacitor } = await import('@capacitor/core');
-      console.log('Capacitor initialized:', Capacitor.getPlatform());
-
-      // Initialize PWA elements for Capacitor
-      if (Capacitor.getPlatform() !== 'web') {
-        try {
-          const { defineCustomElements } = await import('@ionic/pwa-elements/loader');
-          defineCustomElements(window);
-        } catch (e) {
-          console.warn('PWA elements not available:', e);
-        }
-      }
-
-      return true;
-    }
-  } catch (error) {
-    console.warn('Capacitor initialization failed:', error);
-  }
-  return false;
-};
-
-// Initialize environment-specific features
-const initializeEnvironment = async () => {
-  const isCapacitor = await initializeCapacitor();
-
-  // Register service worker only for web environment
-  if (!isCapacitor && 'serviceWorker' in navigator) {
-    try {
-    } catch (error) {
-      console.log('Service Worker registration failed:', error);
-    }
-  } else if (isCapacitor) {
-    console.log('Skipping service worker registration - using Capacitor native APIs');
-  }
-};
-
-// Initialize the app
-initializeEnvironment().then(() => {
-  console.log('Environment initialization complete');
+const start = (triesLeft) => import('./start').catch(async (error) => {
+  if (!triesLeft) throw error;
+  await wait(1500);
+  return start(triesLeft - 1);
 });
 
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
-  <React.StrictMode>
-    <Provider store={store}>
-      <App />
-    </Provider>
-  </React.StrictMode>
-);
-
-reportWebVitals();
+start(3).catch((error) => {
+  console.error('The app could not be loaded:', error);
+  const root = document.getElementById('root');
+  root.innerHTML = '<div style="padding:20vh 24px;text-align:center;font:16px Roboto,sans-serif">'
+    + '<p>The app could not be loaded. Check your internet.</p>'
+    + '<button type="button" style="font:inherit;padding:12px 24px">Try again</button></div>';
+  root.querySelector('button').onclick = () => window.location.reload();
+});
