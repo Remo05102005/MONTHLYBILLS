@@ -31,15 +31,21 @@ const NOT_SHOWN = { status: 'not_shown', message: 'Nothing was saved and the per
 
 const longer = (a, b) => (a.length > b.length ? a : b);
 
-const toContents = (history) =>
-  history.slice(-HISTORY).reduce((all, { type, content }) => {
+const withFile = (file, text) => [...(file ? [{ inlineData: { mimeType: file.mimeType, data: file.data } }] : []), { text }];
+
+// Only the newest file goes along, so that "and what else is on it?" works without sending every file each time.
+const toContents = (history, hasFile) => {
+  const recent = history.slice(-HISTORY);
+  const newest = hasFile ? -1 : recent.reduce((found, m, i) => (m.file ? i : found), -1);
+  return recent.reduce((all, { type, content, file }, i) => {
     const role = type === 'user' ? 'user' : 'model';
-    const part = { text: String(content || '-').slice(0, 4000) };
+    const parts = withFile(i === newest && file, String(content || '-').slice(0, 4000));
     // What the person added while the assistant worked belongs to the same question.
-    if (all.length && all[all.length - 1].role === role) all[all.length - 1].parts.push(part);
-    else all.push({ role, parts: [part] });
+    if (all.length && all[all.length - 1].role === role) all[all.length - 1].parts.push(...parts);
+    else all.push({ role, parts });
     return all;
   }, []);
+};
 
 /** What everyone who works on one question shares. Results stay in here; the model only gets their id. */
 const makeContext = (words) => {
@@ -297,21 +303,21 @@ const helperTool = (tools, shared) => ({
 });
 
 /**
- * Answers one question. Returns { text, blocks }, where blocks are charts, lists and buttons (see outputs.js).
+ * Answers one question. file, if there is one, is { mimeType, data } (see utils/attachment.js). Returns { text, blocks }, where blocks are charts, lists and buttons (see outputs.js).
  * onStep(step) is called when a step begins and again, with the same id, when it ends.
  * confirm({ title, lines, fields, revise, position }) must resolve to true before anything is written.
  * { change: 'their words' } asks for a new version.
  * After edits on the card, revise(edits) has to succeed first; then the edited values are what is saved.
  * words gives what the person writes in the meantime, see SILENCE. What is not taken when this ends was not read.
  */
-export default async function runAgent({ question, history = [], tools, callModel, confirm, onStep = () => {}, signal, words = SILENCE, now = new Date() }) {
+export default async function runAgent({ question, file, history = [], tools, callModel, confirm, onStep = () => {}, signal, words = SILENCE, now = new Date() }) {
   const context = makeContext(words);
   const shared = { context, callModel, confirm, onStep, signal, now };
   try {
     const text = await runLoop({
       ...shared,
       agent: ASSISTANT,
-      contents: [...toContents(history), { role: 'user', parts: [{ text: question }] }],
+      contents: [...toContents(history, Boolean(file)), { role: 'user', parts: withFile(file, question) }],
       tools: [...tools, ...outputTools, planTool, helperTool(tools, shared)],
     });
     return { text, blocks: context.blocks };

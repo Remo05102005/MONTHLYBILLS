@@ -21,13 +21,14 @@ const MODELS = {
   think: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'],
 };
 const LIST_AGE = 10 * 60 * 1000;
-const MAX_BODY = 400_000;
+const MAX_BODY = 4_400_000; // a file is up to 4,000,000 of it (src/utils/attachment.js). Netlify itself takes 6 MB
 const TIME_LIMIT = 50_000; // Netlify ends a function after 60 seconds
 const DAY_LIMIT = 300; // answers of a model for one person a day; one question takes about 2 to 10
 const STORE_LIMIT = 1500; // when the counter is slow or broken, the question goes through
 const TRY_LIMIT = 20_000; // for one model: some take the question and never answer. A long answer takes several seconds
 // How much a model thinks first. Left out, the lite models think as little as they can and answer in a few words.
 const THINKING = { chat: 'low', think: 'medium' };
+const TRY_LIMIT_FILE = 40_000; // reading a PDF, a voice note or a video takes longer than a question
 const SILENT_FOR = 10 * 60 * 1000; // so long a model that did not answer is asked last
 
 const headers = {
@@ -119,9 +120,11 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
     if (!env.GEMINI_API_KEY) return reply(503, { error: 'no_key' });
 
     let body;
+    let large = false;
     try {
       const text = await request.text();
       if (text.length > MAX_BODY) return reply(413, { error: 'too_long' });
+      large = text.length > 400_000;
       body = JSON.parse(text);
     } catch (error) {
       return reply(400, { error: 'failed' });
@@ -149,7 +152,7 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
     for (const model of models) {
       const left = end - Date.now();
       if (left < 1000) break;
-      const signal = AbortSignal.timeout(Math.min(tryLimit, left));
+      const signal = AbortSignal.timeout(Math.min(large ? Math.max(tryLimit, TRY_LIMIT_FILE) : tryLimit, left));
       try {
         const send = (thinking) => fetchGemini(`${base}/v1beta/models/${model}:generateContent`, {
           method: 'POST',

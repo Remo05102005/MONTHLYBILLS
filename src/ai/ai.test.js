@@ -411,6 +411,23 @@ describe('agent', () => {
     expect((await run()).text).toBe('This is what I found.');
   });
 
+  test('a file goes with its question, and later questions carry only the newest one', async () => {
+    const [one, two] = ['AAA', 'BBB'].map((data) => ({ mimeType: 'image/jpeg', data }));
+    const history = [
+      { type: 'user', content: '📎 first', file: one }, { type: 'ai', content: 'Saved.' },
+      { type: 'user', content: '📎 second', file: two }, { type: 'ai', content: 'Saved.' },
+    ];
+    mockModel.mockResolvedValue(text('Which of the two amounts is right?'));
+    await run({ history });
+    const sent = JSON.stringify(mockModel.mock.calls[0][0].contents);
+    expect(sent).toContain('BBB');
+    expect(sent).not.toContain('AAA');
+    await run({ history, file: { mimeType: 'image/jpeg', data: 'CCC' } });
+    const { contents } = mockModel.mock.calls[1][0];
+    expect(JSON.stringify(contents)).not.toMatch(/AAA|BBB/);
+    expect(contents[4].parts).toEqual([{ inlineData: { mimeType: 'image/jpeg', data: 'CCC' } }, { text: 'q' }]);
+  });
+
   test('a change that is not right goes back with the words of the person, and only the new version is saved', async () => {
     const confirm = jest.fn().mockResolvedValueOnce({ change: 'it was 60' }).mockResolvedValueOnce(true);
     mockModel
