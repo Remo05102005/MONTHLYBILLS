@@ -1,7 +1,7 @@
 [build]
   # Build command
-  # The old AI key is kept out of the public site, even while it is still set in Netlify
-  command = "env -u REACT_APP_GEMINI_API_KEY npm run build"
+  # Settings that begin with REACT_APP_ would be built into the public site. The app needs none of them.
+  command = "unset $(env | grep -o '^REACT_APP_[A-Za-z0-9_]*'); npm run build"
   
   # Directory to publish
   publish = "build"

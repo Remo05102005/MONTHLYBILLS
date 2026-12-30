@@ -112,17 +112,19 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
     const wanted = body.job === 'think' ? MODELS.think : MODELS.chat;
     const rank = (name) => (Date.now() - (silent.get(name) ?? -Infinity) < SILENT_FOR ? 2 : name === body.model ? 0 : 1);
     const models = [...wanted].sort((a, b) => rank(a) - rank(b));
-    const signal = AbortSignal.timeout(TIME_LIMIT);
+    const end = Date.now() + TIME_LIMIT;
 
     let code = 'busy';
     for (const model of models) {
-      const tooSlow = AbortSignal.timeout(tryLimit);
+      const left = end - Date.now();
+      if (left < 1000) break;
+      const signal = AbortSignal.timeout(Math.min(tryLimit, left));
       try {
         const response = await fetchGemini(`${base}/v1beta/models/${model}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
           body: payload,
-          signal: AbortSignal.any([signal, tooSlow]),
+          signal,
         });
         if (response.ok) {
           const data = await response.json();
@@ -138,8 +140,7 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
       } catch (error) {
         console.error('Gemini did not answer', model, error.name);
         code = 'busy';
-        if (tooSlow.aborted) silent.set(model, Date.now());
-        if (signal.aborted) break;
+        if (signal.aborted) silent.set(model, Date.now());
       }
     }
     return reply(502, { error: code });
