@@ -22,6 +22,7 @@ import {
   MonitorWeight as WeightIcon,
   Widgets as WidgetsIcon,
   Savings as PlanIcon,
+  Assessment as ReportIcon,
   Search as SearchIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
@@ -51,6 +52,7 @@ const Layout = ({ children }) => {
   const menuItems = [
     { text: 'Home', icon: <HomeIcon />, path: '/' },
     { text: 'Budget & bills', icon: <PlanIcon />, path: '/plan' },
+    { text: 'Report', icon: <ReportIcon />, path: '/report' },
     { text: 'Search', icon: <SearchIcon />, path: '/search' },
     { text: 'Todo', icon: <TodoIcon />, path: '/todo' },
     { text: 'Weight', icon: <WeightIcon />, path: '/weight' },
