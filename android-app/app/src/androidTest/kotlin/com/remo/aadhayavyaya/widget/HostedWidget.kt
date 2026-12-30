@@ -90,6 +90,15 @@ class HostedWidget(private val test: PhoneTest, val home: WidgetHostActivity, si
         test.waitFor("the widget has ${test.app.resources.getResourceEntryName(id)} to tap") { shows(id) && view.findViewById<View>(id).performClick() }
     }
 
+    /** Back to the logo and one tap on it: the only way to a check of the server. */
+    fun openFromLogo() {
+        test.app.getSharedPreferences("widget", 0).edit().remove("openedAt").commit()
+        WidgetViews.updateAll(test.app)
+        test.waitFor("the logo") { shows(R.id.logo) }
+        tap(android.R.id.background)
+        test.waitFor("the form in the widget, and a check") { shows(R.id.box_amount) && test.store.status.checking(System.currentTimeMillis()) }
+    }
+
     /** Subcategories have no fixed places, so they are found by what they say. */
     fun tapSub(name: String) {
         test.waitFor("the widget has \"$name\" to tap") { sub(name)?.performClick() == true }

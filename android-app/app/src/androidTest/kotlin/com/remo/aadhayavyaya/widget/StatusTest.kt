@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** The moving status in the widget: a tap opens the small form at once and asks the server beside it. */
+/** The moving status in the widget: the tap on the logo asks the server once, and no tap after it does. */
 class StatusTest : PhoneTest() {
     @Test
     fun online() {
@@ -79,7 +79,7 @@ class StatusTest : PhoneTest() {
 
     /** What waits is sent by the tap. */
     @Test
-    fun waitingIsSentByTheTap() {
+    fun waitingIsSentByTheTapOnTheLogo() {
         connect()
         fill(Draft("Milk", null, "45"))
         val widget = widget()
@@ -89,12 +89,30 @@ class StatusTest : PhoneTest() {
         waitFor("the status is back") { widget.shows(R.id.status_waiting) }
         movesQuietly("waiting", widget)
         val server = startServer()
-        widget.tap(R.id.status)
+        widget.openFromLogo()
         waitFor("it is sent", 60) { server.expenses.size == 1 && store.queue.all().isEmpty() }
         waitFor("nothing waits any more") { widget.shows(R.id.status_online) }
         SystemClock.sleep(12_000)
         assertEquals(1, server.expenses.size)
         assertEquals("the launcher loaded the widget anew", reloads, widget.reloads)
+    }
+
+    /** Without internet everything works, and no tap in the form asks the server. */
+    @Test
+    fun noTapInTheFormChecks() {
+        val server = startServer()
+        connect()
+        val widget = widget()
+        val before = store.status.began
+        for (id in listOf(R.id.status, R.id.box_amount, R.id.box_note, android.R.id.background)) {
+            widget.tap(id)
+            val form = waitForScreen(EntryActivity::class.java)
+            SystemClock.sleep(500)
+            assertEquals("", onMain { form.text(R.id.entry_status) })
+            form.back()
+        }
+        assertEquals(before, store.status.began)
+        assertEquals(0, server.accountRequests.get())
     }
 
     private var told = ""
@@ -109,13 +127,15 @@ class StatusTest : PhoneTest() {
             reloads = widget.reloads
         }
 
-    /** One tap on the status, and everything that is true for each result. */
+    /** One tap on the logo, and everything that is true for each result. */
     private fun checked(name: String, draft: Draft, server: FakeServer?, result: (HostedWidget) -> Boolean): HostedWidget {
         connect()
         fill(draft)
         val widget = widget()
         val before = store.draft
         val asked = server?.accountRequests?.get() ?: 0
+        widget.openFromLogo()
+        if (server != null) assertTrue("$name: not checking", onMain { widget.shows(R.id.status_checking) })
         widget.tap(R.id.status)
         var form = waitForScreen(EntryActivity::class.java)
         if (server != null) {
@@ -127,10 +147,10 @@ class StatusTest : PhoneTest() {
         }
         waitFor("the result", 13) { !widget.shows(R.id.status_checking) && result(widget) }
         told = onMain { listOf(R.id.status_text, R.id.waiting_text).firstOrNull { widget.shows(it) }?.let { widget.text(it) }.orEmpty() }
+        val (new, inForm) = onMain { store.status.fresh(System.currentTimeMillis()) to form.text(R.id.entry_status) }
         picture("status-$name-1-form", screen(settle = 300))
         if (store.uid != null) assertTrue("$name: no words for the result", told.isNotEmpty())
-        val inForm = onMain { form.text(R.id.entry_status) }
-        assertTrue("$name: the form says \"$inForm\", the widget \"$told\"", if (store.uid == null) inForm.isEmpty() else inForm.startsWith(told))
+        assertTrue("$name: the form says \"$inForm\", the widget \"$told\"", if (store.uid == null) inForm.isEmpty() else !new || inForm.startsWith(told))
         form.back()
         picture("status-$name-2-result", widget.picture(settle = 100))
 
