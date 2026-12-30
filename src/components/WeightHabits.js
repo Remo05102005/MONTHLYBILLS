@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Card, CardContent, Typography, TextField, Button, LinearProgress, Grid, Snackbar, Alert } from '@mui/material';
+import { Card, CardContent, Typography, TextField, Button, LinearProgress, Grid, Snackbar, Alert } from '@mui/material';
 import { format } from 'date-fns';
 import { saveDailyLog } from '../firebase/weight';
+import useSaving from '../hooks/useSaving';
+import WaitingNote from './WaitingNote';
 import { DAILY_GOALS, summarizeDaily } from '../utils/weightCoach';
 
 const FIELDS = [
@@ -15,6 +17,7 @@ const WeightHabits = ({ uid, daily }) => {
   const todayKey = format(new Date(), 'yyyy-MM-dd');
   const [vals, setVals] = useState({});
   const [msg, setMsg] = useState(null);
+  const { save: keep, waiting } = useSaving();
   const avg = summarizeDaily(daily, 7);
 
   // Re-sync from the database only when the stored values change, never mid-typing
@@ -27,7 +30,7 @@ const WeightHabits = ({ uid, daily }) => {
     setVals(Object.fromEntries(FIELDS.map((f) => [f.key, t[f.key] ?? ''])));
   }, [daily, todayKey]);
 
-  const save = async () => {
+  const save = () => {
     const data = {};
     const stored = (daily && daily[todayKey]) || {};
     FIELDS.forEach((f) => {
@@ -38,22 +41,15 @@ const WeightHabits = ({ uid, daily }) => {
       else if (stored[f.key] !== undefined) data[f.key] = null;
     });
     if (!Object.keys(data).length) return;
-    try {
-      await saveDailyLog(uid, todayKey, data);
-      setMsg({ s: 'success', t: "Today's habits saved ✅" });
-    } catch (e) {
-      console.error('Error saving daily log:', e);
-      setMsg({ s: 'error', t: 'Could not save. Try again.' });
-    }
+    setMsg({ s: 'success', t: "Today's habits saved" });
+    keep(saveDailyLog(uid, todayKey, data), () => setMsg({ s: 'error', t: 'Could not save. Try again.' }));
   };
 
   return (
-    <Card sx={{ mb: 3, borderRadius: 2 }}>
+    <Card sx={{ mb: 2 }}>
       <CardContent>
-        <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 0.5 }}>✅ Today's habits</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Weight moves because of what you do every day. Log these four.
-        </Typography>
+        <Typography variant="h6" sx={{ mb: 2 }}>Today's habits</Typography>
+        <WaitingNote show={waiting} />
         <Grid container spacing={2}>
           {FIELDS.map((f) => {
             const goal = DAILY_GOALS[f.key];
@@ -64,25 +60,20 @@ const WeightHabits = ({ uid, daily }) => {
                   fullWidth
                   size="small"
                   type="number"
-                  label={`${f.label} (${f.unit})`}
+                  label={f.label}
                   value={vals[f.key] ?? ''}
-                  inputProps={{ min: 0, step: f.step }}
+                  inputProps={{ min: 0, step: f.step, inputMode: 'decimal' }}
                   onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })}
                 />
                 <LinearProgress variant="determinate" value={pct} color={pct >= 100 ? 'success' : 'primary'} sx={{ mt: 0.75, height: 6, borderRadius: 3 }} />
                 <Typography variant="caption" color="text.secondary">
-                  goal {goal} · 7-day avg {avg[f.key] ?? '--'}
+                  {f.unit}, goal {goal}{avg[f.key] != null ? ` · usually ${avg[f.key]}` : ''}
                 </Typography>
               </Grid>
             );
           })}
         </Grid>
-        <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-          <Typography variant="caption" color="text.secondary">
-            {avg.activeDays} active day(s) · {avg.workoutTotal} workout min in the last 7 days
-          </Typography>
-          <Button variant="contained" size="small" onClick={save}>Save today</Button>
-        </Box>
+        <Button variant="contained" onClick={save} sx={{ mt: 2 }}>Save habits</Button>
       </CardContent>
       <Snackbar open={!!msg} autoHideDuration={3000} onClose={() => setMsg(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity={msg ? msg.s : 'info'} onClose={() => setMsg(null)}>{msg ? msg.t : ''}</Alert>

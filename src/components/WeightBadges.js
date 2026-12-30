@@ -8,10 +8,10 @@ const WeightBadges = ({ journey, measurements }) => {
   const earned = badges.filter((b) => b.earned).length;
 
   return (
-    <Card sx={{ mb: 3, borderRadius: 2 }}>
+    <Card sx={{ mb: 2 }}>
       <CardContent>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 1.5 }}>
-          <Typography variant="h6" sx={{ fontWeight: 'bold' }}>🏅 Badges</Typography>
+          <Typography variant="h6" sx={{ fontWeight: 'bold' }}>Badges</Typography>
           <Typography variant="body2" color="text.secondary">{earned}/{badges.length} earned</Typography>
         </Box>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 1 }}>

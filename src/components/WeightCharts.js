@@ -1,12 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Card, CardContent, Chip, Typography, useTheme, useMediaQuery } from '@mui/material';
 import {
-  Bar, BarChart, Cell, ComposedChart, CartesianGrid, Line, LineChart, PolarAngleAxis,
-  RadialBar, RadialBarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, Area,
+  Bar, BarChart, Cell, ComposedChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, Area,
 } from 'recharts';
 import { addDays, differenceInCalendarDays, format, startOfDay } from 'date-fns';
 import {
-  MEASURE_FIELDS, buildTrendMap, parseLocalDate,
+  MEASURE_FIELDS, buildTrendMap, byDate, parseLocalDate,
 } from '../utils/weightAnalytics';
 import { DAILY_GOALS } from '../utils/weightCoach';
 
@@ -24,9 +23,9 @@ const useColors = () => {
 };
 
 const Panel = ({ title, headline, children, footer }) => (
-  <Card sx={{ mb: 3, borderRadius: 2 }}>
+  <Card sx={{ mb: 2 }}>
     <CardContent>
-      <Typography variant="h6" sx={{ fontWeight: 'bold' }}>{title}</Typography>
+      <Typography variant="h6" sx={{ mb: 0.5 }}>{title}</Typography>
       {headline && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{headline}</Typography>
       )}
@@ -41,58 +40,6 @@ const tooltipStyle = (c) => ({
   labelStyle: { fontWeight: 600 },
 });
 
-/** Big ring + the three numbers that matter. */
-export const ProgressHero = ({ journey }) => {
-  const c = useColors();
-  if (!journey || journey.target == null) return null;
-  const pct = Math.round(journey.progressPct || 0);
-  const isLoss = journey.direction !== 'gain';
-  const eta = journey.etaState === 'date' ? format(journey.etaDate, 'd MMM yyyy')
-    : journey.etaState === 'reached' ? 'Reached 🎉' : '--';
-  const reached = journey.remaining === 0;
-
-  return (
-    <Panel
-      title="🎯 Your progress"
-      headline={reached ? 'Goal reached — you did it!' : `${pct}% of the way there. Keep going.`}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
-        <Box sx={{ position: 'relative', width: 170, height: 170 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <RadialBarChart
-              innerRadius="78%" outerRadius="100%" data={[{ v: pct }]}
-              startAngle={90} endAngle={-270} barSize={16}
-            >
-              <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-              <RadialBar dataKey="v" cornerRadius={8} fill={c.good} background={{ fill: c.grid }} isAnimationActive={false} />
-            </RadialBarChart>
-          </ResponsiveContainer>
-          <Box sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-            <Typography variant="h4" sx={{ fontWeight: 'bold', lineHeight: 1 }}>{pct}%</Typography>
-            <Typography variant="caption" color="text.secondary">complete</Typography>
-          </Box>
-        </Box>
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)', gap: 2.5, textAlign: 'center' }}>
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 'bold', color: c.good }}>
-              {Math.max(0, journey.lostSoFar).toFixed(1)} kg
-            </Typography>
-            <Typography variant="caption" color="text.secondary">{isLoss ? 'lost' : 'gained'}</Typography>
-          </Box>
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 'bold' }}>{(journey.remaining ?? 0).toFixed(1)} kg</Typography>
-            <Typography variant="caption" color="text.secondary">to go</Typography>
-          </Box>
-          <Box>
-            <Typography variant="h6" sx={{ fontWeight: 'bold' }}>{eta}</Typography>
-            <Typography variant="caption" color="text.secondary">finish</Typography>
-          </Box>
-        </Box>
-      </Box>
-    </Panel>
-  );
-};
-
 /** Actual weigh-ins vs the straight-line plan to the goal, with the 7-day trend. */
 export const GoalPathChart = ({ weights, journey }) => {
   const c = useColors();
@@ -100,7 +47,7 @@ export const GoalPathChart = ({ weights, journey }) => {
 
   const { data, planLabel, aheadBy, today } = useMemo(() => {
     if (!journey || weights.length === 0) return { data: [] };
-    const asc = [...weights].sort((a, b) => a.date - b.date);
+    const asc = [...weights].sort(byDate);
     const todayD = startOfDay(new Date());
     const start = startOfDay(journey.startDate);
     const planEnd = journey.goalDate || journey.etaDate || null;
@@ -152,7 +99,7 @@ export const GoalPathChart = ({ weights, journey }) => {
 
   return (
     <Panel
-      title="📉 Path to goal"
+      title="Path to goal"
       headline={headline}
       footer={(
         <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', justifyContent: 'center', mt: 1 }}>
@@ -180,7 +127,7 @@ export const GoalPathChart = ({ weights, journey }) => {
             <Tooltip {...tooltipStyle(c)} formatter={(v, n) => [`${v} kg`, n]} />
             {journey.target != null && (
               <ReferenceLine y={journey.target} stroke={c.good} strokeWidth={1.5}
-                label={{ value: `Goal ${journey.target}`, fill: c.good, fontSize: 11, position: 'insideBottomRight' }} />
+                label={{ value: `Goal ${journey.target.toFixed(1)}`, fill: c.good, fontSize: 11, position: 'insideBottomRight' }} />
             )}
             {todayLabel && <ReferenceLine x={todayLabel} stroke={c.text} strokeDasharray="2 3" label={{ value: 'Today', fill: c.text, fontSize: 10, position: 'top' }} />}
             <Area type="monotone" dataKey="weight" name="Weigh-in" stroke="none" fill="url(#wtFill)" connectNulls isAnimationActive={false} />
@@ -211,7 +158,7 @@ export const WeeklyChangeChart = ({ journey }) => {
 
   return (
     <Panel
-      title="📊 Week by week"
+      title="Week by week"
       headline={`${wins} of the last ${rows.length} weeks moved the right way (${total > 0 ? '+' : ''}${total.toFixed(1)} kg overall)`}
     >
       <Box sx={{ height: 200 }}>
@@ -219,7 +166,7 @@ export const WeeklyChangeChart = ({ journey }) => {
           <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid stroke={c.grid} vertical={false} />
             <XAxis dataKey="label" tick={{ fill: c.text, fontSize: 11 }} tickLine={false} axisLine={false} />
-            <YAxis tick={{ fill: c.text, fontSize: 11 }} tickLine={false} axisLine={false} width={36} />
+            <YAxis tick={{ fill: c.text, fontSize: 11 }} tickLine={false} axisLine={false} width={36} domain={([min, max]) => [Math.min(0, min), Math.max(0, max)]} />
             <Tooltip {...tooltipStyle(c)} formatter={(v) => [`${v > 0 ? '+' : ''}${v} kg`, 'Change']} cursor={{ fill: c.grid }} />
             <ReferenceLine y={0} stroke={c.text} />
             <Bar dataKey="change" radius={[4, 4, 4, 4]} maxBarSize={28} isAnimationActive={false}>
@@ -248,7 +195,7 @@ export const StepsChart = ({ daily }) => {
   const hit = logged.filter((r) => r.steps >= DAILY_GOALS.steps).length;
 
   return (
-    <Panel title="👟 Daily steps" headline={`Goal of ${DAILY_GOALS.steps.toLocaleString()} reached on ${hit} of ${logged.length} logged days`}>
+    <Panel title="Daily steps" headline={`Goal of ${DAILY_GOALS.steps.toLocaleString()} reached on ${hit} of ${logged.length} logged days`}>
       <Box sx={{ height: 190 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -282,7 +229,7 @@ export const MeasurementChart = ({ measurements }) => {
 
   return (
     <Panel
-      title="📏 Inches off"
+      title="Measurements over time"
       headline={`${field.label}: ${change > 0 ? '+' : ''}${change} cm since your first entry`}
       footer={null}
     >
