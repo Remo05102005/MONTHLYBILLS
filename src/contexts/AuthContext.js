@@ -11,7 +11,7 @@ import {
 import { auth } from '../firebase/config';
 import { forgetSaved } from '../firebase/savedCopy';
 import useSendWaiting from '../hooks/useSendWaiting';
-import { resetTransactions } from '../store/transactionSlice';
+import { resetTransactions, showLastSeenMonth } from '../store/transactionSlice';
 import { resetTodos, cleanupSubscription } from '../store/todoSlice';
 
 const AuthContext = createContext();
@@ -53,6 +53,7 @@ export function AuthProvider({ children }) {
       setLoading(false);
     };
     let first = true;
+    let shownUid = null;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       clearTimeout(timer);
       // Drawing the first screen keeps a phone busy for half a second. These few milliseconds let the database
@@ -60,7 +61,8 @@ export function AuthProvider({ children }) {
       if (first && user) timer = setTimeout(() => show(user), 10);
       else show(user);
       first = false;
-      if (!user) {
+      // Also when another account logs in without a logout in between.
+      if (!user || (shownUid && shownUid !== user.uid)) {
         // Clear any previously-loaded user's data so it can't linger on
         // screen (or be briefly shown) if another account logs in next
         // within the same session, before that account's own data loads.
@@ -69,6 +71,9 @@ export function AuthProvider({ children }) {
         dispatch(cleanupSubscription());
         dispatch(resetTodos());
       }
+      shownUid = user?.uid;
+      // Before Home is drawn, so that it starts with these expenses and not with an empty month.
+      if (user) dispatch(showLastSeenMonth(user.uid));
     });
 
     return () => { clearTimeout(timer); unsubscribe(); };

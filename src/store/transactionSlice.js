@@ -1,9 +1,11 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { addTransactionToDB, updateTransactionInDB, deleteTransactionFromDB, fetchTransactionsByDateRange, fetchAllTransactions, lastSeenMonth } from '../firebase/transactions';
+import { getMonthYearPath } from '../utils/transactionPathUtils';
 import { auth } from '../firebase/config';
 
 const initialState = {
   transactions: [],
+  month: null, // the month that the list belongs to, such as '12_2026'. null: no month has been loaded yet
   loading: false,
   error: null
 };
@@ -19,23 +21,42 @@ let refreshing = false;
 // The key comes last: a record can hold an old `id` of its own.
 const toList = (records) => Object.entries(records || {}).map(([id, t]) => ({ ...t, id }));
 
-const showsSame = (getState, txs) => JSON.stringify(txs) === JSON.stringify(getState().transactions.transactions);
+const showsSame = (getState, txs, month) => {
+  const shown = getState().transactions;
+  return shown.month === month && JSON.stringify(txs) === JSON.stringify(shown.transactions);
+};
 
-const replaceTransactions = async (dispatch, getState, load, early) => {
+/** The list as this phone last saw it. Undefined if it does not know it, or if the copy cannot be read. */
+const savedList = (uid, startDate) => {
+  try {
+    const last = lastSeenMonth(uid, startDate);
+    return last && toList(last.value);
+  } catch (error) {
+    console.error('The saved copy could not be read:', error);
+    return undefined;
+  }
+};
+
+/** At the start: this month as it was last seen, until the database answers. */
+export const showLastSeenMonth = (uid) => (dispatch, getState) => {
+  const now = new Date();
+  const last = getState().transactions.month === null && savedList(uid, now);
+  if (last) dispatch(setTransactions(last, getMonthYearPath(now)));
+};
+
+const replaceTransactions = async (dispatch, getState, load, startDate = null) => {
   const uid = auth.currentUser.uid;
   const requestId = ++latestReplaceRequestId;
   // Until the database answers, and without internet it never does: the month as it was last seen.
-  const last = early && early(uid);
-  if (last) {
-    const txs = toList(last.value);
-    if (!showsSame(getState, txs)) dispatch(setTransactions(txs));
-  }
+  const month = startDate && getMonthYearPath(startDate);
+  const last = startDate && savedList(uid, startDate);
+  if (last && !showsSame(getState, last, month)) dispatch(setTransactions(last, month));
   openLoads += 1;
   try {
     const txs = toList(await load(uid));
     // Also not after a logout: the reply belongs to the account that asked.
-    if (requestId === latestReplaceRequestId && auth.currentUser?.uid === uid && !(last && showsSame(getState, txs))) {
-      dispatch(setTransactions(txs));
+    if (requestId === latestReplaceRequestId && auth.currentUser?.uid === uid && !(last && showsSame(getState, txs, month))) {
+      dispatch(setTransactions(txs, month));
     }
     return txs;
   } catch (error) {
@@ -68,7 +89,7 @@ export const fetchTransactionsByMonth = createAsyncThunk(
       dispatch,
       getState,
       (uid) => fetchTransactionsByDateRange(uid, startDate, endDate),
-      (uid) => lastSeenMonth(uid, startDate)
+      startDate
     )
 );
 
@@ -83,15 +104,16 @@ export const refreshTransactionsByMonth = ({ startDate, endDate }) => async (dis
   refreshing = true;
   const requestId = latestReplaceRequestId;
   const before = getState().transactions.transactions;
+  const month = getMonthYearPath(startDate);
   try {
     const txs = toList(await fetchTransactionsByDateRange(uid, startDate, endDate));
     if (
       requestId === latestReplaceRequestId &&
       auth.currentUser?.uid === uid &&
       getState().transactions.transactions === before &&
-      JSON.stringify(txs) !== JSON.stringify(before)
+      !showsSame(getState, txs, month)
     ) {
-      dispatch(setTransactions(txs));
+      dispatch(setTransactions(txs, month));
     }
   } catch (error) {
     // Nobody asked for this, so what is on the screen simply stays.
@@ -137,11 +159,16 @@ const transactionSlice = createSlice({
   name: 'transactions',
   initialState,
   reducers: {
-    setTransactions: (state, action) => {
-      state.transactions = action.payload;
+    setTransactions: {
+      prepare: (list, month = null) => ({ payload: list, meta: { month } }),
+      reducer: (state, action) => {
+        state.transactions = action.payload;
+        state.month = action.meta.month;
+      },
     },
     resetTransactions: (state) => {
       state.transactions = [];
+      state.month = null;
     }
   },
   extraReducers: (builder) => {
