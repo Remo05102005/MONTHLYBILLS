@@ -138,3 +138,23 @@ test('an expense counts in the month, and its day opens as a PDF', async ({ page
   await expect(page.getByText(/^Day Summary - /).first()).toBeVisible();
   await expect(page.getByRole('dialog').last().locator('canvas, iframe, img').first()).toBeVisible();
 });
+
+test('the parts of the start load together, and a lost one is asked for again', async ({ page }) => {
+  let lost = 0;
+  await page.route(/\.chunk\.js/, (route) => (lost++ < 2 ? route.abort() : route.continue()));
+  await page.goto('/login');
+  await expect(page.locator('#email')).toBeVisible();
+  expect(lost).toBeGreaterThan(2);
+  // Written by scripts/preload-start.js
+  expect(await page.locator('link[rel=preload][as=script]').count()).toBeGreaterThan(0);
+});
+
+test('without internet at the start, the app says so and can try again', async ({ page }) => {
+  await page.route(/\.chunk\.js/, (route) => route.abort());
+  await page.goto('/login');
+  const again = page.getByRole('button', { name: 'Load again' });
+  await expect(again).toBeVisible();
+  await page.unroute(/\.chunk\.js/);
+  await again.click();
+  await expect(page.locator('#email')).toBeVisible();
+});

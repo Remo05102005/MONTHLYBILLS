@@ -99,10 +99,11 @@ function AppContent() {
     },
   }), [mode]);
 
-  // Once the first screen is there, get the small pages ready, so that they open at once.
+  // Once the first screen is there, get the other pages ready, so that they open at once.
   React.useEffect(() => {
-    const timer = setTimeout(() => [TodoList, Report, Profile].forEach((page) => page.preload()), 2000);
-    return () => clearTimeout(timer);
+    const small = setTimeout(() => [TodoList, Report, Profile].forEach((page) => page.preload()), 2000);
+    const others = setTimeout(() => [Weight, Widgets].forEach((page) => page.preload()), 7000);
+    return () => { clearTimeout(small); clearTimeout(others); };
   }, []);
 
   const routeFallback = (
