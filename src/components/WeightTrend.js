@@ -5,7 +5,7 @@ import {
 import { Share as ShareIcon } from '@mui/icons-material';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { addDays, differenceInCalendarDays, format } from 'date-fns';
-import lazyPage from '../utils/lazyPage';
+import lazyPage, { loadOrReload } from '../utils/lazyPage';
 import { buildTrendMap, byDate } from '../utils/weightAnalytics';
 import { buildCsv } from '../utils/weightCoach';
 
@@ -74,7 +74,7 @@ const WeightTrend = ({ weights, journey, measurements, daily, height, gender, id
   };
 
   const sharePdf = run(async () => {
-    const { generateWeightReport } = await import('../utils/weightReport');
+    const { generateWeightReport } = await loadOrReload(() => import('../utils/weightReport'));
     const doc = await generateWeightReport({
       weights, journey, measurements, daily, height, gender, selectedDays: days, idealRange, chartEl: chart(),
     });
@@ -82,7 +82,7 @@ const WeightTrend = ({ weights, journey, measurements, daily, height, gender, id
   }, 'The PDF could not be made. Please try again.');
 
   const sharePicture = run(async () => {
-    const { default: html2canvas } = await import('html2canvas');
+    const { default: html2canvas } = await loadOrReload(() => import('html2canvas'));
     const canvas = await html2canvas(chart(), { backgroundColor: palette.background.paper, scale: 2 });
     const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/png'); });
     if (!blob) throw new Error('Empty picture');

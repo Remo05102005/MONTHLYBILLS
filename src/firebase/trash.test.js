@@ -15,7 +15,7 @@ jest.mock('firebase/database', () => ({
   remove: async (path) => { delete mockDb[path]; },
   runTransaction: async (path, change) => { const next = change(mockDb[path] ?? null); if (next !== undefined) mockDb[path] = next; },
 }));
-const { learn } = require('./outbox');
+const { lastSeen, learn } = require('./outbox');
 const { moveToTrash, getTrash, restoreFromTrash } = require('./trash');
 
 const milk = { type: 'expense', category: 'Milk', amount: 45 };
@@ -60,4 +60,24 @@ test('a path without an id is refused, and a record that is gone leaves nothing'
   }
   await moveToTrash('u1', 'todos/gone');
   expect(await getTrash('u1')).toEqual([]);
+});
+
+test('a delete that is not sent yet is undone without internet, and stays undone', async () => {
+  const db = require('firebase/database');
+  const { sendWaiting } = require('./outbox');
+  learn('u1', 'transactions/12_2026', { a: milk, b: milk });
+  const update = jest.spyOn(db, 'update').mockImplementation(() => new Promise(() => {})); // no internet
+  moveToTrash('u1', 'transactions/12_2026/a');
+  await Promise.resolve();
+  expect(lastSeen('u1', 'transactions/12_2026').value).toEqual({ b: milk });
+  mockOffline = true;
+  restoreFromTrash('u1', 'a');
+  await Promise.resolve();
+  expect(lastSeen('u1', 'transactions/12_2026').value.a).toEqual(milk);
+  const waiting = JSON.parse(localStorage.getItem('waiting:u1'))['transactions/12_2026/a'];
+  expect(waiting).toMatchObject({ from: [milk, null], to: milk, also: { 'trash/a': null } });
+  update.mockRestore();
+  mockOffline = false;
+  expect(await sendWaiting('u1')).toEqual({ sent: 0, refused: 0 });
+  expect(mockDb[place]).toEqual(milk);
 });

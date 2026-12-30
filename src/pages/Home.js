@@ -78,7 +78,7 @@ const Home = () => {
   const todos = useSelector(state => state.todos.todos);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  const [notice, setNotice] = useState(null);
+  const [notice, setNotice] = useState(null); // { text, isDelete }
   const [chatWanted, setChatWanted] = useState(false);
   // Generated report waiting in the preview: { doc, fileName, title, text }
   const [pdfPreview, setPdfPreview] = useState(null);
@@ -133,7 +133,7 @@ const Home = () => {
   // Changes from an earlier visit have been sent.
   useEffect(() => watchWaiting((news) => {
     if (!news) return;
-    if (news.refused) setNotice('A change that waited on this phone was not used, because the record was changed elsewhere since.');
+    if (news.refused) setNotice({ text: 'A change that waited on this phone was not used, because the record was changed elsewhere since.' });
     reloadMonth();
     // eslint-disable-next-line
   }), []);
@@ -203,7 +203,7 @@ const Home = () => {
       return true;
     } catch (err) {
       if (!err.timedOut) throw err;
-      setNotice(isAnyWaiting(currentUser.uid) ? WAITING_TEXT : KEEP_OPEN_TEXT);
+      setNotice({ text: isAnyWaiting(currentUser.uid) ? WAITING_TEXT : KEEP_OPEN_TEXT, isDelete: done === DELETED });
       reloadMonth(); // it shows the change already
       work.then(() => { setNotice(null); setSuccess(done); reloadMonth(); }, () => { setNotice(null); setError(failed); });
       return false;
@@ -212,6 +212,7 @@ const Home = () => {
 
   const undoDelete = async () => {
     setSuccess(null);
+    setNotice(null);
     try {
       await answered(restoreFromTrash(currentUser.uid, deletedId), 'The transaction is back.', 'Not put back. Try again from Profile, under Recently deleted.');
     } catch (err) {
@@ -405,10 +406,10 @@ const Home = () => {
         <Alert
           onClose={handleCloseSnackbar}
           severity={error ? 'error' : notice ? 'info' : 'success'}
-          action={!error && !notice && success === DELETED ? <Button color="inherit" size="small" onClick={undoDelete}>Undo</Button> : undefined}
+          action={!error && (notice ? notice.isDelete : success === DELETED) ? <Button color="inherit" size="small" onClick={undoDelete}>Undo</Button> : undefined}
           sx={{ width: '100%' }}
         >
-          {error || notice || success}
+          {error || notice?.text || success}
         </Alert>
       </Snackbar>
 

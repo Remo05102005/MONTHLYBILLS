@@ -6,6 +6,7 @@ import {
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { format } from 'date-fns';
+import { loadOrReload } from '../../utils/lazyPage';
 
 /** One record, with what can be done with it. */
 const TransactionDetails = ({ open, transaction, onClose, onEdit, onDelete, onDone, onError }) => {
@@ -13,8 +14,15 @@ const TransactionDetails = ({ open, transaction, onClose, onEdit, onDelete, onDo
 
   const handleShare = async () => {
     if (!shareRef.current) return;
-    const { default: html2canvas } = await import('html2canvas');
-    const canvas = await html2canvas(shareRef.current, { backgroundColor: null, useCORS: true });
+    let canvas;
+    try {
+      const { default: html2canvas } = await loadOrReload(() => import('html2canvas'));
+      canvas = await html2canvas(shareRef.current, { backgroundColor: null, useCORS: true });
+    } catch (err) {
+      console.error('Error making the picture:', err);
+      onError('Could not make the picture. Check your internet and try again.');
+      return;
+    }
     canvas.toBlob(async (blob) => {
       if (blob && navigator.clipboard) {
         try {

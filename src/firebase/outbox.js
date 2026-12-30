@@ -57,9 +57,24 @@ export const watchWaiting = (watcher) => {
 
 export const isAnyWaiting = (uid) => Object.keys(read(uid)).length > 0;
 
+/** What a waiting change puts at this other path, such as the copy in the trash. Undefined if none does. */
+export const waitingAt = (uid, path) => Object.values(read(uid)).map(({ also }) => also?.[path]).find(Boolean);
+
 // ---- What the person sees: the database's list, with the waiting changes in it ----
 
 const fits = (from, value) => from.some((version) => sameRecord(version, value));
+
+const isLater = (a, b) => {
+  const [time, count] = a.split('-').map(Number);
+  const [otherTime, otherCount] = b.split('-').map(Number);
+  return time > otherTime || (time === otherTime && count > otherCount);
+};
+
+/** An expense that moved to another month and back changed once more there: that later change says it all. */
+const isOvertaken = (waiting, path, mark) => {
+  const own = waiting[path];
+  return !!own && isLater(own.mark, mark) && fits(own.from, null);
+};
 
 /** `list` is a path such as "todos", "settings" or "transactions/12_2026", and `value` what the database has there. */
 export const withWaiting = (uid, list, value) => {
@@ -74,9 +89,10 @@ export const withWaiting = (uid, list, value) => {
       result = to === null ? others : { ...others, [id]: to };
     }
   };
-  Object.entries(read(uid)).forEach(([path, { from, to, also }]) => {
+  const waiting = read(uid);
+  Object.entries(waiting).forEach(([path, { from, to, also, mark }]) => {
     put(path, to, (current) => fits(from, current));
-    Object.entries(also || {}).forEach(([other, its]) => put(other, its, (current) => its === null || current == null));
+    Object.entries(also || {}).forEach(([other, its]) => !isOvertaken(waiting, other, mark) && put(other, its, (current) => its === null || current == null));
   });
   return result;
 };
@@ -173,7 +189,8 @@ export const saveSafely = async (uid, path, { to, changes, also, isNew }, save) 
 
 const valueAt = async (uid, path) => (await get(ref(realtimeDb, `users/${uid}/${path}`))).val();
 
-const sendOne = async (uid, path, { from, to, also, mark }) => {
+const sendOne = async (uid, path, waiting) => {
+  const { from, to, also, mark } = waiting[path];
   const name = `${uid}/${path}`;
   if (sending.has(name)) return null;
   begin(name);
@@ -183,6 +200,7 @@ const sendOne = async (uid, path, { from, to, also, mark }) => {
     let isMissing = !sameRecord(current, to);
     for (const [other, its] of Object.entries(also || {})) {
       // What is there already has arrived before, and may have been changed since.
+      if (isOvertaken(waiting, other, mark)) continue;
       if (its === null) step[other] = null;
       else if ((await valueAt(uid, other)) === null) {
         step[other] = its;
@@ -215,8 +233,9 @@ export const sendWaiting = async (uid) => {
   if (busy.has(uid)) return news;
   busy.add(uid);
   try {
-    for (const [path, item] of Object.entries(read(uid))) {
-      const result = await sendOne(uid, path, item);
+    const waiting = read(uid);
+    for (const path of Object.keys(waiting)) {
+      const result = await sendOne(uid, path, waiting);
       if (result) news[result] += 1;
     }
   } finally {

@@ -5,7 +5,7 @@ import {
   Close as CloseIcon,
 } from '@mui/icons-material';
 import { format } from 'date-fns';
-import lazyPage from '../../utils/lazyPage';
+import lazyPage, { loadOrReload } from '../../utils/lazyPage';
 
 // The chart library is large, and not needed for the first screen.
 const ExpenditureChart = lazyPage(() => import('../ExpenditureChart'));
@@ -45,7 +45,7 @@ const MonthChartDialog = ({ open, month, chart, statistics, isMobile, onClose, o
       await new Promise(resolve => setTimeout(resolve, 500));
 
       // Capture the graph as an image
-      const { default: html2canvas } = await import('html2canvas');
+      const { default: html2canvas } = await loadOrReload(() => import('html2canvas'));
       const canvas = await html2canvas(tempContainer, {
         backgroundColor: 'white',
         scale: 2, // Higher resolution

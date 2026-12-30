@@ -11,7 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { watchWaiting } from '../firebase/outbox';
 import { fetchTransactionsByDateRange, lastSeenRange } from '../firebase/transactions';
 import useOnReturn from '../hooks/useOnReturn';
-import lazyPage from '../utils/lazyPage';
+import lazyPage, { loadOrReload } from '../utils/lazyPage';
 import { withShortLimit } from '../utils/withTimeLimit';
 import { lastMonths, monthReport } from '../utils/monthReport';
 
@@ -118,7 +118,7 @@ export default function Report() {
         isSaved = true;
         return savedMonths(uid, month, 11) || savedYear; // changed here meanwhile
       });
-      const [{ generateMonthlyReport }, entries] = await Promise.all([import('../utils/reportGenerator'), year]);
+      const [{ generateMonthlyReport }, entries] = await Promise.all([loadOrReload(() => import('../utils/reportGenerator')), year]);
       const doc = generateMonthlyReport(entries, month);
       const name = format(month, 'MMMM yyyy');
       // Not if another month is shown by now.
