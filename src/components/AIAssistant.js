@@ -90,6 +90,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const [notice, setNotice] = useState(null);
   const running = useRef(null);
   const bottom = useRef(null);
+  const lastQuestion = useRef(null);
 
   const month = useRef(selectedMonth);
   useEffect(() => { month.current = selectedMonth; }, [selectedMonth]);
@@ -107,7 +108,11 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   useEffect(() => stop, [stop]);
 
   useEffect(() => {
-    if (isOpen) bottom.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
+    if (!isOpen) return;
+    // An answer with charts can be longer than the screen: show it from its start.
+    const answered = !step && !change && messages[messages.length - 1]?.blocks;
+    if (answered) lastQuestion.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    else bottom.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
   }, [messages, step, change, isOpen]);
 
   // Resolves with the person's answer, or with no when they stop.
@@ -267,14 +272,14 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
                 </Box>
               )}
               {messages.map((message, i) => (
-                <React.Fragment key={i}>
-                  <AssistantBlocks blocks={message.blocks} />
+                <div key={i} ref={message.type === 'user' ? lastQuestion : undefined}>
                   <Bubble message={message} />
-                </React.Fragment>
+                  <AssistantBlocks blocks={message.blocks} />
+                </div>
               ))}
               {!busy && next.length > 0 && (
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
-                  {next.map((question) => <Button key={question} size="small" variant="outlined" onClick={() => ask(question)}>{question}</Button>)}
+                  {next.map((question) => <Button key={question} size="small" variant="outlined" sx={{ textTransform: 'none' }} onClick={() => ask(question)}>{question}</Button>)}
                 </Box>
               )}
               {change ? (
