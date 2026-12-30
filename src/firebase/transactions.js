@@ -1,6 +1,7 @@
 import { removeUndefined } from '../utils/cleanObject';
-import { ref, get, getDatabase, push, set, remove, update } from 'firebase/database';
+import { ref, get, getDatabase, push, set, update } from 'firebase/database';
 import { lastSeen, learn, saveSafely, withWaiting } from './outbox';
+import { moveToTrash } from './trash';
 import { getMonthYearPath, getMonthPathsInRange } from '../utils/transactionPathUtils';
 
 /**
@@ -64,7 +65,7 @@ export const updateTransactionInDB = async (uid, id, transaction, previousMonthY
 };
 
 /**
- * Delete a transaction from the database
+ * Delete a transaction from the database. It can be put back from Profile > Recently deleted.
  * @param {string} uid - User ID
  * @param {string} id - Transaction ID
  * @param {string} [monthYearPath] - Month year path (optional, for optimization)
@@ -74,30 +75,20 @@ export const deleteTransactionFromDB = async (uid, id, monthYearPath) => {
   try {
     // Without an id the path would be the whole month.
     if (!id) throw new Error('No transaction to delete');
-    const db = getDatabase();
-    
     if (monthYearPath) {
-      // If month year path is provided, delete directly from that path
-      const transactionRef = ref(db, `users/${uid}/transactions/${monthYearPath}/${id}`);
-      await saveSafely(uid, `transactions/${monthYearPath}/${id}`, { to: null }, () => remove(transactionRef));
-      
-    } else {
-      // Fallback: search through recent months (last 12 months) to find the transaction
-      const now = new Date();
-      const startDate = new Date(now.getFullYear(), now.getMonth() - 11, 1); // Last 12 months
-      const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-      
-      const monthPaths = getMonthPathsInRange(startDate, endDate);
-      
-      for (const path of monthPaths) {
-        const transactionRef = ref(db, `users/${uid}/transactions/${path}/${id}`);
-        const snapshot = await get(transactionRef);
-        
-        if (snapshot.exists()) {
-          await saveSafely(uid, `transactions/${path}/${id}`, { to: null }, () => remove(transactionRef));
-          
-          break;
-        }
+      await moveToTrash(uid, `transactions/${monthYearPath}/${id}`);
+      return;
+    }
+    // Fallback: search through the last 12 months to find the transaction
+    const db = getDatabase();
+    const now = new Date();
+    const startDate = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    for (const path of getMonthPathsInRange(startDate, endDate)) {
+      const snapshot = await get(ref(db, `users/${uid}/transactions/${path}/${id}`));
+      if (snapshot.exists()) {
+        await moveToTrash(uid, `transactions/${path}/${id}`);
+        break;
       }
     }
   } catch (error) {

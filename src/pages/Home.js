@@ -6,6 +6,7 @@ import { withShortLimit } from '../utils/withTimeLimit';
 import lazyPage from '../utils/lazyPage';
 import { fetchTodos } from '../store/todoSlice';
 import { isAnyWaiting, watchWaiting } from '../firebase/outbox';
+import { restoreFromTrash } from '../firebase/trash';
 import { KEEP_OPEN_TEXT, WAITING_TEXT } from '../components/WaitingNote';
 import useSlow from '../hooks/useSlow';
 import useOnReturn from '../hooks/useOnReturn';
@@ -102,6 +103,8 @@ const safeGetMonthYearPath = (date) => {
   }
 };
 
+const DELETED = 'Transaction deleted successfully!';
+
 const Home = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -126,6 +129,7 @@ const Home = () => {
   const [selectedInsight, setSelectedInsight] = useState('');
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState(null);
+  const [deletedId, setDeletedId] = useState(null); // the last one deleted, for Undo
   const [customSubcategoryAdded, setCustomSubcategoryAdded] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -244,6 +248,16 @@ const Home = () => {
       reloadMonth(); // it shows the change already
       work.then(() => { setNotice(null); setSuccess(done); reloadMonth(); }, () => { setNotice(null); setError(failed); });
       return false;
+    }
+  };
+
+  const undoDelete = async () => {
+    setSuccess(null);
+    try {
+      await answered(restoreFromTrash(currentUser.uid, deletedId), 'The transaction is back.', 'Not put back. Try again from Profile, under Recently deleted.');
+    } catch (err) {
+      console.error('Error restoring transaction:', err);
+      setError('Not put back. Try again from Profile, under Recently deleted.');
     }
   };
 
@@ -1052,6 +1066,7 @@ const Home = () => {
         <Alert
           onClose={handleCloseSnackbar}
           severity={error ? 'error' : notice ? 'info' : 'success'}
+          action={!error && !notice && success === DELETED ? <Button color="inherit" size="small" onClick={undoDelete}>Undo</Button> : undefined}
           sx={{ width: '100%' }}
         >
           {error || notice || success}
@@ -1063,7 +1078,7 @@ const Home = () => {
         <DialogTitle>Delete Transaction</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Are you sure you want to delete this transaction? This action cannot be undone.
+            Delete this transaction? You can put it back from Profile, under Recently deleted.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -1078,10 +1093,11 @@ const Home = () => {
                 // so deleteTransactionFromDB falls back to its 12-month scan instead of
                 // blocking the delete entirely.
                 const monthYearPath = safeGetMonthYearPath(transactionToDelete.date);
+                setDeletedId(transactionToDelete.id);
                 setDeleteDialogOpen(false); // at once, so that a second tap finds nothing to delete
                 await answered(
                   dispatch(deleteTransactionAsync({ id: transactionToDelete.id, monthYearPath })).unwrap(),
-                  'Transaction deleted successfully!',
+                  DELETED,
                   'The transaction was not deleted. Please try again.'
                 );
               } catch (err) {

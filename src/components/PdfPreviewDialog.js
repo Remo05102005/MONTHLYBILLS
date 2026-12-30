@@ -33,7 +33,7 @@ const PdfPages = ({ blob, onFail }) => {
     (async () => {
       try {
         const data = new Uint8Array(await blob.arrayBuffer());
-        pdf = await pdfjsLib.getDocument({ data }).promise;
+        pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
         const width = Math.max(container.clientWidth - 16, 200);
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
         container.innerHTML = '';
