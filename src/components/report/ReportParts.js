@@ -104,16 +104,18 @@ export function Pace({ report }) {
   const color = theme.palette.primary.main;
   const grey = theme.palette.text.secondary;
   const day = Math.min(picked ?? now.length - 1, length - 1);
+  // A finished month is compared as a whole: the month before can be a day longer.
+  const whole = picked === null && !report.running;
   const pick = (event) => {
     const box = event.currentTarget.getBoundingClientRect();
     setPicked(Math.max(0, Math.min(length - 1, Math.round(((event.clientX - box.left) / box.width) * (length - 1)))));
   };
   const monthName = format(report.month, 'MMMM');
   return (
-    <Section title={before ? `Compared with ${report.previousName}` : 'How the spending grew'} note={`Total by day ${day + 1}. Slide over the chart for another day.`}>
+    <Section title={before ? `Compared with ${report.previousName}` : 'How the spending grew'} note={`${whole ? 'The whole month' : `Total by day ${day + 1}`}. Slide over the chart for another day.`}>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.25, mb: 1.5 }}>
         <Key color={color}>{monthName} <b>{day < now.length ? rupees(now[day]) : '–'}</b></Key>
-        {before && <Key color={grey} dashed>{report.previousName} <b>{rupees(before[Math.min(day, before.length - 1)])}</b></Key>}
+        {before && <Key color={grey} dashed>{report.previousName} <b>{rupees(whole ? report.spentBefore : before[Math.min(day, before.length - 1)])}</b></Key>}
       </Box>
       <Box
         role="img"
