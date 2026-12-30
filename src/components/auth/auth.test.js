@@ -44,12 +44,12 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); box.remove(); });
 
 test('signing in ignores spaces around the email and opens the page that was asked for', async () => {
-  await open('/plan?month=1');
+  await open('/todo?month=1');
   await type('email', ' me@example.com ');
   await type('password', ' secret ');
   await submit();
   expect(mockAuth.login).toHaveBeenCalledWith('me@example.com', ' secret ');
-  expect(box.textContent).toBe('At /plan?month=1');
+  expect(box.textContent).toBe('At /todo?month=1');
 });
 
 test('someone who is signed in does not see the sign-in pages', async () => {
@@ -75,7 +75,7 @@ test('errors are in plain words, and the form can be used again', async () => {
 });
 
 test('the email and the wanted page go along to the other pages and back', async () => {
-  await open('/plan');
+  await open('/todo');
   await type('email', 'me@example.com');
   await follow('Forgot password');
   expect(box.querySelector('#email').value).toBe('me@example.com');
@@ -86,5 +86,5 @@ test('the email and the wanted page go along to the other pages and back', async
   await follow('Create an account');
   expect(box.querySelector('#email').value).toBe('me@example.com');
   await submit();
-  expect(box.textContent).toBe('At /plan');
+  expect(box.textContent).toBe('At /todo');
 });
