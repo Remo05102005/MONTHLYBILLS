@@ -2,6 +2,8 @@ import { endOfMonth, format, isSameMonth, startOfMonth, subMonths } from 'date-f
 
 // The sums behind the monthly report, for the page and the PDF. Nothing here reads or writes the database.
 
+export const rupees = (amount) => `₹${Math.round(Number(amount) || 0).toLocaleString('en-IN')}`;
+
 const amountOf = (t) => Number(t.amount) || 0;
 const sum = (list) => list.reduce((total, t) => total + amountOf(t), 0);
 
