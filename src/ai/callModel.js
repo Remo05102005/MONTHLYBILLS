@@ -17,6 +17,7 @@ const MESSAGES = {
   day_used: 'You have used today\'s questions. Try again tomorrow.',
   too_long: 'This chat has become too long. Please start a new chat.',
   offline: 'No answer. Check your internet and try again.',
+  unfinished: 'I could not finish this one. Please ask again, or ask it in smaller parts.',
   failed: 'That did not work. Please try again.',
 };
 

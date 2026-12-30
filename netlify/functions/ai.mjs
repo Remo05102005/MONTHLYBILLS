@@ -23,7 +23,7 @@ const MODELS = {
 const LIST_AGE = 10 * 60 * 1000;
 const MAX_BODY = 400_000;
 const TIME_LIMIT = 50_000; // Netlify ends a function after 60 seconds
-const DAY_LIMIT = 100; // answers of a model for one person a day; one question takes about 2 to 5
+const DAY_LIMIT = 300; // answers of a model for one person a day; one question takes about 2 to 10
 const STORE_LIMIT = 1500; // when the counter is slow or broken, the question goes through
 const TRY_LIMIT = 20_000; // for one model: some take the question and never answer. A long answer takes several seconds
 // How much a model thinks first. Left out, the lite models think as little as they can and answer in a few words.
