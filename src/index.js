@@ -54,9 +54,9 @@ watchErrors();
 
 // public/index.html loads the font without holding up the page. It is used once it is here.
 const font = document.querySelector('link[rel="stylesheet"][media="print"]');
-const useFont = () => { font.media = 'all'; };
-if (font?.sheet) useFont();
-else font?.addEventListener('load', useFont);
+const showFont = () => { font.media = 'all'; };
+if (font?.sheet) showFont();
+else font?.addEventListener('load', showFont);
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
