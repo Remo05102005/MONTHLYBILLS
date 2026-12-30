@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Box, IconButton, Menu, MenuItem, Typography } from '@mui/material';
+import { Box, IconButton, Menu, MenuItem } from '@mui/material';
 import { AddPhotoAlternateOutlined as PhotoIcon, Close as CloseIcon } from '@mui/icons-material';
 import { androidAppVersion } from '../utils/androidApp';
 import readPhoto, { photoUrl } from '../utils/photo';
@@ -43,9 +43,8 @@ export default function PhotoButton({ disabled, onPhoto, onError }) {
 
 /** The picture that goes with the next message. */
 export const PhotoPreview = ({ photo, onRemove }) => (
-  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.5, pt: 1.5 }}>
-    <Box component="img" src={photoUrl(photo)} alt="Your photo" sx={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 2 }} />
-    <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>Google&apos;s AI reads this photo. The app does not store it.</Typography>
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, pt: 1.5 }}>
+    <Box component="img" src={photoUrl(photo)} alt="Your photo" sx={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 2, border: 1, borderColor: 'divider' }} />
     <IconButton onClick={onRemove} aria-label="Remove the photo"><CloseIcon /></IconButton>
   </Box>
 );
