@@ -468,6 +468,7 @@ class AppActivity : Activity(), PageBridge.Screen {
             }
             TAKE_PHOTO -> {
                 val taken = photo?.takeIf { resultCode == RESULT_OK && it.file.length() > 0 }
+                if (taken == null) photo?.file?.delete()
                 photo = null
                 // Some cameras put it elsewhere and say where.
                 chosen?.onReceiveValue(
