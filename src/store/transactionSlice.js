@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { addTransactionToDB, updateTransactionInDB, deleteTransactionFromDB, fetchTransactionsByDateRange, fetchAllTransactions } from '../firebase/transactions';
+import { addTransactionToDB, updateTransactionInDB, deleteTransactionFromDB, fetchTransactionsByDateRange, fetchAllTransactions, lastSeenMonth } from '../firebase/transactions';
 import { auth } from '../firebase/config';
 
 const initialState = {
@@ -19,14 +19,22 @@ let refreshing = false;
 // The key comes last: a record can hold an old `id` of its own.
 const toList = (records) => Object.entries(records || {}).map(([id, t]) => ({ ...t, id }));
 
-const replaceTransactions = async (dispatch, load) => {
+const showsSame = (getState, txs) => JSON.stringify(txs) === JSON.stringify(getState().transactions.transactions);
+
+const replaceTransactions = async (dispatch, getState, load, early) => {
   const uid = auth.currentUser.uid;
   const requestId = ++latestReplaceRequestId;
+  // Until the database answers, and without internet it never does: the month as it was last seen.
+  const last = early && early(uid);
+  if (last) {
+    const txs = toList(last.value);
+    if (!showsSame(getState, txs)) dispatch(setTransactions(txs));
+  }
   openLoads += 1;
   try {
     const txs = toList(await load(uid));
     // Also not after a logout: the reply belongs to the account that asked.
-    if (requestId === latestReplaceRequestId && auth.currentUser?.uid === uid) {
+    if (requestId === latestReplaceRequestId && auth.currentUser?.uid === uid && !(last && showsSame(getState, txs))) {
       dispatch(setTransactions(txs));
     }
     return txs;
@@ -40,23 +48,28 @@ const replaceTransactions = async (dispatch, load) => {
 
 export const fetchTransactions = createAsyncThunk(
   'transactions/fetchTransactions',
-  (_, { dispatch }) => replaceTransactions(dispatch, fetchAllTransactions)
+  (_, { dispatch, getState }) => replaceTransactions(dispatch, getState, fetchAllTransactions)
 );
 
 export const fetchTransactionsForCurrentMonth = createAsyncThunk(
   'transactions/fetchTransactionsForCurrentMonth',
-  (_, { dispatch }) => {
+  (_, { dispatch, getState }) => {
     const now = new Date();
     const startDate = new Date(now.getFullYear(), now.getMonth(), 1);
     const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    return replaceTransactions(dispatch, (uid) => fetchTransactionsByDateRange(uid, startDate, endDate));
+    return replaceTransactions(dispatch, getState, (uid) => fetchTransactionsByDateRange(uid, startDate, endDate));
   }
 );
 
 export const fetchTransactionsByMonth = createAsyncThunk(
   'transactions/fetchTransactionsByMonth',
-  ({ startDate, endDate }, { dispatch }) =>
-    replaceTransactions(dispatch, (uid) => fetchTransactionsByDateRange(uid, startDate, endDate))
+  ({ startDate, endDate }, { dispatch, getState }) =>
+    replaceTransactions(
+      dispatch,
+      getState,
+      (uid) => fetchTransactionsByDateRange(uid, startDate, endDate),
+      (uid) => lastSeenMonth(uid, startDate)
+    )
 );
 
 /**

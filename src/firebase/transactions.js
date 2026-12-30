@@ -1,6 +1,6 @@
 import { removeUndefined } from '../utils/cleanObject';
 import { ref, get, getDatabase, push, set, remove, update } from 'firebase/database';
-import { saveSafely } from './outbox';
+import { lastSeen, learn, saveSafely, withWaiting } from './outbox';
 import { getMonthYearPath, getMonthPathsInRange } from '../utils/transactionPathUtils';
 
 /**
@@ -20,7 +20,7 @@ export const addTransactionToDB = async (uid, transaction) => {
     const newTransactionRef = push(newRef);
     
     // Set the transaction with the generated ID
-    await saveSafely(uid, `${monthYearPath}/${newTransactionRef.key}`, cleaned, () => set(newTransactionRef, cleaned));
+    await saveSafely(uid, `transactions/${monthYearPath}/${newTransactionRef.key}`, { to: cleaned, isNew: true }, () => set(newTransactionRef, cleaned));
 
     return newTransactionRef.key;
   } catch (error) {
@@ -46,14 +46,17 @@ export const updateTransactionInDB = async (uid, id, transaction, previousMonthY
 
     // The record is replaced, so one that came from the phone widget loses its `widgetToken` here. That is
     // meant: the database rules then refuse the widget if it sends its first version once more.
-    const changes = { [`${monthYearPath}/${id}`]: cleaned };
+    const path = `transactions/${monthYearPath}/${id}`;
 
     // If the date moved the record into a different month bucket, the old copy goes in the
     // same step, so that a lost connection cannot leave it twice or not at all.
     if (previousMonthYearPath && previousMonthYearPath !== monthYearPath) {
-      changes[`${previousMonthYearPath}/${id}`] = null;
+      const oldPath = `transactions/${previousMonthYearPath}/${id}`;
+      const also = { [path]: cleaned };
+      await saveSafely(uid, oldPath, { to: null, also }, () => update(ref(db, `users/${uid}`), { [oldPath]: null, ...also }));
+    } else {
+      await saveSafely(uid, path, { to: cleaned }, () => set(ref(db, `users/${uid}/${path}`), cleaned));
     }
-    await update(ref(db, `users/${uid}/transactions`), changes);
   } catch (error) {
     console.error('Error updating transaction:', error);
     throw error;
@@ -76,7 +79,7 @@ export const deleteTransactionFromDB = async (uid, id, monthYearPath) => {
     if (monthYearPath) {
       // If month year path is provided, delete directly from that path
       const transactionRef = ref(db, `users/${uid}/transactions/${monthYearPath}/${id}`);
-      await remove(transactionRef);
+      await saveSafely(uid, `transactions/${monthYearPath}/${id}`, { to: null }, () => remove(transactionRef));
       
     } else {
       // Fallback: search through recent months (last 12 months) to find the transaction
@@ -91,7 +94,7 @@ export const deleteTransactionFromDB = async (uid, id, monthYearPath) => {
         const snapshot = await get(transactionRef);
         
         if (snapshot.exists()) {
-          await remove(transactionRef);
+          await saveSafely(uid, `transactions/${path}/${id}`, { to: null }, () => remove(transactionRef));
           
           break;
         }
@@ -103,6 +106,14 @@ export const deleteTransactionFromDB = async (uid, id, monthYearPath) => {
   }
 };
 
+const fetchMonth = async (uid, monthYearPath) => {
+  const snapshot = await get(ref(getDatabase(), `users/${uid}/transactions/${monthYearPath}`));
+  return snapshot.val();
+};
+
+/** The month as this phone last saw it, with what is not sent yet. Undefined if it knows nothing of this month. */
+export const lastSeenMonth = (uid, date) => lastSeen(uid, `transactions/${getMonthYearPath(date)}`);
+
 /**
  * Fetch transactions by date range using the new month/year structure
  * @param {string} uid - User ID
@@ -112,15 +123,16 @@ export const deleteTransactionFromDB = async (uid, id, monthYearPath) => {
  */
 export const fetchTransactionsByDateRange = async (uid, startDate, endDate) => {
   try {
-    const db = getDatabase();
     const monthPaths = getMonthPathsInRange(startDate, endDate);
     const allTransactions = {};
     
     // All months at once: one after the other, each would wait for the one before.
-    const snapshots = await Promise.all(
-      monthPaths.map((monthPath) => get(ref(db, `users/${uid}/transactions/${monthPath}`)))
-    );
-    snapshots.forEach((snapshot) => Object.assign(allTransactions, snapshot.val() || {}));
+    const months = await Promise.all(monthPaths.map((monthPath) => fetchMonth(uid, monthPath)));
+    months.forEach((month, i) => {
+      const list = `transactions/${monthPaths[i]}`;
+      // Only a month that somebody opened is kept on the phone, and not the whole year of a report.
+      Object.assign(allTransactions, monthPaths.length === 1 ? learn(uid, list, month) : withWaiting(uid, list, month));
+    });
     
     return Object.keys(allTransactions).length > 0 ? allTransactions : null;
   } catch (error) {
@@ -137,11 +149,7 @@ export const fetchTransactionsByDateRange = async (uid, startDate, endDate) => {
  */
 export const fetchTransactionsForMonth = async (uid, monthYearPath) => {
   try {
-    const db = getDatabase();
-    const transactionsRef = ref(db, `users/${uid}/transactions/${monthYearPath}`);
-    const snapshot = await get(transactionsRef);
-    
-    return snapshot.exists() ? snapshot.val() : null;
+    return learn(uid, `transactions/${monthYearPath}`, await fetchMonth(uid, monthYearPath)) || null;
   } catch (error) {
     console.error('Error fetching transactions for month:', error);
     throw error;

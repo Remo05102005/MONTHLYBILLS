@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect, signIn } = require('./helpers');
 const { newAccount, fill, addChats } = require('./data');
 
 // The assistant with a pretend model. Everything else is real: the tools, the chart, the database and its rules.
@@ -17,13 +17,9 @@ const model = async (page) => {
   });
 };
 
-const open = async (page, { email, password }) => {
+const open = async (page, account) => {
   await model(page);
-  await page.goto('/login');
-  await page.locator('#email').fill(email);
-  await page.locator('#password').fill(password);
-  await page.locator('button[type=submit]').click();
-  await expect(page).toHaveURL('/');
+  await signIn(page, account);
   await page.goto('/subbarao/timeline');
 };
 

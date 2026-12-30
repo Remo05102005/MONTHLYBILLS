@@ -62,3 +62,9 @@ exports.addChats = async (uid, { chats, messages }) => {
   }
   await send(`http://127.0.0.1:9000/users/${uid}/sessions.json?ns=demo-checks-default-rtdb`, 'PUT', sessions);
 };
+
+/** What the database has at a path of this account. */
+exports.stored = async (uid, path) => {
+  const response = await fetch(`http://127.0.0.1:9000/users/${uid}/${path}.json?ns=demo-checks-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
+  return response.json();
+};

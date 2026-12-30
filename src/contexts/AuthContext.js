@@ -9,6 +9,8 @@ import {
   updateProfile
 } from 'firebase/auth';
 import { auth } from '../firebase/config';
+import { forgetSaved } from '../firebase/savedCopy';
+import useSendWaiting from '../hooks/useSendWaiting';
 import { resetTransactions } from '../store/transactionSlice';
 import { resetTodos, cleanupSubscription } from '../store/todoSlice';
 
@@ -22,6 +24,7 @@ export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const dispatch = useDispatch();
+  useSendWaiting(currentUser?.uid);
 
   function signup(email, password) {
     return createUserWithEmailAndPassword(auth, email, password);
@@ -61,6 +64,7 @@ export function AuthProvider({ children }) {
         // Clear any previously-loaded user's data so it can't linger on
         // screen (or be briefly shown) if another account logs in next
         // within the same session, before that account's own data loads.
+        forgetSaved();
         dispatch(resetTransactions());
         dispatch(cleanupSubscription());
         dispatch(resetTodos());
