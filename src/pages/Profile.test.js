@@ -9,6 +9,7 @@ const mockUpdate = jest.fn(async () => true);
 let mockFail = false;
 jest.mock('../contexts/AuthContext', () => ({ useAuth: () => ({ currentUser: mockUser, logout: async () => {} }) }));
 jest.mock('../firebase/config', () => ({ realtimeDb: { app: { options: { databaseURL: 'https://db.example' } } } }));
+jest.mock('../utils/appErrors', () => ({ fetchErrors: async () => [] }));
 jest.mock('../components/ManageSubcategories', () => () => null);
 jest.mock('../firebase/database', () => ({
   getData: async (path) => {
