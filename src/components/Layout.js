@@ -25,6 +25,7 @@ import {
 } from '@mui/icons-material';
 import { useAuth } from '../contexts/AuthContext';
 import { getData } from '../firebase/database';
+import ErrorBoundary from './ErrorBoundary';
 
 const drawerWidth = 240;
 
@@ -149,7 +150,8 @@ const Layout = ({ children }) => {
         {/* Only the page waits for its files. If the whole layout did, the closing menu would stop halfway and its
             invisible backdrop would stay over the page and catch every tap. */}
         <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress aria-label="Loading" /></Box>}>
-          {children}
+          {/* The menu stays when a page breaks, so that the other pages can be opened */}
+          <ErrorBoundary resetKey={location.pathname}>{children}</ErrorBoundary>
         </Suspense>
       </Box>
     </Box>
