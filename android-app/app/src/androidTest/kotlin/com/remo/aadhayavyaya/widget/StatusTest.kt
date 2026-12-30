@@ -135,7 +135,7 @@ class StatusTest : PhoneTest() {
         val before = store.draft
         val asked = server?.accountRequests?.get() ?: 0
         widget.openFromLogo()
-        if (server != null) assertTrue("$name: not checking", onMain { widget.shows(R.id.status_checking) })
+        if (server != null) waitFor("$name: the sign of the check, which the launcher draws a moment later", 4) { widget.shows(R.id.status_checking) }
         widget.tap(R.id.status)
         var form = waitForScreen(EntryActivity::class.java)
         if (server != null) {
