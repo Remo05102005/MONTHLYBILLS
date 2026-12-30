@@ -457,7 +457,7 @@ describe('agent', () => {
     mockModel
       .mockResolvedValueOnce(text('Namaste!'))
       .mockImplementationOnce(async () => { words.queue.push('and my to-dos?'); return text('DONE'); })
-      .mockResolvedValueOnce(calls(['list_todos', {}]))
+      .mockResolvedValueOnce(calls(['list_categories', {}]))
       .mockResolvedValueOnce(text('You have none.'));
     expect((await run({ words })).text).toBe('You have none.');
     expect(mockModel.mock.calls[2][0].contents.slice(0, 2).map((c) => c.parts[0].text)).toEqual(['q', 'and my to-dos?']);
