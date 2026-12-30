@@ -69,7 +69,6 @@ import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfYear, 
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
 import EmptyMonth from '../components/EmptyMonth';
-import MonthPlanCard from '../components/MonthPlanCard';
 import ReportProgress from '../components/ReportProgress';
 import { useAuth } from '../contexts/AuthContext';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
@@ -1289,7 +1288,6 @@ const Home = () => {
           {FinancialSummaryCard()}
         </Grid>
       </Grid>
-      <MonthPlanCard transactions={filteredTransactions} month={selectedMonth} />
       {monthEmpty && <EmptyMonth month={selectedMonth} onAdd={() => setIsAddModalOpen(true)} />}
 
 
