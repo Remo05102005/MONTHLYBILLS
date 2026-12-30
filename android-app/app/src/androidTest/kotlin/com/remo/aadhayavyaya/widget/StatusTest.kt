@@ -17,7 +17,7 @@ import org.junit.Test
 class StatusTest : PhoneTest() {
     @Test
     fun online() {
-        val server = startServer().apply { delay = 4_000 }
+        val server = startServer().apply { delay = 5_000 }
         val widget = checked("online", HALF, server) { it.shows(R.id.status_online) }
         assertTrue(told, Regex("Online [0-9.]+\u00A0m?s").matches(told))
         movesQuietly("online", widget)
@@ -27,7 +27,7 @@ class StatusTest : PhoneTest() {
     /** Save can be used, so it stays, and the words are the small line. */
     @Test
     fun onlineWithAFullForm() {
-        val server = startServer().apply { delay = 4_000 }
+        val server = startServer().apply { delay = 5_000 }
         val widget = checked("full-form", FULL, server) { it.shows(R.id.status_online) }
         assertTrue(told, told.startsWith("Online"))
         assertTrue(onMain { widget.shows(R.id.save_text) })
@@ -37,7 +37,7 @@ class StatusTest : PhoneTest() {
 
     @Test
     fun keyWasRevoked() {
-        val server = startServer(connected = false).apply { delay = 4_000 }
+        val server = startServer(connected = false).apply { delay = 5_000 }
         val widget = checked("revoked", HALF, server) { it.shows(R.id.connect_button) }
         widget.checkNoError()
         assertEquals(null, store.uid)
@@ -45,7 +45,7 @@ class StatusTest : PhoneTest() {
 
     @Test
     fun serverProblem() {
-        val server = startServer().apply { delay = 4_000; accountStatus = 500 }
+        val server = startServer().apply { delay = 5_000; accountStatus = 500 }
         val widget = checked("server-problem", HALF, server) { it.shows(R.id.status_server) }
         assertEquals(app.getString(R.string.status_server), told)
         assertEquals("still connected", FakeServer.UID, store.uid)
@@ -115,15 +115,13 @@ class StatusTest : PhoneTest() {
         val before = store.draft
         val asked = server?.accountRequests?.get() ?: 0
         widget.tap(R.id.status)
-        if (server != null) {
-            waitFor("it is checking") { widget.shows(R.id.status_checking) }
-            widget.tap(R.id.status)
-            widget.tap(R.id.status)
-        }
-        val form = waitForScreen(EntryActivity::class.java)
+        var form = waitForScreen(EntryActivity::class.java)
         if (server != null) {
             assertTrue("$name: the form waited for the server", onMain { widget.shows(R.id.status_checking) })
             assertEquals(app.getString(R.string.status_checking), onMain { form.text(R.id.entry_status) })
+            widget.tap(R.id.status)
+            widget.tap(R.id.status)
+            form = waitForScreen(EntryActivity::class.java)
         }
         waitFor("the result", 13) { !widget.shows(R.id.status_checking) && result(widget) }
         told = onMain { listOf(R.id.status_text, R.id.waiting_text).firstOrNull { widget.shows(it) }?.let { widget.text(it) }.orEmpty() }
