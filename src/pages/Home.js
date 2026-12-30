@@ -66,9 +66,10 @@ import { getMonthYearPath } from '../utils/transactionPathUtils';
 // when the user actually shares/downloads something, and are heavy enough
 // (~150KB+ combined) that shipping them in the main bundle on every page load
 // isn't worth it.
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfYear, endOfYear, isWithinInterval, eachDayOfInterval, addMonths, parseISO } from 'date-fns';
+import { format, startOfMonth, endOfMonth, addMonths, parseISO } from 'date-fns';
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
+import { monthView, spentByCategory } from '../core/monthView';
 import EmptyMonth from '../components/EmptyMonth';
 import { useAuth } from '../contexts/AuthContext';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
@@ -191,126 +192,12 @@ const Home = () => {
     if (subbaraoOpen) setChatWanted(true);
   }, [subbaraoOpen]);
 
-  const filteredTransactions = useMemo(() => {
-    const startDate = startOfMonth(selectedMonth);
-    const endDate = endOfMonth(selectedMonth);
-    return transactions.filter(t => {
-      const date = new Date(t.date);
-      return isWithinInterval(date, { start: startDate, end: endDate });
-    });
-  }, [transactions, selectedMonth]);
+  const { entries: filteredTransactions, statistics, groups: groupedTransactions, chart: chartData } = useMemo(
+    () => monthView(transactions, selectedMonth),
+    [transactions, selectedMonth]
+  );
 
   const monthEmpty = !listLoading && filteredTransactions.length === 0;
-
-  // Group transactions by day
-  const dailyTransactions = useMemo(() => {
-    let startDate = startOfMonth(selectedMonth);
-    let endDate = endOfMonth(selectedMonth);
-    // Get all days in the selected period
-    const daysInPeriod = eachDayOfInterval({ start: startDate, end: endDate });
-    // Create a map of days with their transactions
-    const dailyMap = {};
-    daysInPeriod.forEach(day => {
-      dailyMap[format(day, 'yyyy-MM-dd')] = {
-        date: day,
-        income: 0,
-        expense: 0,
-        balance: 0,
-        transactions: []
-      };
-    });
-    // Add transactions to their respective days
-    filteredTransactions.forEach(transaction => {
-      const date = new Date(transaction.date);
-      const dayKey = format(date, 'yyyy-MM-dd');
-      if (dailyMap[dayKey]) {
-        dailyMap[dayKey].transactions.push(transaction);
-        if (transaction.type === 'income') {
-          dailyMap[dayKey].income += Number(transaction.amount);
-        } else {
-          dailyMap[dayKey].expense += Number(transaction.amount);
-        }
-        dailyMap[dayKey].balance = dailyMap[dayKey].income - dailyMap[dayKey].expense;
-      }
-    });
-    return Object.values(dailyMap);
-  }, [filteredTransactions, selectedMonth]);
-
-  const statistics = useMemo(() => {
-    try {
-      // Calculate total income and expenses
-      const totalIncome = dailyTransactions.reduce((sum, day) => sum + day.income, 0);
-      const totalExpenses = dailyTransactions.reduce((sum, day) => sum + day.expense, 0);
-      const savings = totalIncome - totalExpenses;
-      // With no income, any expense is a total loss (-100%) rather than the
-      // misleading 0% a plain "totalIncome > 0" guard would otherwise show.
-      const savingsRate = totalIncome > 0
-        ? (savings / totalIncome) * 100
-        : (totalExpenses > 0 ? -100 : 0);
-
-      // Calculate daily statistics
-      const daysWithExpenses = dailyTransactions.filter(day => day.expense > 0);
-      const minDailyExpense = daysWithExpenses.length > 0
-        ? Math.min(...daysWithExpenses.map(day => day.expense))
-        : 0;
-      const maxDailyExpense = daysWithExpenses.length > 0
-        ? Math.max(...daysWithExpenses.map(day => day.expense))
-        : 0;
-      // Averaged over the days elapsed so far (up to today for the current
-      // month, the full month for past ones), not the whole month and not just
-      // the days that happened to have an expense.
-      const today = new Date();
-      today.setHours(23, 59, 59, 999);
-      const elapsedDays = dailyTransactions.filter(day => day.date <= today);
-      const avgDailyExpense = elapsedDays.length > 0
-        ? totalExpenses / elapsedDays.length
-        : 0;
-
-      // Calculate days with no transactions (only among elapsed days)
-      const daysWithNoTransactions = elapsedDays.filter(day => day.transactions.length === 0).length;
-
-      return {
-        income: totalIncome,
-        expenses: totalExpenses,
-        savings,
-        savingsRate,
-        minDailyExpense,
-        maxDailyExpense,
-        avgDailyExpense,
-        daysWithNoTransactions,
-        totalDays: elapsedDays.length,
-        daysWithTransactions: elapsedDays.length - daysWithNoTransactions,
-      };
-    } catch (err) {
-      console.error('Error calculating statistics:', err);
-      return {
-        income: 0,
-        expenses: 0,
-        savings: 0,
-        savingsRate: 0,
-        minDailyExpense: 0,
-        maxDailyExpense: 0,
-        avgDailyExpense: 0,
-        daysWithNoTransactions: 0,
-        totalDays: 0,
-        daysWithTransactions: 0,
-      };
-    }
-  }, [dailyTransactions]);
-
-  // Prepare chart data for expenditure graph with proper filtering
-  const chartData = useMemo(() => {
-    // Filter out days with no transactions for cleaner line chart
-    const filteredDays = dailyTransactions.filter(day => day.transactions.length > 0);
-    
-    return filteredDays.map(day => ({
-      date: format(day.date, 'dd'),
-      fullDate: format(day.date, 'yyyy-MM-dd'),
-      expense: day.expense,
-      income: day.income,
-      transactions: day.transactions.length
-    }));
-  }, [dailyTransactions]);
 
   // Task statistics
   const taskStatistics = useMemo(() => {
@@ -556,7 +443,7 @@ const Home = () => {
                 ₹{statistics.expenses.toLocaleString('en-IN')}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {dailyTransactions.filter(day => day.expense > 0).length} active days
+                {statistics.activeDays} active days
               </Typography>
             </Box>
           </Grid>
@@ -663,48 +550,10 @@ const Home = () => {
     </Card>
   );
 
-  // Update the groupedTransactions calculation
-  const groupedTransactions = useMemo(() => {
-    // Sort all transactions by date ascending for cumulative sum calculation
-    const sorted = [...filteredTransactions].sort((a, b) => new Date(a.date) - new Date(b.date));
-    let cumulative = 0;
-    const dateMap = {};
-    
-    sorted.forEach(txn => {
-      const dayKey = format(new Date(txn.date), 'yyyy-MM-dd');
-      if (!dateMap[dayKey]) {
-        dateMap[dayKey] = {
-          date: dayKey,
-          transactions: [],
-          dayIncome: 0,
-          dayExpense: 0
-        };
-      }
-      const amount = txn.type === 'income' ? Number(txn.amount) : -Number(txn.amount);
-      if (txn.type === 'income') {
-        dateMap[dayKey].dayIncome += Number(txn.amount);
-      } else {
-        dateMap[dayKey].dayExpense += Number(txn.amount);
-      }
-      cumulative += amount;
-      // Attach the cumulative sum to the transaction itself
-      dateMap[dayKey].transactions.push({ ...txn, cumulativeSum: cumulative });
-    });
-    
-    // Convert to array and sort by date descending for display
-    return Object.values(dateMap).sort((a, b) => new Date(b.date) - new Date(a.date));
-  }, [filteredTransactions]);
-
   const renderInsightContent = () => {
     switch (selectedInsight) {
       case 'category-breakdown':
-        const categoryExpenses = filteredTransactions
-          .filter(t => t.type === 'expense')
-          .reduce((acc, t) => {
-            const categoryKey = t.subCategory ? `${t.category} - ${t.subCategory}` : t.category;
-            acc[categoryKey] = (acc[categoryKey] || 0) + Number(t.amount);
-            return acc;
-          }, {});
+        const categoryExpenses = spentByCategory(filteredTransactions);
         
         return (
           <Box sx={{ mt: 2 }}>
@@ -712,8 +561,7 @@ const Home = () => {
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               Detailed breakdown of expenses by category and subcategory
             </Typography>
-            {Object.entries(categoryExpenses)
-              .sort(([, a], [, b]) => b - a)
+            {categoryExpenses
               .map(([category, amount]) => (
                 <Box key={category} sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, p: 1, borderRadius: 1, backgroundColor: 'action.hover' }}>
                   <Typography variant="body2">{category}</Typography>
@@ -724,17 +572,7 @@ const Home = () => {
         );
 
       case 'top-categories':
-        const topCategories = Object.entries(
-          filteredTransactions
-            .filter(t => t.type === 'expense')
-            .reduce((acc, t) => {
-              const categoryKey = t.subCategory ? `${t.category} - ${t.subCategory}` : t.category;
-              acc[categoryKey] = (acc[categoryKey] || 0) + Number(t.amount);
-              return acc;
-            }, {})
-        )
-          .sort(([, a], [, b]) => b - a)
-          .slice(0, 3);
+        const topCategories = spentByCategory(filteredTransactions).slice(0, 3);
 
         return (
           <Box sx={{ mt: 2 }}>
@@ -821,199 +659,11 @@ const Home = () => {
       // Show loading state
       setSuccess('Generating PDF...');
 
-      // Create new PDF document
-      const { jsPDF } = await import('jspdf');
-      const { default: autoTable } = await import('jspdf-autotable');
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.width;
-      const pageHeight = doc.internal.pageSize.height;
-      const margin = 20;
-      
-      // Helper function to format numbers
-      const formatInt = (num) => {
-        return Math.round(Number(num)).toLocaleString('en-IN', { maximumFractionDigits: 0, minimumFractionDigits: 0 });
-      };
-      
-      // Helper function to add section title
-      const addSectionTitle = (title, y) => {
-        doc.setFontSize(14);
-        doc.setTextColor(15, 23, 42); // Deep navy
-        doc.setFont('helvetica', 'bold');
-        doc.text(title, margin, y);
-        
-        // Add underline
-        doc.setDrawColor(15, 23, 42);
-        doc.setLineWidth(1);
-        doc.line(margin, y + 2, margin + 80, y + 2);
-        doc.setDrawColor(59, 130, 246); // Blue accent
-        doc.setLineWidth(2);
-        doc.line(margin, y + 4, margin + 80, y + 4);
-        
-        return y + 15;
-      };
-      
-      let currentY = 30;
-      
-      // Professional header
-      doc.setFontSize(20);
-      doc.setTextColor(15, 23, 42); // Deep navy
-      doc.setFont('helvetica', 'bold');
-      const dateStr = selectedDay.date ? format(toDay(selectedDay.date), 'dd MMM yyyy') : 'Unknown Date';
-      doc.text(`Daily Transaction Summary`, pageWidth / 2, currentY, { align: 'center' });
-      currentY += 8;
-      doc.setFontSize(14);
-      doc.setTextColor(100, 116, 139);
-      doc.setFont('helvetica', 'normal');
-      doc.text(dateStr, pageWidth / 2, currentY, { align: 'center' });
-      currentY += 20;
-      
-      // Summary section with professional table
-      currentY = addSectionTitle('SUMMARY', currentY);
-      
-      const income = Math.round(Number(selectedDay.dayIncome));
-      const expense = Math.round(Number(selectedDay.dayExpense));
-      const balance = income - expense;
-      
-      const summaryData = [
-        ['Total Income', formatInt(income)],
-        ['Total Expenses', formatInt(expense)],
-        ['Net Balance', formatInt(balance)],
-        ['Total Transactions', selectedDay.transactions.length.toString()],
-      ];
-      
-      autoTable(doc, {
-        startY: currentY,
-        head: [['Metric', 'Value']],
-        body: summaryData,
-        theme: 'grid',
-        headStyles: { 
-          fillColor: [15, 23, 42], // Deep navy
-          textColor: [255, 255, 255],
-          fontSize: 11,
-          fontStyle: 'bold',
-          halign: 'center'
-        },
-        styles: { 
-          fontSize: 10,
-          cellPadding: 6,
-          textColor: [15, 23, 42]
-        },
-        columnStyles: { 
-          0: { halign: 'left', fontStyle: 'bold' },
-          1: { halign: 'right', fontStyle: 'bold' }
-        },
-        alternateRowStyles: {
-          fillColor: [248, 250, 252] // Light gray
-        },
-        margin: { left: margin, right: margin },
-        tableLineColor: [226, 232, 240],
-        tableLineWidth: 0.5
-      });
-      
-      currentY = doc.lastAutoTable.finalY + 15;
-      
-      // Transactions section with professional table
-      currentY = addSectionTitle('TRANSACTION DETAILS', currentY);
-      
-      // Prepare transaction data
-      const transactionData = selectedDay.transactions.map(transaction => {
-        const category = transaction.subCategory ? `${transaction.category} - ${transaction.subCategory}` : transaction.category;
-        const amount = formatInt(transaction.amount);
-        const time = format(new Date(transaction.date), 'HH:mm');
-        const type = transaction.type.charAt(0).toUpperCase() + transaction.type.slice(1);
-        const description = transaction.description || '';
-        
-        return [
-          time,
-          category,
-          type,
-          amount,
-          description
-        ];
-      });
-      
-      autoTable(doc, {
-        startY: currentY,
-        head: [['Time', 'Category', 'Type', 'Amount', 'Description']],
-        body: transactionData,
-        theme: 'grid',
-        headStyles: { 
-          fillColor: [59, 130, 246], // Professional blue
-          textColor: [255, 255, 255],
-          fontSize: 10,
-          fontStyle: 'bold',
-          halign: 'center'
-        },
-        styles: { 
-          fontSize: 9,
-          cellPadding: 5,
-          textColor: [15, 23, 42],
-          overflow: 'linebreak',
-          cellWidth: 'wrap'
-        },
-        columnStyles: { 
-          0: { halign: 'center', cellWidth: 20 }, // Time
-          1: { halign: 'left', cellWidth: 50 },   // Category
-          2: { halign: 'center', cellWidth: 25 }, // Type
-          3: { halign: 'right', cellWidth: 30, fontStyle: 'bold' }, // Amount
-          4: { halign: 'left', cellWidth: 45 }    // Description
-        },
-        alternateRowStyles: {
-          fillColor: [248, 250, 252]
-        },
-        margin: { left: margin, right: margin },
-        tableLineColor: [226, 232, 240],
-        tableLineWidth: 0.5,
-        didParseCell: function(data) {
-          // Color code amounts based on transaction type
-          if (data.column.index === 3) { // Amount column
-            const transaction = selectedDay.transactions[data.row.index];
-            if (transaction.type === 'income') {
-              data.cell.styles.textColor = [46, 204, 113]; // Green
-            } else {
-              data.cell.styles.textColor = [239, 68, 68]; // Red
-            }
-          }
-          // Color code transaction type
-          if (data.column.index === 2) { // Type column
-            const transaction = selectedDay.transactions[data.row.index];
-            if (transaction.type === 'income') {
-              data.cell.styles.textColor = [46, 204, 113]; // Green
-            } else {
-              data.cell.styles.textColor = [239, 68, 68]; // Red
-            }
-          }
-        }
-      });
-      
-      // Professional footer
-      const pageCount = doc.internal.getNumberOfPages();
-      for (let i = 1; i <= pageCount; i++) {
-        doc.setPage(i);
-        
-        // Footer line
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.5);
-        doc.line(margin, pageHeight - 15, pageWidth - margin, pageHeight - 15);
-        
-        // Footer text
-        doc.setFontSize(9);
-        doc.setTextColor(100, 116, 139);
-        doc.setFont('helvetica', 'normal');
-        doc.text(`Generated on: ${format(new Date(), 'dd MMM yyyy HH:mm')}`, margin, pageHeight - 5);
-        doc.text('Common Man', pageWidth / 2, pageHeight - 5, { align: 'center' });
-        doc.text(`Page ${i} of ${pageCount}`, pageWidth - margin - 20, pageHeight - 5, { align: 'right' });
-      }
-      
+      const { default: dayPdf } = await import('../utils/dayPdf');
+      const preview = dayPdf(selectedDay);
       // Show the summary in the preview; download/share happens from there
-      const fileName = `day-summary-${selectedDay.date ? format(toDay(selectedDay.date), 'yyyy-MM-dd') : 'unknown'}.pdf`;
       setSuccess(null);
-      setPdfPreview({
-        doc,
-        fileName,
-        title: `Day Summary - ${dateStr}`,
-        text: `Daily transaction summary for ${dateStr}`,
-      });
+      setPdfPreview(preview);
 
     } catch (err) {
       console.error('PDF generation error:', err);
@@ -1754,7 +1404,7 @@ const Home = () => {
           }}>
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               <Chip 
-                label={`Max: ₹${Math.round(Math.max(...dailyTransactions.map(d => d.expense), 0)).toLocaleString('en-IN')}`}
+                label={`Max: ₹${Math.round(statistics.maxDailyExpense).toLocaleString('en-IN')}`}
                 variant="outlined"
                 size="small"
                 color="error"
@@ -1768,7 +1418,7 @@ const Home = () => {
                 sx={{ fontSize: isMobile ? '10px' : '11px' }}
               />
               <Chip 
-                label={`Days: ${dailyTransactions.filter(d => d.expense > 0).length}`}
+                label={`Days: ${statistics.activeDays}`}
                 variant="outlined"
                 size="small"
                 color="info"

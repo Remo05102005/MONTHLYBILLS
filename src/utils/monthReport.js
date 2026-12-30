@@ -4,7 +4,7 @@ import { endOfMonth, format, isSameMonth, startOfMonth, subMonths } from 'date-f
 
 export const rupees = (amount) => `₹${Math.round(Number(amount) || 0).toLocaleString('en-IN')}`;
 
-const amountOf = (t) => Number(t.amount) || 0;
+export const amountOf = (t) => Number(t.amount) || 0;
 const sum = (list) => list.reduce((total, t) => total + amountOf(t), 0);
 
 // As on Home: everything that is not income was spent.
