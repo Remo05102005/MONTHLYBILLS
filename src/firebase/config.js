@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence } from 'firebase/auth';
 import { getDatabase, ref } from 'firebase/database';
+import { limitAccountCheck } from '../utils/quickStart';
 
 // Your web app's Firebase configuration
 const firebaseConfig = {
@@ -18,9 +19,11 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 // The same as getAuth, but without its helper for sign-in windows (Google and others). The app signs in with an
 // email address only, and on phones every start waited for that helper to load from Google.
+const endLimit = limitAccountCheck();
 export const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
 });
+auth.authStateReady().finally(endLimit);
 export const realtimeDb = getDatabase(app);
 // The first use of the database opens its connection. Done here, it opens as soon as the account is known, while the
 // first screen is still being drawn. In a timeout, because the tests first point it to a database of their own.

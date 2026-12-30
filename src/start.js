@@ -6,6 +6,7 @@ import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import { watchErrors } from './utils/appErrors';
 import reportWebVitals from './reportWebVitals';
+import startOffline from './utils/offlineStart';
 
 // Capacitor initialization
 const initializeCapacitor = async () => {
@@ -35,6 +36,7 @@ const initializeCapacitor = async () => {
 
 watchErrors();
 initializeCapacitor();
+if (!window.Capacitor) startOffline(); // Capacitor brings its own files
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

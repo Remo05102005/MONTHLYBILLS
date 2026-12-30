@@ -1,5 +1,7 @@
-import { addData, updateData, deleteData, getData, queryData } from './database';
-import { set, ref, update } from 'firebase/database';
+import { getData } from './database';
+import { isAnyWaiting, lastSeen, learn, saveSafely } from './outbox';
+import { withShortLimit } from '../utils/withTimeLimit';
+import { ref, update } from 'firebase/database';
 import { realtimeDb } from './config';
 
 // Firebase Realtime Database keys can't contain '.', '#', '$', '[', ']', and
@@ -25,12 +27,40 @@ const sanitizeSubcategoryKey = (subcategory) => {
     .replace(/[.#$/[\]]/g, (ch) => FORBIDDEN_KEY_CHARS[ch]);
 };
 
+/** Changes some names of a category in one step. Without internet it is kept on the phone, and the form goes on. */
+const change = async (uid, category, key, to, oldKeys = []) => {
+  const list = `customSubcategories/${category}`;
+  const also = Object.fromEntries(oldKeys.filter((old) => old !== key).map((old) => [`${list}/${old}`, null]));
+  const changes = { [`${list}/${key}`]: to, ...also };
+  const work = saveSafely(uid, `${list}/${key}`, { to, also }, () => update(ref(realtimeDb, `users/${uid}`), changes));
+  try {
+    await withShortLimit(work, 8);
+  } catch (error) {
+    if (!error.timedOut || !isAnyWaiting(uid)) throw error;
+    work.catch((refused) => console.error('A subcategory was not saved:', refused));
+  }
+};
+
+// Where a name is saved: the first is used now, the second was used by old versions of the app.
+// A name with other signs in it was never saved the old way.
+const keysOf = (name) => [...new Set([sanitizeSubcategoryKey(name), name.trim()])].filter((key) => key && !/[.#$/[\]]/.test(key));
+
+const readCategory = async (uid, category) => {
+  const list = `customSubcategories/${category}`;
+  try {
+    return learn(uid, list, await withShortLimit(getData(`users/${uid}/${list}`), 5));
+  } catch (error) {
+    const last = lastSeen(uid, list);
+    if (!last) throw error;
+    return last.value;
+  }
+};
+
 // Save a custom subcategory for a user
 export const saveCustomSubcategory = async (uid, category, subcategory) => {
   try {
     const key = sanitizeSubcategoryKey(subcategory);
-    const path = `users/${uid}/customSubcategories/${category}/${key}`;
-    await set(ref(realtimeDb, path), {
+    await change(uid, category, key, {
       name: subcategory.trim(),
       createdAt: new Date().toISOString()
     });
@@ -44,8 +74,7 @@ export const saveCustomSubcategory = async (uid, category, subcategory) => {
 // Get custom subcategories for a specific category
 export const getCustomSubcategories = async (uid, category) => {
   try {
-    const path = `users/${uid}/customSubcategories/${category}`;
-    const data = await getData(path);
+    const data = await readCategory(uid, category);
     if (data) {
       // The subcategory names are the keys at this level (e.g., "Banana", "Mango")
       const subcategoryNames = Object.keys(data);
@@ -113,19 +142,9 @@ export const getAllCustomSubcategories = async (uid) => {
 // Delete a custom subcategory
 export const deleteCustomSubcategory = async (uid, category, subcategory) => {
   try {
-    const key = sanitizeSubcategoryKey(subcategory);
-    const path = `users/${uid}/customSubcategories/${category}/${key}`;
-    await deleteData(path);
-
-    // Entries saved before key sanitization was introduced live under the raw
-    // (trimmed but not lowercased/escaped) name instead of the sanitized key.
-    // Clean that legacy path up too so renaming/deleting an old entry doesn't
-    // silently no-op and leave it stuck.
-    const legacyKey = subcategory.trim();
-    if (legacyKey && legacyKey !== key) {
-      const legacyPath = `users/${uid}/customSubcategories/${category}/${legacyKey}`;
-      await deleteData(legacyPath).catch(() => {});
-    }
+    const [key, ...oldKeys] = keysOf(subcategory);
+    if (!key) throw new Error('No subcategory to delete');
+    await change(uid, category, key, null, oldKeys);
     return true;
   } catch (error) {
     console.error('Error deleting custom subcategory:', error);
@@ -138,14 +157,13 @@ export const deleteCustomSubcategory = async (uid, category, subcategory) => {
  * Expenses keep the name that they were saved with.
  */
 export const renameCustomSubcategory = async (uid, category, { name: oldName, createdAt }, newName) => {
-  const newKey = sanitizeSubcategoryKey(newName);
-  const changes = {};
-  for (const key of [sanitizeSubcategoryKey(oldName), oldName.trim()]) {
-    // The second is where old versions saved it. A name with other signs in it was never saved that way.
-    if (key && !/[.#$/[\]]/.test(key)) changes[key] = null;
-  }
-  changes[newKey] = { name: newName.trim(), createdAt: createdAt || new Date().toISOString() };
-  await update(ref(realtimeDb, `users/${uid}/customSubcategories/${category}`), changes);
+  await change(
+    uid,
+    category,
+    sanitizeSubcategoryKey(newName),
+    { name: newName.trim(), createdAt: createdAt || new Date().toISOString() },
+    keysOf(oldName)
+  );
 };
 
 // Check if a subcategory already exists (custom or default)
