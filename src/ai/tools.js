@@ -9,7 +9,8 @@ import { getMonthYearPath } from '../utils/transactionPathUtils';
 // What the assistant can do. Each tool has a description for the model, which picks by itself.
 //   run(args, context)  reads, and may run freely
 //   about(args), found(result)  a few words for the person on what is read and what came out
-//   prepare(args)       checks a change and returns { title, lines, done, save }; the app saves it only after a yes
+//   prepare(args)       checks a change and returns { title, lines, done, save, fields }; the app saves it only after a yes
+//                       fields can be edited on the card. The edits come back to prepare as args, so they are checked too
 // There is no tool that deletes, on purpose.
 // The model sees totals and a few records, never all of them. What was found stays in the app under a result_id,
 // and the tools in outputs.js show it from there.
@@ -43,7 +44,7 @@ const toDay = (value, name) => {
 };
 
 const toAmount = (value) => {
-  const amount = round(Number(value));
+  const amount = round(Number(String(value ?? '').replace(/[₹,\s]/g, '')));
   if (!(amount > 0) || amount > MAX_AMOUNT) throw new Error('amount must be a number above 0');
   return amount;
 };
@@ -143,6 +144,15 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
     }
     return { category };
   };
+
+  // What the person can correct on the card. The names are the parameters of the tool.
+  const editable = (record) => [
+    { name: 'amount', label: 'Amount (₹)', kind: 'amount', value: String(record.amount) },
+    { name: 'category', label: 'Category', kind: 'choice', value: record.category || '', options: isIncome(record) ? INCOME_CATEGORIES : Object.keys(expenseCategories) },
+    { name: 'subcategory', label: 'Subcategory', kind: 'choice', value: record.subCategory || '', dependsOn: 'category', options: subcategoriesOf, freeFor: 'Others' },
+    { name: 'note', label: 'Note', kind: 'text', value: record.description || '' },
+    { name: 'date', label: 'Date', kind: 'date', value: format(new Date(record.date), 'yyyy-MM-dd') },
+  ];
 
   // That day, at the present time of day, as in the add form.
   const dateFor = (value) => {
@@ -321,6 +331,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         return {
           title: type === 'income' ? 'Add this income?' : 'Add this expense?',
           lines: describe(record),
+          fields: editable(record),
           done: `${rupees(record.amount)} ${record.subCategory || record.category}`,
           save: async () => { await write(addTransactionToDB(uid, record)); onChange(); },
         };
@@ -377,6 +388,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         return {
           title: 'Change this record?',
           lines,
+          fields: editable(record),
           done: `the change to ${rupees(record.amount)} ${record.subCategory || record.category}`,
           save: async () => { await write(updateTransactionInDB(uid, args.id, record, month)); onChange(); },
         };

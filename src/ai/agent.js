@@ -1,6 +1,7 @@
 import { ASSISTANT, HELPERS } from './agents';
 import { AiError } from './callModel';
 import outputTools from './outputs';
+import planTool, { openParts } from './plan';
 
 const HISTORY = 12;
 const MAX_CALLS = 40; // to the model for one question, helpers included
@@ -20,6 +21,7 @@ const PROMISE = new RegExp([
 const soundsUnfinished = (text) => text.length < 600 && PROMISE.test(text);
 const DONE = /^\W*done\W*$/i;
 const CHECK = `(From the app, not from the person) You stopped, and the person has only your last message. If it fully answers the question, or asks for something you really need, reply with the single word DONE. If not, go on now: use your tools and then write the complete answer.`;
+const stillOpen = (parts) => `\nStill open in your plan: ${parts.join('; ')}. Do these now, or mark them with plan_work as done or skipped if they are.`;
 const LAST = 'This is the last step. You cannot look up more. Write the complete answer now from what you have found, and say what is missing.';
 
 const longer = (a, b) => (a.length > b.length ? a : b);
@@ -38,6 +40,7 @@ const makeContext = () => {
     nextStep: () => { steps += 1; return steps; },
     calls: 0,
     blocks: [],
+    plan: [],
     saved: [],
     unsure: [],
     keep: (result) => {
@@ -62,18 +65,24 @@ const tell = (describe, value) => {
 };
 
 /** Runs one tool, and tells the person what is being done and what came out: onStep({ id, label, detail, found, state }). */
-const runTool = async (tool, args, context, { confirm, onStep }) => {
+const runTool = async (tool, args, context, { confirm, onStep, position }) => {
+  if (tool.plan) {
+    const answer = await applyTool(tool, args, context, {});
+    // Always the same id: the list on the screen changes in its place.
+    if (!answer.error) onStep({ id: 'plan', label: tool.label, state: 'plan', parts: context.plan });
+    return answer;
+  }
   const step = { id: context.nextStep(), label: tool.label, detail: tell(tool.about, args) };
   const report = (state, more) => onStep({ ...step, ...more, state });
   report('doing');
-  const answer = await applyTool(tool, args, context, { confirm, onSaving: () => report('doing', { label: 'Saving' }) });
+  const answer = await applyTool(tool, args, context, { confirm, position, onSaving: () => report('doing', { label: 'Saving' }) });
   if (answer.error) report('failed');
   else if (answer.status === 'declined') report('failed', { found: 'not saved' });
   else report('done', { found: answer.status === 'saved' ? 'saved' : tell(tool.found, answer) });
   return answer;
 };
 
-const applyTool = async (tool, args, context, { confirm, onSaving }) => {
+const applyTool = async (tool, args, context, { confirm, onSaving, position }) => {
   try {
     if (tool.run) return await tool.run(args, context);
     if (tool.show) {
@@ -83,8 +92,15 @@ const applyTool = async (tool, args, context, { confirm, onSaving }) => {
       return { status: 'shown', message: 'The person sees it. If you have not written the answer in words yet, write it now, in full.' };
     }
     // What the person sees and what is saved come from the same checked values.
-    const change = await tool.prepare(args);
-    if (!(await confirm({ title: change.title, lines: change.lines }))) {
+    let change = await tool.prepare(args);
+    let edited = null;
+    // The person's own corrections go through the same checks. A wrong one throws, and the card says why.
+    const revise = async (edits) => {
+      const revised = await tool.prepare({ ...args, ...edits });
+      change = revised;
+      edited = edits;
+    };
+    if (!(await confirm({ title: change.title, lines: change.lines, fields: change.fields, revise, position }))) {
       return { status: 'declined', message: 'The person did not want this. Nothing was saved.' };
     }
     onSaving();
@@ -95,7 +111,7 @@ const applyTool = async (tool, args, context, { confirm, onSaving }) => {
       throw error;
     }
     context.saved.push(change.done);
-    return { status: 'saved', record: change.lines };
+    return { status: 'saved', record: change.lines, ...(edited && { edited_by_the_person: edited }) };
   } catch (error) {
     return { error: error.message || 'This did not work' };
   }
@@ -141,13 +157,14 @@ const runLoop = async ({ agent, contents, tools, context, callModel, confirm, on
       if (held && DONE.test(text)) return held;
       const words = longer(early, text);
       const unfinished = soundsUnfinished(words) || /TOOL_CALL|FUNCTION_CALL/.test(answer.finishReason);
+      const open = agent === ASSISTANT ? openParts(context.plan) : [];
       // Without any look at the records, a few words can be a promise in any language.
-      const doubtful = unfinished || (!worked && !checks && words.length < 280 && !words.endsWith('?'));
+      const doubtful = unfinished || open.length > 0 || (!worked && !checks && words.length < 280 && !words.endsWith('?'));
       if (words && doubtful && !last && checks < 3) {
         checks += 1;
         held = words;
         early = '';
-        contents.push(content?.parts?.length ? content : { role: 'model', parts: [{ text: words }] }, { role: 'user', parts: [{ text: CHECK }] });
+        contents.push(content?.parts?.length ? content : { role: 'model', parts: [{ text: words }] }, { role: 'user', parts: [{ text: open.length ? CHECK + stillOpen(open) : CHECK }] });
         continue;
       }
       if (words && unfinished && (!worked || checks >= 3)) throw new AiError('unfinished');
@@ -157,30 +174,37 @@ const runLoop = async ({ agent, contents, tools, context, callModel, confirm, on
       continue;
     }
 
+    const picked = calls.map((call) => tools.find((t) => t.declaration.name === call.name));
+    const isClosing = (tool, i) => tool?.plan && !openParts(calls[i].args?.steps).length;
+    // Only the plan was ticked off: the answer from before is still the answer.
+    if (held && picked.every(isClosing) && !soundsUnfinished(held)) {
+      early = held;
+      held = '';
+    }
     if (held) {
       onStep({ id: context.nextStep(), label: held.slice(0, 240), state: 'said' });
       held = '';
     }
     worked = true;
     contents.push(content); // unchanged: Gemini checks its own signatures in here
-    const picked = calls.map((call) => tools.find((t) => t.declaration.name === call.name));
     // Some models write the answer beside the charts, and after them nothing or only a closing line.
-    const answered = picked.every((tool) => tool?.show);
+    const answered = picked.every((tool, i) => tool?.show || isClosing(tool, i));
     const isAnswer = answered && !soundsUnfinished(text);
     if (!answered) early = '';
     else if (isAnswer) early = longer(early, text);
     if (text && !isAnswer) onStep({ id: context.nextStep(), label: text.slice(0, 240), state: 'said' });
 
     const responses = new Array(calls.length);
+    const changes = calls.map((_, i) => i).filter((i) => picked[i]?.prepare);
     const start = async (i) => {
       responses[i] = picked[i]
-        ? await runTool(picked[i], calls[i].args || {}, context, { confirm, onStep })
+        ? await runTool(picked[i], calls[i].args || {}, context, { confirm, onStep, position: { number: changes.indexOf(i) + 1, of: changes.length } })
         : { error: `There is no tool named ${calls[i].name}` };
     };
     const order = calls.map((_, i) => i);
     // Reading can happen at the same time. Changes come one after the other: never two questions on the screen.
     await Promise.all(order.filter((i) => !picked[i]?.prepare).map(start));
-    for (const i of order.filter((n) => picked[n]?.prepare)) {
+    for (const i of changes) {
       if (signal?.aborted) throw stopped();
       await start(i);
     }
@@ -227,7 +251,8 @@ const helperTool = (tools, shared) => ({
 /**
  * Answers one question. Returns { text, blocks }, where blocks are charts, lists and buttons (see outputs.js).
  * onStep(step) is called when a step begins and again, with the same id, when it ends.
- * confirm({ title, lines }) must resolve to true before anything is written.
+ * confirm({ title, lines, fields, revise, position }) must resolve to true before anything is written.
+ * After edits on the card, revise(edits) has to succeed first; then the edited values are what is saved.
  */
 export default async function runAgent({ question, history = [], tools, callModel, confirm, onStep = () => {}, signal, now = new Date() }) {
   const context = makeContext();
@@ -237,7 +262,7 @@ export default async function runAgent({ question, history = [], tools, callMode
       ...shared,
       agent: ASSISTANT,
       contents: [...toContents(history), { role: 'user', parts: [{ text: question }] }],
-      tools: [...tools, ...outputTools, helperTool(tools, shared)],
+      tools: [...tools, ...outputTools, planTool, helperTool(tools, shared)],
     });
     return { text, blocks: context.blocks };
   } catch (error) {
