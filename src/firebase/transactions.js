@@ -8,9 +8,10 @@ import { getMonthYearPath, getMonthPathsInRange } from '../utils/transactionPath
  * Add a transaction to the database using month/year structure
  * @param {string} uid - User ID
  * @param {Object} transaction - Transaction data
+ * @param {Function} [onKept] - Called once it is safe on this phone, before the database has answered
  * @returns {Promise<string>} Transaction ID
  */
-export const addTransactionToDB = async (uid, transaction) => {
+export const addTransactionToDB = async (uid, transaction, onKept) => {
   try {
     const cleaned = removeUndefined(transaction);
     const monthYearPath = getMonthYearPath(cleaned.date);
@@ -21,7 +22,7 @@ export const addTransactionToDB = async (uid, transaction) => {
     const newTransactionRef = push(newRef);
     
     // Set the transaction with the generated ID
-    await saveSafely(uid, `transactions/${monthYearPath}/${newTransactionRef.key}`, { to: cleaned, isNew: true }, () => set(newTransactionRef, cleaned));
+    await saveSafely(uid, `transactions/${monthYearPath}/${newTransactionRef.key}`, { to: cleaned, isNew: true, onKept }, () => set(newTransactionRef, cleaned));
 
     return newTransactionRef.key;
   } catch (error) {
@@ -37,9 +38,10 @@ export const addTransactionToDB = async (uid, transaction) => {
  * @param {Object} transaction - Updated transaction data
  * @param {string} [previousMonthYearPath] - Month/year path the record currently lives under,
  *   used to migrate it if the (possibly edited) date now falls in a different month bucket.
+ * @param {Function} [onKept] - Called once the change is safe on this phone
  * @returns {Promise<void>}
  */
-export const updateTransactionInDB = async (uid, id, transaction, previousMonthYearPath) => {
+export const updateTransactionInDB = async (uid, id, transaction, previousMonthYearPath, onKept) => {
   try {
     const cleaned = removeUndefined(transaction);
     const monthYearPath = getMonthYearPath(cleaned.date);
@@ -54,9 +56,9 @@ export const updateTransactionInDB = async (uid, id, transaction, previousMonthY
     if (previousMonthYearPath && previousMonthYearPath !== monthYearPath) {
       const oldPath = `transactions/${previousMonthYearPath}/${id}`;
       const also = { [path]: cleaned };
-      await saveSafely(uid, oldPath, { to: null, also }, () => update(ref(db, `users/${uid}`), { [oldPath]: null, ...also }));
+      await saveSafely(uid, oldPath, { to: null, also, onKept }, () => update(ref(db, `users/${uid}`), { [oldPath]: null, ...also }));
     } else {
-      await saveSafely(uid, path, { to: cleaned }, () => set(ref(db, `users/${uid}/${path}`), cleaned));
+      await saveSafely(uid, path, { to: cleaned, onKept }, () => set(ref(db, `users/${uid}/${path}`), cleaned));
     }
   } catch (error) {
     console.error('Error updating transaction:', error);
@@ -69,14 +71,15 @@ export const updateTransactionInDB = async (uid, id, transaction, previousMonthY
  * @param {string} uid - User ID
  * @param {string} id - Transaction ID
  * @param {string} [monthYearPath] - Month year path (optional, for optimization)
+ * @param {Function} [onKept] - Called once the delete is safe on this phone
  * @returns {Promise<void>}
  */
-export const deleteTransactionFromDB = async (uid, id, monthYearPath) => {
+export const deleteTransactionFromDB = async (uid, id, monthYearPath, onKept) => {
   try {
     // Without an id the path would be the whole month.
     if (!id) throw new Error('No transaction to delete');
     if (monthYearPath) {
-      await moveToTrash(uid, `transactions/${monthYearPath}/${id}`);
+      await moveToTrash(uid, `transactions/${monthYearPath}/${id}`, onKept);
       return;
     }
     // Fallback: search through the last 12 months to find the transaction
@@ -87,7 +90,7 @@ export const deleteTransactionFromDB = async (uid, id, monthYearPath) => {
     for (const path of getMonthPathsInRange(startDate, endDate)) {
       const snapshot = await get(ref(db, `users/${uid}/transactions/${path}/${id}`));
       if (snapshot.exists()) {
-        await moveToTrash(uid, `transactions/${path}/${id}`);
+        await moveToTrash(uid, `transactions/${path}/${id}`, onKept);
         break;
       }
     }

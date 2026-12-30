@@ -7,7 +7,8 @@ import lazyPage from '../utils/lazyPage';
 import { fetchTodos } from '../store/todoSlice';
 import { isAnyWaiting, watchWaiting } from '../firebase/outbox';
 import { getMonthReady } from '../firebase/transactions';
-import { restoreFromTrash } from '../firebase/trash';
+import { getSubcategoriesReady } from '../firebase/customSubcategories';
+import { expenseCategories } from '../constants/categories';
 import { KEEP_OPEN_TEXT, WAITING_TEXT } from '../components/WaitingNote';
 import useSlow from '../hooks/useSlow';
 import useOnReturn from '../hooks/useOnReturn';
@@ -30,7 +31,7 @@ import {
   DialogActions,
 } from '@mui/material';
 import { Add as AddIcon } from '@mui/icons-material';
-import { addTransactionAsync, setTransactions, deleteTransactionAsync, updateTransactionAsync, fetchTransactionsByMonth, refreshTransactionsByMonth } from '../store/transactionSlice';
+import { addTransactionAsync, setTransactions, deleteTransactionAsync, undoDeleteAsync, updateTransactionAsync, fetchTransactionsByMonth, refreshTransactionsByMonth } from '../store/transactionSlice';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
 import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import TransactionList from '../components/TransactionList';
@@ -88,7 +89,7 @@ const Home = () => {
   const [editTransaction, setEditTransaction] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState(null);
-  const [deletedId, setDeletedId] = useState(null); // the last one deleted, for Undo
+  const [deletedId, setDeletedId] = useState(null); // the one that the message is about, for Undo
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [dayModalOpen, setDayModalOpen] = useState(false);
@@ -149,7 +150,10 @@ const Home = () => {
       SubbaraoChat.preload();
       preloadChart();
       // The report compares with the month before.
-      if (currentUser) getMonthReady(currentUser.uid, subMonths(new Date(), 1));
+      if (currentUser) {
+        getMonthReady(currentUser.uid, subMonths(new Date(), 1));
+        getSubcategoriesReady(currentUser.uid, Object.keys(expenseCategories));
+      }
     }, 5000);
     return () => clearTimeout(timer);
   }, [currentUser]);
@@ -194,53 +198,82 @@ const Home = () => {
   shownMonth.current = selectedMonth;
   const reloadMonth = () => dispatch(fetchTransactionsByMonth({ startDate: startOfMonth(shownMonth.current), endDate: endOfMonth(shownMonth.current) }));
 
-  /** Without internet the database waits instead of failing. True if it answered, false if it still waits. */
-  const answered = async (work, done, failed) => {
+  /** Says how a change went. Without internet the database waits instead of failing. */
+  const followUp = async (work, { done, failed, id, onRefused }) => {
+    const say = (setMessage, message) => {
+      if (done === DELETED) setDeletedId(id);
+      setMessage(message);
+    };
     try {
       await withShortLimit(work, 8);
-      setSuccess(done);
-      reloadMonth();
-      return true;
+      say(setSuccess, done);
     } catch (err) {
       if (!err.timedOut) throw err;
-      setNotice({ text: isAnyWaiting(currentUser.uid) ? WAITING_TEXT : KEEP_OPEN_TEXT, isDelete: done === DELETED });
-      reloadMonth(); // it shows the change already
-      work.then(() => { setNotice(null); setSuccess(done); reloadMonth(); }, () => { setNotice(null); setError(failed); });
-      return false;
+      say(setNotice, { text: isAnyWaiting(currentUser.uid) ? WAITING_TEXT : KEEP_OPEN_TEXT, isDelete: done === DELETED });
+      work.then(() => { setNotice(null); say(setSuccess, done); }, () => { setNotice(null); setError(failed); onRefused?.(); });
     }
+  };
+
+  /**
+   * Starts a change and waits only until it is safe on this phone. Then the list shows it already (transactionSlice.js),
+   * and the database answers in its own time. Throws if it was refused before that, and calls onRefused if after.
+   */
+  const run = async (start, messages) => {
+    let isKept = false;
+    let onKept;
+    const kept = new Promise((resolve) => { onKept = () => { isKept = true; resolve(); }; });
+    const over = followUp(start(onKept), messages).catch((err) => {
+      if (!isKept) throw err;
+      console.error('A change was refused:', err);
+      setError(messages.failed);
+      messages.onRefused?.();
+    });
+    await Promise.race([kept, over]);
   };
 
   const undoDelete = async () => {
     setSuccess(null);
     setNotice(null);
+    const failed = 'Not put back. Try again from Profile, under Recently deleted.';
     try {
-      await answered(restoreFromTrash(currentUser.uid, deletedId), 'The transaction is back.', 'Not put back. Try again from Profile, under Recently deleted.');
+      await run((onKept) => {
+        const work = dispatch(undoDeleteAsync({ id: deletedId, onKept })).unwrap();
+        // Something newer can be in its place by now. Then that has to show.
+        work.then(reloadMonth, () => {});
+        return work;
+      }, { done: 'The transaction is back.', failed });
     } catch (err) {
       console.error('Error restoring transaction:', err);
-      setError('Not put back. Try again from Profile, under Recently deleted.');
+      setError(failed);
     }
   };
+
+  const isFormOpen = useRef(false);
+  isFormOpen.current = isAddModalOpen;
 
   /** False if it was not saved: then the form stays open with everything that was typed. */
   const handleSaveTransaction = async (transaction) => {
     try {
       if (editTransaction && editTransaction.id) {
+        const { id, date } = editTransaction;
         // Pass the month bucket the record currently lives under so the DB layer
         // can move it (and clean up the old bucket) if the date was changed.
-        const previousMonthYearPath = safeGetMonthYearPath(editTransaction.date);
-        // .unwrap() rethrows on a rejected thunk so a backend failure is caught
-        // below instead of silently showing a false "success" message.
-        await answered(
-          dispatch(updateTransactionAsync({ id: editTransaction.id, transaction, previousMonthYearPath })).unwrap(),
-          'Transaction updated successfully!',
-          'The change was not saved. Please make it again.'
+        const previousMonthYearPath = safeGetMonthYearPath(date);
+        await run(
+          (onKept) => dispatch(updateTransactionAsync({ id, transaction, previousMonthYearPath, onKept })).unwrap(),
+          { done: 'Transaction updated successfully!', failed: 'The change was not saved. Please make it again.' }
         );
       } else {
-        await answered(
-          dispatch(addTransactionAsync(transaction)).unwrap(),
-          'Transaction added successfully!',
-          'The transaction was not saved. Please add it again.'
-        );
+        await run((onKept) => dispatch(addTransactionAsync({ transaction, onKept })).unwrap(), {
+          done: 'Transaction added successfully!',
+          failed: 'The transaction was not saved. Please add it again.',
+          // The form is closed by then. It comes back with everything that was typed.
+          onRefused: () => {
+            if (isFormOpen.current) return;
+            setEditTransaction(transaction);
+            setIsAddModalOpen(true);
+          },
+        });
       }
       return true;
     } catch (err) {
@@ -433,12 +466,11 @@ const Home = () => {
                 // so deleteTransactionFromDB falls back to its 12-month scan instead of
                 // blocking the delete entirely.
                 const monthYearPath = safeGetMonthYearPath(transactionToDelete.date);
-                setDeletedId(transactionToDelete.id);
+                const { id } = transactionToDelete;
                 setDeleteDialogOpen(false); // at once, so that a second tap finds nothing to delete
-                await answered(
-                  dispatch(deleteTransactionAsync({ id: transactionToDelete.id, monthYearPath })).unwrap(),
-                  DELETED,
-                  'The transaction was not deleted. Please try again.'
+                await run(
+                  (onKept) => dispatch(deleteTransactionAsync({ id, monthYearPath, onKept })).unwrap(),
+                  { done: DELETED, failed: 'The transaction was not deleted. Please try again.', id }
                 );
               } catch (err) {
                 console.error('Error deleting transaction:', err);

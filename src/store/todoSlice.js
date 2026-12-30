@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { addTodoToDB, updateTodoInDB, deleteTodoFromDB, subscribeToTodos } from '../firebase/todos';
 import { auth } from '../firebase/config';
+import { keepSame } from '../utils/keepSame';
 
 const initialState = {
   todos: [],
@@ -24,7 +25,7 @@ export const fetchTodos = createAsyncThunk(
     return new Promise((resolve) => {
       const unsubscribe = subscribeToTodos(uid, (data) => {
         const todos = data ? Object.entries(data).map(([id, t]) => ({ id, ...t })) : [];
-        dispatch(setTodos(todos));
+        dispatch(setTodos(keepSame(getState().todos.todos, todos)));
       });
 
       // Store unsubscribe function

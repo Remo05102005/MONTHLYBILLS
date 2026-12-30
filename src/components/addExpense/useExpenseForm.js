@@ -1,10 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { removeUndefined } from '../../utils/cleanObject';
 import { expenseCategories } from '../../constants/categories';
 import {
   findMistakes, getDefaultDateForMonth, getSubcategoryDisplayName, readTypedAmount, subcategoryToSave,
 } from '../../core/expenseEntry';
-import { saveCustomSubcategory, getCustomSubcategories, checkSubcategoryExists, deleteCustomSubcategory } from '../../firebase/customSubcategories';
+import { saveCustomSubcategory, getCustomSubcategories, lastSeenSubcategories, checkSubcategoryExists, deleteCustomSubcategory } from '../../firebase/customSubcategories';
 import { syncWidgets } from '../../firebase/widget';
 import { blurActive, haptic } from './touch';
 
@@ -54,7 +54,8 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
   // that effect a second time.
   const [openSessionId, setOpenSessionId] = useState(0);
 
-  useEffect(() => {
+  // Before the form can be seen. Later, it would also clear a digit that was typed at once.
+  useLayoutEffect(() => {
     if (open) {
       setOpenSessionId(id => id + 1);
       // These "Others"/custom-subcategory helper fields are local to a single
@@ -108,6 +109,8 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
     let cancelled = false;
     const fetchCustomSubcategories = async () => {
       if (category && currentUser) {
+        const last = lastSeenSubcategories(currentUser.uid, category);
+        if (last) setCustomSubcategories(last);
         try {
           const subcats = await getCustomSubcategories(currentUser.uid, category);
           if (!cancelled) {
