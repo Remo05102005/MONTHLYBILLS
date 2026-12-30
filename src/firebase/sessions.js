@@ -1,4 +1,4 @@
-import { ref, push, set, get, child, onValue, off, remove, update, query, orderByChild, limitToLast } from 'firebase/database';
+import { ref, push, set, get, onValue, remove, update, query as pick, orderByKey, endBefore, limitToLast } from 'firebase/database';
 import { realtimeDb } from './config';
 
 // Session management for Subbarao chats
@@ -6,14 +6,10 @@ export const createChatSession = async (userId) => {
   try {
     // Get the next session number for this user
     const sessionsRef = ref(realtimeDb, `users/${userId}/sessions`);
-    const sessionsSnapshot = await get(sessionsRef);
-    
+    // Keys are in the order of time, so the last chat has the highest number.
+    const newest = await get(pick(sessionsRef, orderByKey(), limitToLast(1)));
     let nextSessionNumber = 1;
-    if (sessionsSnapshot.exists()) {
-      const sessions = sessionsSnapshot.val();
-      const sessionNumbers = Object.values(sessions).map(session => session.sessionNumber || 0);
-      nextSessionNumber = Math.max(...sessionNumbers) + 1;
-    }
+    newest.forEach((chat) => { nextSessionNumber = (chat.val().sessionNumber || 0) + 1; });
     
     const newSessionRef = push(sessionsRef);
     
@@ -44,16 +40,23 @@ export const saveConversation = async (userId, sessionId, query, response, timel
   try {
     // Get current session to determine next conversation number
     const sessionRef = ref(realtimeDb, `users/${userId}/sessions/${sessionId}`);
-    const sessionSnapshot = await get(sessionRef);
+    // Only what is needed: a long chat is not loaded again for each message.
+    const [number, count, title, lastMessage] = await Promise.all([
+      get(ref(realtimeDb, `users/${userId}/sessions/${sessionId}/sessionNumber`)),
+      get(ref(realtimeDb, `users/${userId}/sessions/${sessionId}/conversationCount`)),
+      get(ref(realtimeDb, `users/${userId}/sessions/${sessionId}/title`)),
+      get(pick(ref(realtimeDb, `users/${userId}/sessions/${sessionId}/conversations`), orderByKey(), limitToLast(1))),
+    ]);
     
-    if (!sessionSnapshot.exists()) {
+    if (!number.exists()) {
       throw new Error('Session not found');
     }
     
-    const sessionData = sessionSnapshot.val();
-    // Also look at the messages themselves: if an earlier save stopped halfway, the count is one behind.
-    const saved = Object.keys(sessionData.conversations || {}).map(Number).filter(Number.isFinite);
-    const nextConversationNumber = Math.max(sessionData.conversationCount || 0, ...saved) + 1;
+    const sessionData = { sessionNumber: number.val(), conversationCount: count.val() || 0, title: title.val() };
+    // Also look at the last message itself: if an earlier save stopped halfway, the count is one behind.
+    let lastNumber = 0;
+    lastMessage.forEach((message) => { lastNumber = Number(message.key) || 0; });
+    const nextConversationNumber = Math.max(sessionData.conversationCount, lastNumber) + 1;
     
     // Save conversation with serial number
     const conversationRef = ref(realtimeDb, `users/${userId}/sessions/${sessionId}/conversations/${nextConversationNumber}`);
@@ -91,21 +94,6 @@ export const saveConversation = async (userId, sessionId, query, response, timel
     
     await update(sessionRef, updateData);
 
-    // Maintain a short-term memory buffer on the session (last 10 messages)
-    try {
-      const memoryRef = ref(realtimeDb, `users/${userId}/sessions/${sessionId}/memoryBuffer`);
-      const existingMemorySnapshot = await get(memoryRef);
-      const existing = existingMemorySnapshot.exists() ? existingMemorySnapshot.val() : [];
-      const newMem = existing || [];
-      newMem.push({ type: 'user', content: query, timestamp: new Date().toISOString() });
-      newMem.push({ type: 'ai', content: response, timestamp: new Date().toISOString() });
-      // Keep last 10 entries
-      const trimmed = newMem.slice(-10);
-      await set(memoryRef, trimmed);
-    } catch (memErr) {
-      console.error('Error updating session memory buffer:', memErr);
-    }
-    
     return nextConversationNumber;
   } catch (error) {
     console.error('Error saving conversation:', error);
@@ -113,33 +101,21 @@ export const saveConversation = async (userId, sessionId, query, response, timel
   }
 };
 
-export const getChatSessions = async (userId) => {
-  try {
-    const sessionsRef = ref(realtimeDb, `users/${userId}/sessions`);
-    const snapshot = await get(sessionsRef);
-    
-    if (snapshot.exists()) {
-      const sessions = [];
-      snapshot.forEach((childSnapshot) => {
-        const session = childSnapshot.val();
-        // Only include sessions with conversations
-        if (session.conversationCount > 0) {
-          sessions.push({
-            id: childSnapshot.key,
-            ...session
-          });
-        }
-      });
-      
-      // Sort by session number descending (newest first)
-      return sessions.sort((a, b) => b.sessionNumber - a.sessionNumber);
-    }
-    
-    return [];
-  } catch (error) {
-    console.error('Error getting chat sessions:', error);
-    return [];
-  }
+const PAGE = 30;
+
+/**
+ * The newest chats first, 30 at a time: { chats, older }. Pass `older` as `before` to get the next ones;
+ * it is null when there are no more.
+ */
+export const getChatSessions = async (userId, before = null) => {
+  const sessionsRef = ref(realtimeDb, `users/${userId}/sessions`);
+  const snapshot = await get(pick(sessionsRef, orderByKey(), ...(before ? [endBefore(before)] : []), limitToLast(PAGE)));
+  const all = [];
+  snapshot.forEach((childSnapshot) => { all.push({ id: childSnapshot.key, ...childSnapshot.val() }); });
+  return {
+    chats: all.filter((session) => session.conversationCount > 0).reverse(),
+    older: all.length === PAGE ? all[0].id : null,
+  };
 };
 
 export const getChatSession = async (userId, sessionId) => {

@@ -85,6 +85,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const [change, setChange] = useState(null); // { title, lines, answer }
   const [sessionId, setSessionId] = useState(null);
   const [sessions, setSessions] = useState([]);
+  const [older, setOlder] = useState(null); // where the next past chats begin
   const [showHistory, setShowHistory] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -179,7 +180,18 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
 
   const openHistory = async () => {
     setShowHistory(true);
-    setSessions(await getChatSessions(uid));
+    await loadSessions();
+  };
+
+  const loadSessions = async (before = null) => {
+    try {
+      const page = await getChatSessions(uid, before);
+      setSessions((all) => (before ? [...all, ...page.chats] : page.chats));
+      setOlder(page.older);
+    } catch (error) {
+      console.error('The past chats were not loaded:', error);
+      setNotice({ severity: 'error', text: 'The past chats could not be loaded. Please try again.' });
+    }
   };
 
   const openSession = async (id) => {
@@ -238,8 +250,8 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
         </DialogTitle>
 
         <DialogContent dividers sx={{ p: 2 }}>
-          {showHistory ? (
-            sessions.length ? (
+          {showHistory ? (<>
+            {sessions.length > 0 && (
               <List disablePadding>
                 {sessions.map((s) => (
                   <ListItem
@@ -253,10 +265,12 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
                   </ListItem>
                 ))}
               </List>
-            ) : (
+            )}
+            {older && <Button fullWidth onClick={() => loadSessions(older)}>Show older chats</Button>}
+            {!sessions.length && !older && (
               <Typography color="text.secondary" align="center" sx={{ py: 6 }}>No past chats yet</Typography>
-            )
-          ) : (
+            )}
+          </>) : (
             <>
               {!messages.length && (
                 <Box sx={{ textAlign: 'center', py: 4 }}>

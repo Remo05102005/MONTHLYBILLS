@@ -51,6 +51,18 @@ exports.fill = async (uid) => {
   });
 };
 
+/** Past chats with the assistant, as the app stores them. */
+exports.addChats = async (uid, { chats, messages }) => {
+  const sessions = {};
+  for (let i = 1; i <= chats; i += 1) {
+    const conversations = {};
+    for (let n = 1; n <= messages; n += 1) conversations[n] = { conversationNumber: n, query: `Question ${n}`, response: `Answer ${n}` };
+    const time = new Date(Date.UTC(2026, 0, i)).toISOString();
+    sessions[`-Oa${String(i).padStart(4, '0')}`] = { sessionNumber: i, title: `Old chat ${i}`, conversationCount: messages, createdAt: time, updatedAt: time, conversations };
+  }
+  await send(`http://127.0.0.1:9000/users/${uid}/sessions.json?ns=demo-checks-default-rtdb`, 'PUT', sessions);
+};
+
 /** What the database has at a path of this account. */
 exports.stored = async (uid, path) => {
   const response = await fetch(`http://127.0.0.1:9000/users/${uid}/${path}.json?ns=demo-checks-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
