@@ -4,13 +4,9 @@ import { auth } from '../firebase/config';
 
 const initialState = {
   todos: [],
+  loaded: false, // the list has arrived from the database at least once
   loading: false,
   error: null,
-  filters: {
-    search: '',
-    priority: 'all',
-    category: 'all'
-  },
   unsubscribe: null
 };
 
@@ -71,9 +67,11 @@ const todoSlice = createSlice({
   reducers: {
     setTodos: (state, action) => {
       state.todos = action.payload;
+      state.loaded = true;
     },
     resetTodos: (state) => {
       state.todos = [];
+      state.loaded = false;
     },
     setUnsubscribe: (state, action) => {
       state.unsubscribe = action.payload;

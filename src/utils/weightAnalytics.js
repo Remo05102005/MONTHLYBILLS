@@ -37,6 +37,30 @@ export const parseLocalDate = (value) => {
   return new Date(value);
 };
 
+/** 20 to 400 kg: outside it, a decimal point was most likely missed (705 for 70.5). */
+export const isWeight = (value) => Number(value) >= 20 && Number(value) <= 400;
+
+/** Oldest first. Of two entries on one day, the one written later is the newer one. */
+export const byDate = (a, b) => (a.date - b.date) || String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+
+/**
+ * The stored weigh-ins as a list, newest first. One without a readable date takes the day it was written on.
+ * One that still has no date or no number is left out here (never deleted): it would crash the page.
+ */
+export const readWeights = (data) => Object.entries(data || {}).map(([id, w]) => {
+  let date = parseLocalDate(w?.date || w?.createdAt || NaN);
+  if (Number.isNaN(date.getTime())) date = parseLocalDate(w?.createdAt || NaN);
+  return {
+    id,
+    date,
+    weight: Number(w?.weight),
+    createdAt: w?.createdAt,
+    note: w?.note || '',
+    mood: w?.mood || null,
+    tags: Array.isArray(w?.tags) ? w.tags : [],
+  };
+}).filter((w) => w.weight > 0 && !Number.isNaN(w.date.getTime())).sort((a, b) => byDate(b, a));
+
 // Least-squares slope in kg/week over entries (ascending). Returns null if not enough spread.
 export const weeklySlope = (entries) => {
   if (entries.length < 2) return null;
@@ -82,7 +106,7 @@ export const buildTrendMap = (entriesAsc, windowDays = 7) => {
 export const computeJourney = (weights, opts = {}) => {
   if (!weights || weights.length === 0) return null;
   const today = startOfDay(new Date());
-  const asc = [...weights].sort((a, b) => a.date - b.date);
+  const asc = [...weights].sort(byDate);
   const first = asc[0];
   const latest = asc[asc.length - 1];
 
@@ -228,7 +252,7 @@ export const computeJourney = (weights, opts = {}) => {
 /** Month-by-month summary (newest first): first/last weight, change, average, logs. */
 export const buildMonthly = (weights) => {
   if (!weights || weights.length === 0) return [];
-  const asc = [...weights].sort((a, b) => a.date - b.date);
+  const asc = [...weights].sort(byDate);
   const map = new Map();
   asc.forEach((e) => {
     const key = format(e.date, 'yyyy-MM');
