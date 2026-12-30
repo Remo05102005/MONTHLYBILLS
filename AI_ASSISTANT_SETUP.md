@@ -13,7 +13,7 @@ Anything that adds or changes a record is shown first and saved only after a tap
 
 No record is in the prompt. The model asks for totals or for at most 25 records at a time. The full result stays in the
 app under a `result_id`, and charts and lists are drawn from there, so the model cannot make up a figure in them.
-One question uses at most 16 calls to a model, helpers included.
+One question uses at most 16 calls to a model, helpers included. Each person has 100 calls a day, counted in Netlify Blobs.
 
 ## AI key
 

@@ -1,8 +1,10 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { getStore } from '@netlify/blobs';
 
 // The assistant's only way to Gemini. The key stays on this server and never reaches the browser.
 // It answers signed-in users of the app only. It reads and writes no user data: the tools run in the app.
+// It only counts how often each person asks, so that nobody uses up everybody's questions.
 //
 // Key: GEMINI_API_KEY in Netlify (never with REACT_APP_ in front, which would put it in the public site).
 // On plans with Netlify's AI Gateway, Netlify sets both variables below by itself.
@@ -21,6 +23,8 @@ const MODELS = {
 const LIST_AGE = 10 * 60 * 1000;
 const MAX_BODY = 400_000;
 const TIME_LIMIT = 50_000; // Netlify ends a function after 60 seconds
+const DAY_LIMIT = 100; // answers of a model for one person a day; one question takes about 2 to 5
+const STORE_LIMIT = 1500; // when the counter is slow or broken, the question goes through
 const TRY_LIMIT = 12_000; // for one model: some take the question and never answer
 const SILENT_FOR = 10 * 60 * 1000; // so long a model that did not answer is asked last
 
@@ -40,6 +44,27 @@ const verifyUser = async (request) => {
   const app = getApps()[0] || initializeApp({ projectId: PROJECT_ID });
   return getAuth(app).verifyIdToken(token);
 };
+
+const inTime = (promise) => Promise.race([
+  promise,
+  new Promise((_, reject) => { setTimeout(() => reject(new Error('The counter is slow')), STORE_LIMIT); }),
+]);
+
+/** Counts one more answer for this person. False when the day (in India) is used up. */
+const countOne = async (openStore, uid) => {
+  try {
+    const store = openStore();
+    const day = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    const saved = await inTime(store.get(uid, { type: 'json' }));
+    const count = saved?.day === day ? saved.count : 0;
+    if (count >= DAY_LIMIT) return false;
+    await inTime(store.setJSON(uid, { day, count: count + 1 }));
+  } catch (error) {
+    console.error('The counter did not work', error.message);
+  }
+  return true;
+};
+const usage = () => getStore({ name: 'ai-usage', consistency: 'strong' });
 
 const codeFor = (status) => {
   if (status === 429) return 'busy';
@@ -69,7 +94,7 @@ const listModels = async (env, fetchGemini) => {
   }
 };
 
-export const createHandler = ({ verify = verifyUser, env = process.env, fetchGemini = fetch, tryLimit = TRY_LIMIT } = {}) => {
+export const createHandler = ({ verify = verifyUser, env = process.env, fetchGemini = fetch, tryLimit = TRY_LIMIT, openStore = usage } = {}) => {
   let list = null;
   const silent = new Map(); // model: when it last gave no answer
   return async (request) => {
@@ -83,8 +108,9 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
     }
     if (request.method !== 'POST') return reply(405, { error: 'failed' });
 
+    let uid;
     try {
-      await verify(request);
+      ({ uid } = await verify(request));
     } catch (error) {
       return reply(401, { error: 'sign_in' });
     }
@@ -100,6 +126,8 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
     }
     if (!body || !Array.isArray(body.contents) || !body.contents.length) return reply(400, { error: 'failed' });
 
+    if (!(await countOne(openStore, uid))) return reply(429, { error: 'day_used' });
+
     const payload = JSON.stringify({
       contents: body.contents,
       ...(body.systemInstruction && { systemInstruction: body.systemInstruction }),
@@ -112,17 +140,19 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
     const wanted = body.job === 'think' ? MODELS.think : MODELS.chat;
     const rank = (name) => (Date.now() - (silent.get(name) ?? -Infinity) < SILENT_FOR ? 2 : name === body.model ? 0 : 1);
     const models = [...wanted].sort((a, b) => rank(a) - rank(b));
-    const signal = AbortSignal.timeout(TIME_LIMIT);
+    const end = Date.now() + TIME_LIMIT;
 
     let code = 'busy';
     for (const model of models) {
-      const tooSlow = AbortSignal.timeout(tryLimit);
+      const left = end - Date.now();
+      if (left < 1000) break;
+      const signal = AbortSignal.timeout(Math.min(tryLimit, left));
       try {
         const response = await fetchGemini(`${base}/v1beta/models/${model}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
           body: payload,
-          signal: AbortSignal.any([signal, tooSlow]),
+          signal,
         });
         if (response.ok) {
           const data = await response.json();
@@ -138,8 +168,7 @@ export const createHandler = ({ verify = verifyUser, env = process.env, fetchGem
       } catch (error) {
         console.error('Gemini did not answer', model, error.name);
         code = 'busy';
-        if (tooSlow.aborted) silent.set(model, Date.now());
-        if (signal.aborted) break;
+        if (signal.aborted) silent.set(model, Date.now());
       }
     }
     return reply(502, { error: code });
