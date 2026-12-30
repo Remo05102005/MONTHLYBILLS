@@ -11,15 +11,12 @@
     />
     <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
-    <!-- "print" first, so that the page does not wait for the font -->
+    <!-- "print" first, so that the page does not wait for the font. src/index.js then turns it on. -->
     <link
       rel="stylesheet"
       media="print"
       href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap"
     />
-    <!-- Not deferred: it has to listen before the app's own files load. Scripts written in here are blocked by netlify.toml. -->
-    <script src="%PUBLIC_URL%/start.js"></script>
-    <script defer src="%PUBLIC_URL%/font.js"></script>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://aadhyayavyaya-default-rtdb.asia-southeast1.firebasedatabase.app" />
     <style>
@@ -29,6 +26,24 @@
       .app-failed { min-height: 90vh; display: grid; place-items: center; text-align: center; padding: 24px; font-family: Roboto, sans-serif; }
       .app-failed button { padding: 10px 24px; border: 0; border-radius: 8px; background: #1976d2; color: #fff; font: inherit; font-weight: 600; }
     </style>
+    <!-- After a change in this script its new sha256 has to go into netlify.toml, or the browser blocks it.
+         "npm run build" in e2e/ stops then, and names the right one. -->
+    <script>
+      // If the app's own files cannot start, no code of the app is there to say so. "starting" is gone once the app shows.
+      window.addEventListener('error', function (event) {
+        if (event.target !== window && event.target.tagName !== 'SCRIPT') return;
+        var show = function () {
+          var starting = document.getElementById('starting');
+          if (!starting) return;
+          starting.className = 'app-failed';
+          starting.setAttribute('role', 'alert');
+          starting.innerHTML = '<div><h2>The app could not start</h2><p>Your saved data is safe. Check your internet and try again.</p><button type="button">Load again</button></div>';
+          starting.querySelector('button').onclick = function () { window.location.reload(); };
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show);
+        else show();
+      }, true);
+    </script>
     <title>COMMON MAN - Personal Finance Tracker</title>
   </head>
   <body>
