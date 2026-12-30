@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
-import { Check as DoneIcon, Remove as FailedIcon } from '@mui/icons-material';
+import { Check as DoneIcon, RadioButtonUnchecked as OpenIcon, Remove as FailedIcon } from '@mui/icons-material';
 
 // What the assistant is doing right now, and what it did for an answer. The steps come from src/ai/agent.js.
 
@@ -21,7 +21,25 @@ const Dots = () => (
   </Box>
 );
 
+const PART = { done: [DoneIcon, 'success.main', 'done'], skipped: [FailedIcon, 'text.disabled', 'left out'], open: [OpenIcon, 'text.disabled', 'open'] };
+
+/** The plan of a larger task, as a checklist. */
+const Plan = ({ parts }) => (
+  <Box component="ul" aria-label="Plan" sx={{ listStyle: 'none', m: 0, mb: 1, p: 1.5, borderRadius: 3, border: 1, borderColor: 'divider' }}>
+    {parts.map((part, i) => {
+      const [Icon, color, says] = PART[part.state] || PART.open;
+      return (
+        <Box component="li" key={i} sx={{ display: 'flex', gap: 1, py: 0.25 }}>
+          <Icon titleAccess={says} sx={{ fontSize: 16, mt: '2px', flexShrink: 0, color }} />
+          <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: 'anywhere', color: part.state === 'open' ? 'text.primary' : 'text.secondary' }}>{part.task}</Typography>
+        </Box>
+      );
+    })}
+  </Box>
+);
+
 const Step = ({ step }) => {
+  if (step.state === 'plan') return <Plan parts={step.parts} />;
   if (step.state === 'said') {
     return <Typography variant="body2" sx={{ py: 0.5, overflowWrap: 'anywhere', [MOVING]: { animation: `${appear} 250ms ease-out` } }}>{step.label.replace(/\*\*/g, '')}</Typography>;
   }

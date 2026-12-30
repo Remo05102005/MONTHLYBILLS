@@ -17,6 +17,10 @@ const model = async (page, { wait = 0 } = {}) => {
     if (last.text === 'Explain my spending') parts = [{ text: 'Let me look at what you bought.' }, ...call('summarize_transactions', { start_date: `${year - 1}-01-01`, end_date: `${year}-12-31`, type: 'expense', group_by: 'category' })];
     if (last.text === 'Add milk') parts = call('add_transaction', { type: 'expense', amount: 50, category: 'Milk' });
     if (last.functionResponse?.response.their_words === 'it was 60') parts = call('add_transaction', { type: 'expense', amount: 60, category: 'Milk' });
+    const plan = (...states) => ({ functionCall: { name: 'plan_work', args: { steps: ['Look at last month', 'Add the petrol'].map((task, i) => ({ task, state: states[i] })) } } });
+    if (last.text === 'Add two') parts = call('add_transactions', { records: [{ type: 'expense', amount: 50, category: 'Milk' }, { type: 'expense', amount: 70, category: 'Eggs' }] });
+    if (last.text === 'Do both') parts = [plan('open', 'open'), ...call('list_categories', {})];
+    if (last.functionResponse?.name === 'plan_work' && last.functionResponse.response.open.length === 2) parts = [plan('done', 'open'), ...call('add_transaction', { type: 'expense', amount: 500, category: 'Petrol', subcategory: 'Bike' })];
     if (last.text === 'No, my to-dos') parts = [{ text: 'You have no to-dos. Do you want to add one?' }];
     if (last.text === 'Look into it') parts = [{ text: "I'm looking into it." }];
     if (last.text?.includes('DONE') && contents[contents.length - 2].parts[0].text.includes('looking')) parts = call('list_categories', {});
@@ -150,4 +154,43 @@ test('a message while it works changes its direction', async ({ page }, info) =>
   await expect(page.getByRole('region', { name: 'By category' })).toHaveCount(0);
   await page.waitForTimeout(500);
   await page.screenshot({ path: info.outputPath('steered.png') });
+});
+
+test('a plan is shown as a checklist, and the record can be edited before it is saved', async ({ page }, info) => {
+  await open(page, await newAccount());
+  await ask(page, 'Do both');
+  await expect(page.getByRole('list', { name: 'Plan' }).getByRole('listitem')).toHaveText([/Look at last month/, /Add the petrol/]);
+  const card = page.getByRole('group', { name: 'Add this expense?' });
+  await page.screenshot({ path: info.outputPath('plan.png') });
+  await card.getByRole('button', { name: 'Edit' }).click();
+  await card.getByLabel('Amount').fill('650');
+  await card.getByLabel('Subcategory').click();
+  await page.getByRole('option', { name: 'Car' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath('edit.png') });
+  // A new category starts without a subcategory.
+  await card.getByLabel('Category', { exact: true }).click();
+  await page.getByRole('option', { name: 'Fruits' }).click();
+  await expect(card.getByLabel('Subcategory')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByText('₹650').first()).toBeVisible();
+  await expect(page.getByText('Fruits').first()).toBeVisible();
+});
+
+test('one record of a list can be edited before all are saved', async ({ page }, info) => {
+  await open(page, await newAccount());
+  await ask(page, 'Add two');
+  const card = page.getByRole('group', { name: 'Add these 2 records?' });
+  await card.getByRole('button', { name: 'Edit' }).click();
+  await card.getByRole('button', { name: /Eggs/ }).click();
+  await card.getByLabel('Amount').fill('85');
+  await page.screenshot({ path: info.outputPath('list.png') });
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByText('₹85').first()).toBeVisible();
+  await expect(page.getByText('₹50').first()).toBeVisible();
 });

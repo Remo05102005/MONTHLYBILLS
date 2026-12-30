@@ -30,7 +30,8 @@ export const toDay = (value, name) => {
 };
 
 export const toAmount = (value) => {
-  const amount = round(Number(value));
+  // A person who edits it may write 1,250.
+  const amount = round(Number(String(value ?? '').replace(/[₹,\s]/g, '')));
   if (!(amount > 0) || amount > MAX_AMOUNT) throw new Error('amount must be a number above 0');
   return amount;
 };

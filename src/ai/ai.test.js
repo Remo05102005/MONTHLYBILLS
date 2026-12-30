@@ -496,6 +496,94 @@ describe('agent', () => {
     expect(mockModel.mock.calls.length).toBeLessThanOrEqual(40);
   });
 
+  const plan = (...states) => ['plan_work', { steps: states.map((state, i) => ({ task: `Part ${i + 1}`, state })) }];
+  // The list grows with every step: what the model was told before its call number n (from 0).
+  const heard = (n) => mockModel.mock.calls[0][0].contents[2 * n].parts;
+
+  test('it does not stop while a part of its plan is open', async () => {
+    const steps = [];
+    mockModel
+      .mockResolvedValueOnce(calls(plan('open', 'open'), ['summarize_transactions', june]))
+      .mockResolvedValueOnce(text('June was ₹9,150.30, and that was mostly the rent of ₹9,000.'))
+      .mockResolvedValueOnce(calls(plan('done', 'open'), milk))
+      .mockResolvedValueOnce(calls(plan('done', 'done')))
+      .mockResolvedValueOnce(text('June was ₹9,150.30, and the milk is saved.'));
+    expect((await run({ onStep: (s) => steps.push(s) })).text).toBe('June was ₹9,150.30, and the milk is saved.');
+    expect(heard(2)[0].text).toMatch(/open in your plan: Part 1; Part 2/);
+    expect(steps.filter((s) => s.id === 'plan').map((s) => s.parts.map((p) => p.state).join())).toEqual(['open,open', 'done,open', 'done,done']);
+    expect(JSON.stringify(records())).toContain('"new');
+  });
+
+  test('ticking off the plan after the answer does not replace the answer', async () => {
+    const full = 'June was ₹9,150.30, and that was mostly the rent of ₹9,000.';
+    mockModel
+      .mockResolvedValueOnce(calls(plan('open'), ['summarize_transactions', june]))
+      .mockResolvedValueOnce(text(full))
+      .mockResolvedValueOnce(calls(plan('done')))
+      .mockResolvedValueOnce(text('All finished.'));
+    expect((await run()).text).toBe(full);
+  });
+
+  test('a plan that stays open, or is nonsense, cannot hold the answer back for ever', async () => {
+    mockModel.mockResolvedValueOnce(calls(['plan_work', { steps: 'x' }], ['plan_work', { steps: [null, { task: 'A', state: '?' }] }])).mockResolvedValue(text('Here is what there is to say about June.'));
+    expect((await run()).text).toBe('Here is what there is to say about June.');
+    expect(mockModel).toHaveBeenCalledTimes(5);
+    expect(heard(1).map((p) => p.functionResponse.response)).toEqual([{ error: expect.stringMatching(/steps/) }, expect.objectContaining({ open: ['A'] })]);
+  });
+
+  test('edits on the card are checked, saved, and told to the model', async () => {
+    const confirm = async ({ revise, position }) => {
+      expect(position).toEqual({ number: 1, of: 1 });
+      await expect(revise({ amount: 'x' })).rejects.toThrow(/amount/);
+      await expect(revise({ category: 'Petrol', subcategory: '' })).rejects.toThrow(/Bike/);
+      await revise({ amount: '1,250', category: 'Petrol', subcategory: 'Car', date: '2026-05-20' });
+      return true;
+    };
+    mockModel.mockResolvedValueOnce(calls(milk)).mockResolvedValueOnce(text('Saved ₹1,250 for petrol'));
+    await run({ confirm });
+    const added = Object.entries(records()['05_2026']).find(([id]) => id.startsWith('new'))[1];
+    expect(added).toMatchObject({ type: 'expense', amount: 1250, category: 'Petrol', subCategory: 'Car' });
+    expect(heard(1)[0].functionResponse.response).toMatchObject({ status: 'saved', edited_by_the_person: { category: 'Petrol' } });
+    expect(heard(1)[0].functionResponse.response.record).toContainEqual({ label: 'Amount', value: '₹1,250' });
+  });
+
+  test('one record of a list can be edited, and a mistake names it', async () => {
+    const list = ['add_transactions', { records: [milk[1], { type: 'expense', amount: 70, category: 'Eggs' }] }];
+    const confirm = async ({ fields, revise }) => {
+      expect(fields.map((f) => f.name)).toContain('records.1.amount');
+      await expect(revise({ 'records.1.amount': '' })).rejects.toThrow(/Record 2: amount/);
+      await revise({ 'records.1.amount': '90' });
+      return true;
+    };
+    mockModel.mockResolvedValueOnce(calls(list)).mockResolvedValueOnce(text('Both saved'));
+    await run({ confirm });
+    const added = Object.entries(records()['06_2026']).filter(([id]) => id.startsWith('new')).map(([, t]) => `${t.category} ${t.amount}`);
+    expect(added).toEqual(['Milk 50', 'Eggs 90']);
+  });
+
+  test('every tool that writes can be edited on the card', async () => {
+    const args = {
+      add_transaction: milk[1],
+      add_transactions: { records: [milk[1], milk[1]] },
+      change_transaction: { id: 'b', current_date: '2026-06-02', amount: 1 },
+      change_transactions: { records: [{ id: 'a', current_date: '2026-06-01' }, { id: 'b', current_date: '2026-06-02' }], for_all: { amount: 1 } },
+      add_subcategory: { category: 'Fruits', name: 'Mango' },
+      rename_subcategory: { category: 'Groceries', name: 'DMart', new_name: 'D Mart' },
+    };
+    for (const t of tools().filter((one) => one.prepare)) {
+      const change = await t.prepare(args[t.declaration.name]);
+      expect([t.declaration.name, change.fields?.length > 0]).toEqual([t.declaration.name, true]);
+    }
+  });
+
+  test('an edit that failed is not saved in part', async () => {
+    const confirm = async ({ revise }) => { await revise({ amount: 0, note: 'half' }).catch(() => {}); return true; };
+    mockModel.mockResolvedValueOnce(calls(milk)).mockResolvedValueOnce(text('Saved'));
+    await run({ confirm });
+    expect(Object.values(records()['06_2026']).pop()).toMatchObject({ amount: 50 });
+    expect(JSON.stringify(records())).not.toContain('half');
+  });
+
   test('it ends, also when the model never stops calling tools', async () => {
     mockModel.mockResolvedValue(calls(['list_categories', {}]));
     await expect(run()).rejects.toThrow('AI: failed');
@@ -684,6 +772,41 @@ describe('chat', () => {
     expect(document.body.textContent).toContain('Stopped.');
     expect(document.querySelector('textarea[aria-label="Your message"]').value).toBe('no, May');
     expect(button('Stop')).toBeUndefined();
+  });
+
+  test('the details can be edited on the card, and only a good value is saved', async () => {
+    const label = (name) => [...document.querySelectorAll('label')].find((l) => l.textContent === name);
+    const fillIn = async (name, value) => {
+      const input = document.getElementById(label(name).htmlFor);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    mockModel.mockResolvedValueOnce(calls(milk)).mockResolvedValueOnce(text('Saved ₹75 for milk'));
+    await click('Add ₹50 for milk today');
+    await click('Edit');
+    expect(label('Subcategory')).toBeUndefined(); // milk has none
+    await fillIn('Amount (₹)', '0');
+    await click('Save');
+    expect(document.querySelector('[role=alert]').textContent).toMatch(/above 0/);
+    expect(JSON.stringify(records())).not.toContain('"new');
+    await fillIn('Amount (₹)', '75');
+    await fillIn('Note', 'two packets');
+    await click('Save');
+    const added = Object.values(records()).flatMap((month) => Object.entries(month)).filter(([id]) => id.startsWith('new'));
+    expect(added).toHaveLength(1);
+    expect(added[0][1]).toMatchObject({ amount: 75, category: 'Milk', description: 'two packets' });
+  });
+
+  test('Back leaves the record as it was', async () => {
+    mockModel.mockResolvedValueOnce(calls(milk)).mockResolvedValueOnce(text('Saved'));
+    await click('Add ₹50 for milk today');
+    await click('Edit');
+    await click('Back');
+    expect(document.body.textContent).toContain('₹50');
+    await click('Save');
+    expect(JSON.stringify(records())).toContain('"amount":50,');
   });
 
   test('Stop at the question whether to save means no', async () => {

@@ -11,6 +11,7 @@ import {
 } from '@mui/icons-material';
 import { endOfMonth, format, startOfMonth } from 'date-fns';
 import AssistantBlocks, { nextQuestions } from './AssistantBlocks';
+import AssistantEdit, { editsOf } from './AssistantEdit';
 import AssistantText from './AssistantText';
 import { LiveSteps, PastSteps, withStep } from './AssistantSteps';
 import runAgent from '../ai/agent';
@@ -53,27 +54,63 @@ const Bubble = ({ message }) => {
 };
 
 // After a no it asks what to change. The answer is written in the message box, like everything else.
-const ConfirmCard = ({ change, onAnswer, onReject }) => (
-  <Paper variant="outlined" sx={{ p: 2, mb: 1.5, borderRadius: 3, maxWidth: 420 }} role="group" aria-label={change.title}>
-    <Typography variant="subtitle2" sx={{ mb: 1 }}>{change.title}</Typography>
-    {change.lines.map(({ label, value, was }) => (
-      <Box key={label} sx={{ display: 'flex', gap: 2, justifyContent: 'space-between', py: 0.25 }}>
-        <Typography variant="body2" color="text.secondary">{label}</Typography>
-        <Typography variant="body2" sx={{ textAlign: 'right', overflowWrap: 'anywhere', minWidth: 0 }}>
-          {was && <Box component="s" sx={{ color: 'text.secondary', mr: 1 }}>{was}</Box>}
-          {value}
-        </Typography>
+const ConfirmCard = ({ change, onAnswer, onReject }) => {
+  const [values, setValues] = useState(null); // what is in the form; null while the card only shows the details
+  const [problem, setProblem] = useState('');
+  const [checking, setChecking] = useState(false);
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
+  const { fields = [], position } = change;
+
+  const save = async () => {
+    const edits = values ? editsOf(fields, values) : {};
+    if (Object.keys(edits).length) {
+      setChecking(true);
+      setProblem('');
+      try {
+        await change.revise(edits);
+      } catch (error) {
+        if (open.current) { setProblem(error.message); setChecking(false); }
+        return;
+      }
+      if (!open.current) return; // stopped in the meantime
+    }
+    onAnswer(true);
+  };
+
+  return (
+    <Paper variant="outlined" sx={{ p: 2, mb: 1.5, borderRadius: 3, maxWidth: 420 }} role="group" aria-label={change.title}>
+      <Typography variant="subtitle2" sx={{ mb: 1 }}>
+        {change.title}{position?.of > 1 && ` (${position.number} of ${position.of})`}
+      </Typography>
+      {values && <AssistantEdit fields={fields} values={values} onChange={setValues} disabled={checking} />}
+      {problem && <Typography role="alert" variant="body2" color="error" sx={{ mt: 1 }}>{problem}</Typography>}
+      {!values && change.lines.map(({ label, value, was }) => (
+        <Box key={label} sx={{ display: 'flex', gap: 2, justifyContent: 'space-between', py: 0.25 }}>
+          <Typography variant="body2" color="text.secondary">{label}</Typography>
+          <Typography variant="body2" sx={{ textAlign: 'right', overflowWrap: 'anywhere', minWidth: 0 }}>
+            {was && <Box component="s" sx={{ color: 'text.secondary', mr: 1 }}>{was}</Box>}
+            {value}
+          </Typography>
+        </Box>
+      ))}
+      {change.rejected && <Typography variant="body2" role="status" sx={{ mt: 1.5, fontWeight: 600 }}>What should I change? Write it below.</Typography>}
+      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 1.5 }}>
+        {values
+          ? <Button disabled={checking} onClick={() => { setValues(null); setProblem(''); }}>Back</Button>
+          : (
+            <>
+              {fields.length > 0 && <Button sx={{ mr: 'auto' }} onClick={() => setValues(Object.fromEntries(fields.map((f) => [f.name, f.value])))}>Edit</Button>}
+              {change.rejected
+                ? <Button onClick={() => onAnswer(false)}>Leave it out</Button>
+                : <Button onClick={onReject}>Not right</Button>}
+            </>
+          )}
+        <Button variant="contained" disabled={checking} onClick={save}>Save</Button>
       </Box>
-    ))}
-    {change.rejected && <Typography variant="body2" role="status" sx={{ mt: 1.5, fontWeight: 600 }}>What should I change? Write it below.</Typography>}
-    <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 1.5 }}>
-      {change.rejected
-        ? <Button onClick={() => onAnswer(false)}>Leave it out</Button>
-        : <Button onClick={onReject}>Not right</Button>}
-      <Button variant="contained" onClick={() => onAnswer(true)}>Save</Button>
-    </Box>
-  </Paper>
-);
+    </Paper>
+  );
+};
 
 const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const fullScreen = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -84,7 +121,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const [messages, setMessages] = useState([]); // { type, content, blocks, failed, steps, seconds, fresh }
   const [input, setInput] = useState('');
   const [steps, setSteps] = useState(null); // what it has done and is doing for this question; null when idle
-  const [change, setChange] = useState(null); // { title, lines, answer, rejected }
+  const [change, setChange] = useState(null); // see confirm in src/ai/agent.js, and rejected
   const [queued, setQueued] = useState([]); // written while it works, and not read by it yet
   const [followUp, setFollowUp] = useState(null); // written too late for the last answer
   const [sessionId, setSessionId] = useState(null);
@@ -94,6 +131,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   const [toDelete, setToDelete] = useState(null);
   const [notice, setNotice] = useState(null);
   const running = useRef(null); // { controller, said, queue }
+  const cards = useRef(0);
   const field = useRef(null);
   const bottom = useRef(null);
   const lastQuestion = useRef(null);
@@ -122,7 +160,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
   }, [messages, steps, change, queued, isOpen]);
 
   // Resolves with yes, no or { change: what should be different }, and with no when they stop.
-  const confirm = (signal) => ({ title, lines }) => new Promise((resolve) => {
+  const confirm = (signal) => (asked) => new Promise((resolve) => {
     const answer = (reply) => {
       signal.removeEventListener('abort', refuse);
       setChange(null);
@@ -131,7 +169,8 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
     const refuse = () => answer(false);
     if (signal.aborted) { resolve(false); return; }
     signal.addEventListener('abort', refuse);
-    setChange({ title, lines, answer });
+    cards.current += 1;
+    setChange({ ...asked, id: cards.current, answer });
   });
 
   const reject = () => {
@@ -362,7 +401,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
                 </Box>
               )}
               {busy && !answerShown && <LiveSteps steps={steps} waiting={Boolean(change)} />}
-              {change && <ConfirmCard change={change} onAnswer={change.answer} onReject={reject} />}
+              {change && <ConfirmCard key={change.id} change={change} onAnswer={change.answer} onReject={reject} />}
               {queued.map((content, i) => <Bubble key={i} message={{ type: 'user', content }} />)}
               <div ref={bottom} />
             </>

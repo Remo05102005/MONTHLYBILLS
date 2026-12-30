@@ -12,7 +12,9 @@ import {
 // What the assistant can do. Each tool has a description for the model, which picks by itself.
 //   run(args, context)  reads, and may run freely
 //   about(args), found(result)  a few words for the person on what is read and what came out
-//   prepare(args)       checks a change and returns { title, lines, done, save }; the app saves it only after a yes
+//   prepare(args)       checks a change and returns { title, lines, done, save, fields }; the app saves it only after a yes
+//                       fields can be edited on the card, and then prepare checks everything again. A name is that of the
+//                       parameter, or records.0.amount inside a list. group names the record it belongs to
 // There is no tool that deletes, on purpose.
 // The model sees totals and a few records, never all of them. What was found stays in the app under a result_id,
 // and the tools in outputs.js show it from there.
@@ -236,6 +238,16 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
     day.setHours(moment.getHours(), moment.getMinutes(), moment.getSeconds());
     return day.toISOString();
   };
+
+  // What the person can correct on the card.
+  const editable = (record, { path = '', group } = {}) => [
+    { name: 'amount', label: 'Amount (₹)', kind: 'amount', value: String(record.amount) },
+    { name: 'category', label: 'Category', kind: 'choice', value: record.category || '', options: isIncome(record) ? INCOME_CATEGORIES : Object.keys(expenseCategories) },
+    { name: 'subcategory', label: 'Subcategory', kind: 'choice', value: record.subCategory || '', dependsOn: `${path}category`, options: subcategoriesOf, freeFor: 'Others' },
+    { name: 'note', label: 'Note', kind: 'text', value: record.description || '' },
+    { name: 'date', label: 'Date', kind: 'date', value: format(new Date(record.date), 'yyyy-MM-dd') },
+  ].map((field) => ({ ...field, name: path + field.name, ...(group && { group }) }));
+  const editableList = (changes) => changes.flatMap(({ record }, i) => editable(record, { path: `records.${i}.`, group: `${i + 1}. ${GROUPS.subcategory(record)}, ${rupees(amountOf(record))}` }));
 
   const prepareNew = async (args) => {
     const type = args.type === 'income' ? 'income' : 'expense';
@@ -601,7 +613,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
       },
       prepare: async (args) => {
         const { record, done, save } = await prepareNew(args);
-        return { done, save: async () => { await save(); onChange(); }, title: isIncome(record) ? 'Add this income?' : 'Add this expense?', lines: describe(record) };
+        return { done, save: async () => { await save(); onChange(); }, title: isIncome(record) ? 'Add this income?' : 'Add this expense?', lines: describe(record), fields: editable(record) };
       },
     },
     {
@@ -624,6 +636,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
             ...changes.map(({ record }, i) => ({ label: `${i + 1}. ${shortDay(record)}`, value: `${rupees(record.amount)} ${GROUPS.subcategory(record)}${isIncome(record) ? ', income' : ''}${record.description ? ` (${record.description})` : ''}` })),
             ...sums.filter(([, list]) => list.length).map(([label, list]) => ({ label, value: rupees(total(list.map((c) => c.record))) })),
           ],
+          fields: editableList(changes),
           done: changes.map((c) => c.done).join('; '),
           save: () => saveAll(changes).finally(onChange),
         };
@@ -647,7 +660,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         const { before, record, done, save } = await prepareChange(args);
         const lines = changedLines({ before, record });
         if (!lines.some((line) => line.was)) throw new Error('Nothing would change');
-        return { title: 'Change this record?', lines, done, save: async () => { await save(); onChange(); } };
+        return { title: 'Change this record?', lines, fields: editable(record), done, save: async () => { await save(); onChange(); } };
       },
     },
     {
@@ -681,6 +694,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
             was: join(lines, 'was'),
             value: join(lines, 'value'),
           })),
+          fields: editableList(all),
           done: changes.map((c) => c.done).join('; '),
           save: () => saveAll(changes).finally(onChange),
         };
@@ -705,6 +719,10 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         return {
           title: 'Add this subcategory?',
           lines: [{ label: 'Category', value: category }, { label: 'New subcategory', value: name }],
+          fields: [
+            { name: 'category', label: 'Category', kind: 'choice', value: category, options: Object.keys(expenseCategories) },
+            { name: 'name', label: 'New subcategory', kind: 'text', value: name, max: 50 },
+          ],
           done: `subcategory "${name}" in ${category}`,
           save: async () => {
             await write(saveCustomSubcategory(uid, category, name));
@@ -736,6 +754,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         return {
           title: 'Rename this subcategory?',
           lines: [{ label: 'Category', value: category }, { label: 'Subcategory', value: name, was: old.name }],
+          fields: [{ name: 'new_name', label: 'New name', kind: 'text', value: name, max: 50 }],
           done: `the new name "${name}" in ${category}`,
           save: async () => {
             await write(renameCustomSubcategory(uid, category, old, name));
