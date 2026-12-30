@@ -74,8 +74,7 @@ REACT_APP_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
 REACT_APP_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
 REACT_APP_FIREBASE_APP_ID=your_app_id
 
-# Google AI Configuration
-REACT_APP_GEMINI_API_KEY=your_gemini_api_key
+# The AI key is not set here: see "AI key" below
 ```
 
 ### 4. Start Development Server
@@ -100,7 +99,7 @@ Set these in Site Settings > Environment Variables:
 - `REACT_APP_FIREBASE_STORAGE_BUCKET`
 - `REACT_APP_FIREBASE_MESSAGING_SENDER_ID`
 - `REACT_APP_FIREBASE_APP_ID`
-- `REACT_APP_GEMINI_API_KEY`
+- `GEMINI_API_KEY` (the AI key; never with `REACT_APP_` in front, which would make it public)
 
 ## 📱 Usage
 

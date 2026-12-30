@@ -47,7 +47,7 @@ REACT_APP_FIREBASE_PROJECT_ID=your_project_id
 REACT_APP_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
 REACT_APP_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
 REACT_APP_FIREBASE_APP_ID=your_app_id
-REACT_APP_GEMINI_API_KEY=your_gemini_api_key
+GEMINI_API_KEY=your_gemini_api_key
 ```
 
 ## **Post-Deployment Verification**
@@ -78,7 +78,7 @@ REACT_APP_GEMINI_API_KEY=your_gemini_api_key
 4. Check for any missing dependencies
 
 ### **If AI Assistant Fails**
-1. Verify `REACT_APP_GEMINI_API_KEY` is set
+1. Verify `GEMINI_API_KEY` is set
 2. Check Google AI API quota
 3. Verify API key permissions
 

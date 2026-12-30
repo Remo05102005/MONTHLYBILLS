@@ -44,7 +44,7 @@ const SubbaraoTimeline = () => {
       </Box>
       {/* Chat Area */}
       <Box sx={{ flex: 1, overflow: 'auto', width: '100%', maxWidth: 600, mx: 'auto', pb: 10, pt: 1, px: { xs: 1, sm: 2 } }}>
-        <SubbaraoChat isOpen={true} onClose={() => { /* handled by route navigation */ }} />
+        <SubbaraoChat isOpen={true} onClose={() => window.history.back()} />
       </Box>
     </Box>
   );

@@ -1,6 +1,7 @@
 [build]
   # Build command
-  command = "npm run build"
+  # The old AI key is kept out of the public site, even while it is still set in Netlify
+  command = "env -u REACT_APP_GEMINI_API_KEY npm run build"
   
   # Directory to publish
   publish = "build"
