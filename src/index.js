@@ -1,72 +1,14 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import { Provider } from 'react-redux';
-import { store } from './store/store';
-import App from './App';
-import ErrorBoundary from './components/ErrorBoundary';
-import { watchErrors } from './utils/appErrors';
-import reportWebVitals from './reportWebVitals';
-import startOffline from './utils/offlineStart';
+// Only this small file changes with every version. The app itself comes in parts, and the largest part, the libraries,
+// keeps its name for as long as they stay the same: then the phone does not download it again after an update.
+// scripts/preload-start.js names the parts in index.html, so that they load together with this file.
 
-// Capacitor initialization
-const initializeCapacitor = async () => {
-  try {
-    // Check if running in Capacitor
-    if (window.Capacitor) {
-      console.log('Running in Capacitor environment');
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-      // Initialize Capacitor plugins
-      const { Capacitor } = await import('@capacitor/core');
-      console.log('Capacitor initialized:', Capacitor.getPlatform());
-
-      // Initialize PWA elements for Capacitor
-      if (Capacitor.getPlatform() !== 'web') {
-        try {
-          const { defineCustomElements } = await import('@ionic/pwa-elements/loader');
-          defineCustomElements(window);
-        } catch (e) {
-          console.warn('PWA elements not available:', e);
-        }
-      }
-
-      return true;
-    }
-  } catch (error) {
-    console.warn('Capacitor initialization failed:', error);
-  }
-  return false;
-};
-
-// Initialize environment-specific features
-const initializeEnvironment = async () => {
-  const isCapacitor = await initializeCapacitor();
-
-  // Capacitor brings its own files.
-  if (!isCapacitor) startOffline();
-};
-
-// Initialize the app
-initializeEnvironment().then(() => {
-  console.log('Environment initialization complete');
+const start = (triesLeft) => import('./start').catch(async (error) => {
+  if (!triesLeft) throw error;
+  await wait(1500);
+  return start(triesLeft - 1);
 });
 
-watchErrors();
-
-// public/index.html loads the font without holding up the page. It is used once it is here.
-const font = document.querySelector('link[rel="stylesheet"][media="print"]');
-const showFont = () => { font.media = 'all'; };
-if (font?.sheet) showFont();
-else font?.addEventListener('load', showFont);
-
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <Provider store={store}>
-        <App />
-      </Provider>
-    </ErrorBoundary>
-  </React.StrictMode>
-);
-
-reportWebVitals();
+// Meanwhile, and if it stays that way, the script in index.html says that the app could not start.
+start(3).catch((error) => console.error('The app could not be loaded:', error));
