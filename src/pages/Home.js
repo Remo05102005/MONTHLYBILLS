@@ -1,10 +1,13 @@
 import React, { Suspense, useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { syncWidgets, withTimeLimit } from '../firebase/widget';
+import { syncWidgets } from '../firebase/widget';
+import { withShortLimit } from '../utils/withTimeLimit';
 import lazyPage from '../utils/lazyPage';
 import { fetchTodos } from '../store/todoSlice';
-import { sendWaiting, isAnyWaiting } from '../firebase/outbox';
+import { isAnyWaiting, watchWaiting } from '../firebase/outbox';
+import { KEEP_OPEN_TEXT, WAITING_TEXT } from '../components/WaitingNote';
+import useSlow from '../hooks/useSlow';
 import useOnReturn from '../hooks/useOnReturn';
 import {
   Box,
@@ -106,6 +109,7 @@ const Home = () => {
   const { currentUser } = useAuth();
   const transactions = useSelector(state => state.transactions.transactions);
   const listLoading = useSelector(state => state.transactions.loading);
+  const noAnswer = useSlow(listLoading, 5000);
   const todos = useSelector(state => state.todos.todos);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -135,7 +139,6 @@ const Home = () => {
     if (currentUser) {
       dispatch(fetchTodos());
       syncWidgets(currentUser.uid);
-      sendWaiting(currentUser.uid).then((sent) => { if (sent) reloadMonth(); });
       // Transaction data for the selected month is loaded by the effect below
       // (it also runs on mount/login since `currentUser` is one of its deps) —
       // dispatching a second, separate "current month" fetch here raced with it.
@@ -161,6 +164,14 @@ const Home = () => {
     }
     // eslint-disable-next-line
   }, [selectedMonth, currentUser]);
+
+  // Changes from an earlier visit have been sent.
+  useEffect(() => watchWaiting((news) => {
+    if (!news) return;
+    if (news.refused) setNotice('A change that waited on this phone was not used, because the record was changed elsewhere since.');
+    reloadMonth();
+    // eslint-disable-next-line
+  }), []);
 
   // The phone widget adds expenses while this page is in the background.
   useOnReturn(() => {
@@ -327,17 +338,16 @@ const Home = () => {
   const reloadMonth = () => dispatch(fetchTransactionsByMonth({ startDate: startOfMonth(shownMonth.current), endDate: endOfMonth(shownMonth.current) }));
 
   /** Without internet the database waits instead of failing. True if it answered, false if it still waits. */
-  const answered = async (work, done, failed, isNew) => {
+  const answered = async (work, done, failed) => {
     try {
-      await withTimeLimit(work, 8);
+      await withShortLimit(work, 8);
       setSuccess(done);
       reloadMonth();
       return true;
     } catch (err) {
       if (!err.timedOut) throw err;
-      setNotice(isNew && isAnyWaiting(currentUser.uid)
-        ? 'No internet. Saved on this phone, and sent when the internet is back.'
-        : 'No answer yet. Keep the app open: this is sent as soon as there is internet.');
+      setNotice(isAnyWaiting(currentUser.uid) ? WAITING_TEXT : KEEP_OPEN_TEXT);
+      reloadMonth(); // it shows the change already
       work.then(() => { setNotice(null); setSuccess(done); reloadMonth(); }, () => { setNotice(null); setError(failed); });
       return false;
     }
@@ -361,8 +371,7 @@ const Home = () => {
         await answered(
           dispatch(addTransactionAsync(transaction)).unwrap(),
           'Transaction added successfully!',
-          'The transaction was not saved. Please add it again.',
-          true
+          'The transaction was not saved. Please add it again.'
         );
       }
       return true;
@@ -1110,6 +1119,7 @@ const Home = () => {
 
   return (
     <Box sx={{ p: isMobile ? 2 : 3, pb: isMobile ? 10 : 3 }}>
+      {noAnswer && <Alert severity="info" sx={{ mb: 2 }}>No internet. This is what this phone saw last.</Alert>}
       <Grid container spacing={3}>
         <Grid item xs={12}>
           {/* Called and not rendered as a component: declared in Home, it would be built anew each time */}
@@ -1261,7 +1271,7 @@ const Home = () => {
         </Typography>
         <TransactionList
           days={groupedTransactions}
-          loading={listLoading}
+          loading={listLoading && !noAnswer}
           isMobile={isMobile}
           onDay={handleDayClick}
           onOpen={openDetails}
