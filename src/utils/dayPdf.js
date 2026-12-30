@@ -19,7 +19,7 @@ export default function dayPdf(day) {
   const earned = Number(day.dayIncome) || 0;
   const spent = Number(day.dayExpense) || 0;
   const paper = newPaper(name);
-  const { W, M, R, CW, block, put, line, heading, entryRows } = paper;
+  const { W, M, R, block, put, line, heading, entryRows } = paper;
 
   block(0, 0, W, 54, INK);
   put(name, M, 14, { size: 15, bold: true, color: WHITE, width: 90 });

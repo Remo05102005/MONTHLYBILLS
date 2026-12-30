@@ -1,14 +1,4 @@
-import { 
-  ref, 
-  set, 
-  get, 
-  update, 
-  remove, 
-  push, 
-  query,
-  orderByChild,
-  onValue
-} from 'firebase/database';
+import { ref, set, get, update, push, onValue } from 'firebase/database';
 import { realtimeDb } from './config';
 import { lastSeen, learn, saveSafely, watchWaiting } from './outbox';
 
@@ -19,18 +9,6 @@ const KEPT_LIST = /^users\/([^/]+)\/(todos|weights|measurements|daily|settings)$
 const save = (path, change, send) => {
   const [, uid, record] = KEPT_RECORD.exec(path) || [];
   return record ? saveSafely(uid, record, change, send) : send();
-};
-
-// Create or update a record
-export const saveData = async (path, data) => {
-  try {
-    const reference = ref(realtimeDb, path);
-    await set(reference, data);
-    return true;
-  } catch (error) {
-    console.error('Error saving data:', error);
-    throw error;
-  }
 };
 
 // Get a single record
@@ -53,20 +31,6 @@ export const updateData = async (path, data) => {
     return true;
   } catch (error) {
     console.error('Error updating data:', error);
-    throw error;
-  }
-};
-
-// Delete a record
-export const deleteData = async (path) => {
-  try {
-    // An empty id at the end would delete the whole list that it belongs to.
-    if (!path || /\/\s*$|\/\//.test(path)) throw new Error('Nothing to delete at this path');
-    const reference = ref(realtimeDb, path);
-    await save(path, { to: null }, () => remove(reference));
-    return true;
-  } catch (error) {
-    console.error('Error deleting data:', error);
     throw error;
   }
 };
@@ -106,16 +70,3 @@ export const subscribeToData = (path, callback) => {
   const stopWatching = watchWaiting(showLastSeen);
   return () => { stopListening(); stopWatching(); };
 };
-
-// Query data with ordering
-export const queryData = async (path, orderBy, limitToFirst = null) => {
-  try {
-    const reference = ref(realtimeDb, path);
-    const queryRef = query(reference, orderByChild(orderBy));
-    const snapshot = await get(queryRef);
-    return snapshot.exists() ? snapshot.val() : null;
-  } catch (error) {
-    console.error('Error querying data:', error);
-    throw error;
-  }
-}; 

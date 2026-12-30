@@ -4,6 +4,7 @@
   "description": "Opens the web app in a real browser, with a pretend database. See README.md.",
   "scripts": {
     "build": "bash build.sh",
+    "start": "firebase --non-interactive emulators:start --project demo-checks --only auth,database,hosting",
     "test": "firebase --non-interactive emulators:exec --log-verbosity QUIET --project demo-checks --only auth,database,hosting \"playwright test\""
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { addTransactionToDB, updateTransactionInDB, deleteTransactionFromDB, fetchTransactionsByDateRange, fetchAllTransactions, lastSeenMonth } from '../firebase/transactions';
+import { addTransactionToDB, updateTransactionInDB, deleteTransactionFromDB, fetchTransactionsByDateRange, lastSeenMonth } from '../firebase/transactions';
 import { undoDelete } from '../firebase/trash';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
 import { keepSame } from '../utils/keepSame';
@@ -96,21 +96,6 @@ const replaceTransactions = async (dispatch, getState, load, startDate = null) =
   }
 };
 
-export const fetchTransactions = createAsyncThunk(
-  'transactions/fetchTransactions',
-  (_, { dispatch, getState }) => replaceTransactions(dispatch, getState, fetchAllTransactions)
-);
-
-export const fetchTransactionsForCurrentMonth = createAsyncThunk(
-  'transactions/fetchTransactionsForCurrentMonth',
-  (_, { dispatch, getState }) => {
-    const now = new Date();
-    const startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    return replaceTransactions(dispatch, getState, (uid) => fetchTransactionsByDateRange(uid, startDate, endDate));
-  }
-);
-
 export const fetchTransactionsByMonth = createAsyncThunk(
   'transactions/fetchTransactionsByMonth',
   ({ startDate, endDate }, { dispatch, getState }) =>
@@ -194,16 +179,6 @@ const transactionSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchTransactions.pending, (state) => {
-        state.loading = true;
-      })
-      .addCase(fetchTransactions.fulfilled, (state) => {
-        state.loading = false;
-      })
-      .addCase(fetchTransactions.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.error.message;
-      })
       .addCase(fetchTransactionsByMonth.pending, (state) => {
         state.loading = true;
       })
@@ -249,4 +224,4 @@ const transactionSlice = createSlice({
 });
 
 export const { setTransactions, resetTransactions } = transactionSlice.actions;
-export default transactionSlice.reducer; 
+export default transactionSlice.reducer;

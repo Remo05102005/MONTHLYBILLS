@@ -38,6 +38,3 @@ if (process.env.NODE_ENV === 'production') {
       .catch(() => {});
   }, 4000);
 }
-
-
-export default app;
