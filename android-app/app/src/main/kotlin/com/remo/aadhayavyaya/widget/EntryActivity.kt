@@ -170,8 +170,15 @@ class EntryActivity : Activity() {
     /** The manifest asks for the keyboard too, but over the Home screen some phones only bring it once the window has the focus. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        askForKeyboard()
+        // Android can drop the first request while the window is still coming up. If the keyboard is there, this changes nothing.
+        amount.postDelayed({ if (hasWindowFocus() && !isFinishing) askForKeyboard() }, 400)
+    }
+
+    private fun askForKeyboard() {
         val field = currentFocus ?: return
-        if (hasFocus) getSystemService(InputMethodManager::class.java)?.showSoftInput(field, 0)
+        getSystemService(InputMethodManager::class.java)?.showSoftInput(field, 0)
     }
 
     private fun keep() {
