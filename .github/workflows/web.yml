@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: "18" # the same as in netlify.toml
+  NODE_VERSION: "24" # the same as in netlify.toml
 
 jobs:
   tests:
@@ -31,9 +31,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm test
-        env:
-          CI: "true"
       - run: node --test netlify/ai.test.mjs # the server part of the assistant
 
   build:
@@ -50,8 +49,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-        env:
-          CI: "false" # as on Netlify: unused code gives a warning there and does not stop the build
 
   browser:
     name: Web pages in a browser
@@ -63,7 +60,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: |
             package-lock.json

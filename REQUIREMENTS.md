@@ -20,7 +20,6 @@ Common Man - Financial Management Application with AI Assistant (Chitrgupta)
 {
   "react": "^18.2.0",
   "react-dom": "^18.2.0",
-  "react-scripts": "5.0.1",
   "web-vitals": "^2.1.4"
 }
 ```
@@ -104,11 +103,11 @@ Common Man - Financial Management Application with AI Assistant (Chitrgupta)
 ## **Development Dependencies**
 
 ### **Build Tools**
-- **react-scripts**: Create React App build system
+- **Rsbuild**: builds the app (`rsbuild.config.mjs`)
 - **web-vitals**: Performance monitoring
 
 ### **Code Quality**
-- **ESLint**: Code linting (configured via react-scripts)
+- **ESLint**: Code linting (`npm run lint`, `eslint.config.mjs`)
 - **Prettier**: Code formatting (if configured)
 
 ## **Browser Support**
@@ -239,8 +238,7 @@ REACT_APP_GOOGLE_AI_API_KEY=your_google_ai_key
 ## **Testing Dependencies**
 
 ### **Unit Testing**
-- **Jest**: Included with react-scripts
-- **React Testing Library**: Included with react-scripts
+- **Jest**: `npm test` (`jest.config.js`)
 
 ### **Integration Testing**
 - **Firebase Emulator**: For local testing

@@ -1,6 +1,6 @@
 [build]
   # Build command
-  # Settings that begin with REACT_APP_ would be built into the public site. The app needs none of them.
+  # No setting of Netlify gets into the public site (rsbuild.config.mjs). The first part is a second lock on that door.
   # build.txt names the commit that is live; the script below reads it.
   command = "unset $(env | grep -o '^REACT_APP_[A-Za-z0-9_]*'); npm run build && echo $COMMIT_REF > build/build.txt"
 
@@ -12,9 +12,7 @@
   
   # Node.js version
   [build.environment]
-    NODE_VERSION = "18"
-    # A quicker build. GitHub still checks the code style on every pull request.
-    DISABLE_ESLINT_PLUGIN = "true"
+    NODE_VERSION = "24"
 
 # Redirect rules for React Router
 [[redirects]]
@@ -39,7 +37,7 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'sha256-DVfFdn2t7+gxDeju/krovYKGrUVYDre015km4P98O5I=' https://*.firebasedatabase.app https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' blob: data: https://aadhayavyaya.netlify.app https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebase.googleapis.com https://firebaseinstallations.googleapis.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; frame-src 'self' blob: https://*.firebasedatabase.app; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'sha256-LMNrMsSTWdozByhA224t1Xd0m/JPP7m8XhvjRXXPlgs=' https://*.firebasedatabase.app https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' blob: data: https://aadhayavyaya.netlify.app https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebase.googleapis.com https://firebaseinstallations.googleapis.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; frame-src 'self' blob: https://*.firebasedatabase.app; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
 # Headers for static assets
 [[headers]]
