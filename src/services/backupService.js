@@ -33,7 +33,7 @@ export const fetchFullDatabase = async (currentUser, databaseUrl) => {
 
 /**
  * A widget key can add expenses to its owner's account, so it does not belong in a file that is sent around.
- * After a restore, people connect their widgets again (see WIDGET_SETUP.md).
+ * After a restore, people connect their widgets again (see docs/widget.md).
  */
 export const withoutWidgetKeys = (value) => {
   if (Array.isArray(value)) return value.map(withoutWidgetKeys);

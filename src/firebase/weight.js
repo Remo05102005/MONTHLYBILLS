@@ -26,9 +26,6 @@ export const saveSettings = (uid, changes) =>
 export const addMeasurementToDB = (uid, measurement) =>
   addData(`users/${uid}/measurements`, removeUndefined(measurement));
 
-export const updateMeasurementInDB = (uid, id, measurement) =>
-  updateData(`users/${uid}/measurements/${id}`, removeUndefined(measurement));
-
 export const deleteMeasurementFromDB = (uid, id) =>
   moveToTrash(uid, `measurements/${id}`);
 

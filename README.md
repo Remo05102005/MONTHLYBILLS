@@ -1,194 +1,103 @@
-# Common Man - Financial Management App
+<p align="center"><img src="public/logo192.png" width="96" alt="Aadhayavyaya logo: a gold rupee coin in a white pocket"></p>
 
-A comprehensive financial management application with AI-powered assistant (Chitrgupta) for tracking expenses, generating reports, and providing financial insights.
+<h1 align="center">Aadhayavyaya</h1>
 
-## 🚀 Live Demo
+<p align="center">
+  A simple expense tracker for the web and Android.<br>
+  It works without internet, has a Home screen widget, and an assistant that answers questions about your spending.
+</p>
 
-**Production URL**: [https://aadhayavyaya.netlify.app/](https://aadhayavyaya.netlify.app/)
+<p align="center">
+  <a href="https://aadhayavyaya.netlify.app"><b>Open the app</b></a> ·
+  <a href="https://aadhayavyaya.netlify.app/download/aadhayavyaya-widget.apk"><b>Download for Android</b></a> ·
+  <a href="CONTRIBUTING.md"><b>Contribute</b></a>
+</p>
 
-## ✨ Features
+<p align="center">
+  <a href="https://github.com/Remo05102005/MONTHLYBILLS/actions/workflows/web.yml"><img src="https://github.com/Remo05102005/MONTHLYBILLS/actions/workflows/web.yml/badge.svg?branch=main" alt="Web app checks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+</p>
 
-### 💰 Financial Management
-- **Transaction Tracking**: Add, edit, and delete income/expense transactions
-- **Category Management**: Organize transactions by categories and subcategories
-- **Monthly Reports**: Generate detailed PDF reports
-- **Expense Analysis**: Visual charts and spending insights
-- **Date Range Filtering**: Analyze specific time periods
+<p align="center">
+  <img src="docs/images/home.png" width="30%" alt="Home: the month at a glance">
+  <img src="docs/images/report.png" width="30%" alt="The monthly report">
+  <img src="docs/images/assistant.png" width="30%" alt="The assistant answers with a chart">
+</p>
 
-### 🤖 AI Assistant (Chitrgupta)
-- **Smart Financial Advice**: AI-powered financial insights
-- **Conversation History**: Save and manage chat sessions
-- **Share Conversations**: Generate shareable links for conversations
-- **Session Management**: Organize conversations with serial numbering
-- **Real-time Chat**: Interactive financial guidance
+The app calls itself by its first name, Common Man. The pictures show made-up data.
 
-### 📊 Analytics & Reports
-- **PDF Generation**: Export financial reports and summaries
-- **Category Breakdown**: Detailed spending analysis
-- **Savings Tracking**: Monitor income vs expenses
-- **Trend Analysis**: Track financial patterns over time
+## What it does
 
-### 🔐 Security & Authentication
-- **Firebase Authentication**: Secure user login/signup
-- **Data Privacy**: User-specific data isolation
-- **Session Management**: Secure conversation storage
+- **Expenses and income** by category and subcategory, with your own subcategories.
+- **Works offline.** What you add without internet waits on the phone and is sent later, once and only once.
+- **Monthly report** as a page and as a PDF that you can share.
+- **Assistant.** Ask "Where did my money go this month?", or send a photo of a bill. It answers with numbers and charts,
+  and saves nothing until you tap Save.
+- **Android app** with a Home screen widget that adds an expense without opening the app.
+- **To-do list** and **weight tracker** on pages of their own.
+- **Undo** for deleted records, and a dark mode.
 
-## 🛠️ Technology Stack
+## Run it on your computer
 
-- **Frontend**: React 18.2.0
-- **UI Framework**: Material-UI (MUI) 5.15.10
-- **State Management**: Redux Toolkit 2.2.1
-- **Backend**: Firebase 11.7.3
-- **AI Integration**: Google Generative AI 0.24.1
-- **PDF Generation**: jsPDF 2.5.1
-- **Routing**: React Router DOM 6.22.1
+You need Node.js 24 and Java 11 or newer. This runs the app with a pretend database on your computer, so it needs no
+account and no keys:
 
-## 📦 Installation & Setup
-
-### Prerequisites
-- Node.js 16.x or higher
-- npm 8.x or higher
-- Firebase project
-- Google AI API key
-
-### 1. Clone the Repository
 ```bash
-git clone <repository-url>
+git clone https://github.com/Remo05102005/MONTHLYBILLS.git
 cd MONTHLYBILLS
-```
-
-### 2. Install Dependencies
-```bash
-npm install
-```
-
-### 3. Environment Configuration
-Create a `.env` file in the root directory:
-
-```env
-# Firebase Configuration
-REACT_APP_FIREBASE_API_KEY=your_firebase_api_key
-REACT_APP_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-REACT_APP_FIREBASE_PROJECT_ID=your_project_id
-REACT_APP_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
-REACT_APP_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-REACT_APP_FIREBASE_APP_ID=your_app_id
-
-# The AI key is not set here: see "AI key" below
-```
-
-### 4. Start Development Server
-```bash
+npm ci
+cd e2e
+npm ci
+npm run build
 npm start
 ```
 
-The app will open at `http://localhost:3000`
+Open http://127.0.0.1:5000 and sign up with any made-up email address. Everything is gone when you stop it. After a
+change in the code, run `npm run build` again.
 
-## 🚀 Deployment
+`npm start` in the main folder is different: it reloads by itself, but it talks to the live database of the app.
+To run the app for yourself, with your own database, see [Your own copy](docs/self-hosting.md).
 
-### Netlify Deployment
-1. **Build Command**: `npm run build`
-2. **Publish Directory**: `build`
-3. **Node Version**: 18.x
+## How it is built
 
-### Environment Variables (Netlify Dashboard)
-Set these in Site Settings > Environment Variables:
-- `REACT_APP_FIREBASE_API_KEY`
-- `REACT_APP_FIREBASE_AUTH_DOMAIN`
-- `REACT_APP_FIREBASE_PROJECT_ID`
-- `REACT_APP_FIREBASE_STORAGE_BUCKET`
-- `REACT_APP_FIREBASE_MESSAGING_SENDER_ID`
-- `REACT_APP_FIREBASE_APP_ID`
-- `GEMINI_API_KEY` (the AI key; never with `REACT_APP_` in front, which would make it public)
+| Part | Made with |
+| --- | --- |
+| Web app | React 18, Material UI, Redux Toolkit, Rsbuild |
+| Data and sign-in | Firebase Realtime Database and Authentication |
+| Assistant | Google Gemini, behind a Netlify function that holds the key |
+| Android app and widget | Kotlin |
+| Checks | Jest, Playwright with the Firebase emulators, Android emulators |
 
-## 📱 Usage
-
-### Getting Started
-1. **Sign Up/Login**: Create an account or login
-2. **Add Transactions**: Click the + button to add income/expenses
-3. **View Analytics**: Check your financial overview and insights
-4. **AI Assistant**: Click the AI button to chat with Chitrgupta
-5. **Generate Reports**: Create PDF reports for your finances
-
-### AI Assistant Features
-- **Ask Questions**: "What's my total spending this month?"
-- **Get Insights**: "Which category has the highest expenses?"
-- **Share Conversations**: Generate shareable links
-- **Session History**: View and continue previous conversations
-
-### Report Generation
-- **Monthly Reports**: Comprehensive financial summaries
-- **Expense Analysis**: Category-wise spending breakdown
-- **Daily Summaries**: Individual day transaction details
-
-## 🔧 Development
-
-### Available Scripts
-```bash
-npm start          # Start development server
-npm run build      # Build for production
-npm test           # Run tests
-npm run lint       # Look for mistakes that break the app
+```
+src/            the web app
+  pages/        one file for each page
+  components/   parts of the pages
+  ai/           the assistant: its agents and tools
+  core/         calculations, without screen or database
+  firebase/     the only code that talks to the database, and the saving without internet
+  store/        what the open pages share (Redux)
+  utils/        reports, PDFs and small helpers
+netlify/        the server part of the assistant
+android-app/    the Android app and widget
+e2e/            checks in a real browser
+public/         files that are served as they are, also the finished Android app
+scripts/        build steps
+docs/           guides
 ```
 
-### Project Structure
-```
-src/
-├── components/          # React components
-│   ├── auth/           # Authentication components
-│   ├── AIAssistant.js  # AI chat interface
-│   └── ...
-├── contexts/           # React contexts
-├── firebase/           # Firebase configuration
-├── pages/              # Page components
-├── services/           # API services
-├── store/              # Redux store
-└── utils/              # Utility functions
-```
+## Guides
 
-## 🔐 Security
+- [How the code fits together](docs/architecture.md)
+- [Your own copy](docs/self-hosting.md): Firebase, Netlify and the keys
+- [The assistant](docs/ai-assistant.md)
+- [The phone widget](docs/widget.md) and [the Android app](android-app/README.md)
+- [The browser checks](e2e/README.md)
 
-### API Keys
-- All API keys are stored in environment variables
-- Never commit `.env` files to version control
-- Use different keys for development and production
+## Contributing
 
-### Firebase Security
-- Configure Firebase security rules
-- Implement user-based access control
-- Validate data on both client and server side
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Please report security
+problems [privately](SECURITY.md).
 
-## 🐛 Troubleshooting
+## License
 
-### Common Issues
-1. **Firebase initialization errors**: Check environment variables
-2. **AI API errors**: Verify Google AI API key and quotas
-3. **PDF generation errors**: Check jsPDF and html2canvas versions
-4. **Build failures**: Ensure all dependencies are installed
-
-### Debug Commands
-```bash
-npm list              # Check dependency versions
-npm audit             # Check for vulnerabilities
-npm audit fix         # Fix vulnerabilities
-```
-
-## 📄 License
-
-This project is licensed under the MIT License.
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Create a Pull Request
-
-## 📞 Support
-
-For support and questions, please open an issue in the repository.
-
----
-
-**Built with ❤️ for better financial management**
+[MIT](LICENSE)

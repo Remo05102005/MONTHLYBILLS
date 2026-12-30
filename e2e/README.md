@@ -15,7 +15,8 @@ npm run build
 npm test
 ```
 
-A new page in `src/App.js` is checked without a change here.
+To try the app by hand with the same pretend database, run `npm run build` and `npm start` here, and open http://127.0.0.1:5000. Any made-up email address works for signing up.
 
+A new page in `src/App.js` is checked without a change here.
 
 The checks also run with the site's own list of allowed addresses (`Content-Security-Policy` in `netlify.toml`). If the app needs a new address, or the script in `public/index.html` changes, a check or `npm run build` here names it, and it has to be added there first.

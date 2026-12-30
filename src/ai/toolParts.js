@@ -44,7 +44,7 @@ export const period = {
 };
 
 // What the person sees of a reading step while the assistant works.
-export const dayText = (value, name) => format(toDay(value, name), 'd MMM yyyy');
+const dayText = (value, name) => format(toDay(value, name), 'd MMM yyyy');
 export const daysOf = (args) => (args.start_date === args.end_date
   ? dayText(args.start_date, 'start_date')
   : `${dayText(args.start_date, 'start_date')} to ${dayText(args.end_date, 'end_date')}`);

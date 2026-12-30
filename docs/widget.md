@@ -1,4 +1,4 @@
-# Phone widget setup
+# The phone widget
 
 The widget adds expenses without opening the app. Each widget has its own key
 (token), which is connected to one account by signing in once. The key does not expire. It can be
@@ -33,9 +33,9 @@ first, then publish them, so that there is always a copy.
 
 ## 2. The Android app
 
-GitHub Actions builds the app from `android-app/` on every branch that changes it, and commits it to that branch
-as `public/download/aadhayavyaya-widget.apk`. A merge to `main` brings it live on the **Widgets** page.
-See `android-app/README.md` for the signing key.
+GitHub Actions builds the app from `android-app/`. On a branch named `release/...` it also signs it and commits it as
+`public/download/aadhayavyaya-widget.apk`. A merge to `main` then brings it live on the **Widgets** page.
+See the [Android app's README](../android-app/README.md) for releases and the signing key.
 
 ## 3. Connect
 

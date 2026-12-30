@@ -39,6 +39,8 @@ git diff --quiet "$live" HEAD -- . \
   ':(exclude)e2e' \
   ':(exclude).github' \
   ':(exclude,top,glob)*.md' \
+  ':(exclude,top)LICENSE' \
+  ':(exclude)docs' \
   ':(exclude,top,glob)*.pdf' \
   ':(exclude,top,glob)database*.json' \
   ':(exclude)netlify/ai.test.mjs'

@@ -170,32 +170,3 @@ export const fetchTransactionsForMonth = async (uid, monthYearPath) => {
     throw error;
   }
 };
-
-/**
- * Fetch all transactions (legacy function for backward compatibility)
- * @param {string} uid - User ID
- * @returns {Promise<Object>} All transactions
- */
-export const fetchAllTransactions = async (uid) => {
-  try {
-    const db = getDatabase();
-    // Use a reasonable range - last 5 years to future 1 year
-    const now = new Date();
-    const startDate = new Date(now.getFullYear() - 5, 0, 1);
-    const endDate = new Date(now.getFullYear() + 1, 11, 31);
-    
-    const monthPaths = getMonthPathsInRange(startDate, endDate);
-    const allTransactions = {};
-    
-    // All months at once: one after the other, each would wait for the one before.
-    const snapshots = await Promise.all(
-      monthPaths.map((monthPath) => get(ref(db, `users/${uid}/transactions/${monthPath}`)))
-    );
-    snapshots.forEach((snapshot) => Object.assign(allTransactions, snapshot.val() || {}));
-    
-    return Object.keys(allTransactions).length > 0 ? allTransactions : null;
-  } catch (error) {
-    console.error('Error fetching all transactions:', error);
-    throw error;
-  }
-};
