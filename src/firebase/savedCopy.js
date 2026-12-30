@@ -3,7 +3,7 @@
 // One entry for each list, such as `savedCopy:{uid}:todos` or `savedCopy:{uid}:transactions/12_2026`.
 
 const PREFIX = 'savedCopy:';
-const MONTHS_KEPT = 4;
+const MONTHS_KEPT = 14; // the 12 months of a report, and two more: this month and the one before
 const memory = new Map();
 
 const nameOf = (uid, list) => `${PREFIX}${uid}:${list}`;
@@ -32,7 +32,8 @@ export const remember = (uid, list, value) => {
     if (!list.startsWith('transactions/')) return;
     const months = storedNames().filter((n) => n.startsWith(nameOf(uid, 'transactions/')));
     if (months.length <= MONTHS_KEPT) return;
-    const age = (n) => { try { return JSON.parse(localStorage.getItem(n)).at || 0; } catch { return 0; } };
+    // The time stands at the end. A year of expenses is not read again just to find it.
+    const age = (n) => Number(/"at":(\d+)\}$/.exec(localStorage.getItem(n))?.[1]) || 0;
     months.sort((a, b) => age(b) - age(a)).slice(MONTHS_KEPT).forEach((n) => localStorage.removeItem(n));
   } catch {
     // Storage is full or switched off. An old copy must not stay and look like the newest one.

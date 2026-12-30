@@ -184,8 +184,8 @@ test('broken or missing storage does not stop saving', async () => {
 });
 
 test('the phone keeps the last months only, and nothing after a logout', () => {
-  ['01', '02', '03', '04', '05'].forEach((m) => box.learn('u1', `transactions/${m}_2026`, { a: milk }));
-  expect(Object.keys(localStorage)).toHaveLength(4);
+  for (let year = 2001; year <= 2015; year += 1) box.learn('u1', `transactions/01_${year}`, { a: milk });
+  expect(Object.keys(localStorage)).toHaveLength(14);
   copy.forgetSaved();
   mockUid = null;
   box.learn('u1', 'todos', { t: { title: 'late answer' } });
