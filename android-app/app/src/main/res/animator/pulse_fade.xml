@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ring is gone at the end, so nothing is left over where animations are switched off. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <objectAnimator
+        android:duration="2400"
+        android:interpolator="@android:anim/decelerate_interpolator"
+        android:propertyName="strokeAlpha"
+        android:repeatCount="infinite"
+        android:repeatMode="restart"
+        android:valueFrom="0.9"
+        android:valueTo="0"
+        android:valueType="floatType" />
+</set>
