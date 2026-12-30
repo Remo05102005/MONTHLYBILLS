@@ -13,8 +13,7 @@
   # Node.js version
   [build.environment]
     NODE_VERSION = "18"
-    # Quicker builds. GitHub still checks the code on every pull request.
-    GENERATE_SOURCEMAP = "false"
+    # A quicker build. GitHub still checks the code style on every pull request.
     DISABLE_ESLINT_PLUGIN = "true"
 
 # Redirect rules for React Router
