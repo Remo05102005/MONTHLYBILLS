@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { format } from 'date-fns';
+import { cardHead } from '../khata';
 import { addMeasurementToDB, deleteMeasurementFromDB } from '../firebase/weight';
 import useSaving from '../hooks/useSaving';
 import WaitingNote from './WaitingNote';
@@ -53,7 +54,7 @@ const WeightMeasurements = ({ uid, measurements }) => {
   return (
     <Card sx={{ mb: 2 }}>
       <CardContent>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', ...cardHead }}>
           <Typography variant="h6">Body measurements</Typography>
           <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={() => setOpen(true)}>Add</Button>
         </Box>
@@ -71,7 +72,7 @@ const WeightMeasurements = ({ uid, measurements }) => {
                 <Grid item xs={6} sm={4} key={s.key}>
                   <Box sx={{ p: 1.25, borderRadius: 2, bgcolor: 'action.hover', textAlign: 'center' }}>
                     <Typography variant="caption" color="text.secondary">{s.label}</Typography>
-                    <Typography variant="h6" sx={{ fontWeight: 'bold', lineHeight: 1.2 }}>{s.latest} cm</Typography>
+                    <Typography variant="h6" sx={{ lineHeight: 1.2 }}>{s.latest} cm</Typography>
                     <Typography
                       variant="caption"
                       sx={{ fontWeight: 600, color: s.change < 0 ? 'success.main' : s.change > 0 ? 'error.main' : 'text.secondary' }}

@@ -266,9 +266,8 @@ const ManageSubcategories = ({ open, onClose }) => {
         display: 'flex', 
         justifyContent: 'space-between', 
         alignItems: 'center',
-        pb: 1
       }}>
-        <Typography variant="h6" sx={{ fontWeight: 'bold' }}>
+        <Typography variant="h6" component="span">
           Manage Subcategories
         </Typography>
         <IconButton 

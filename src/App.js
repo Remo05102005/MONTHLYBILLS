@@ -1,17 +1,17 @@
-import React, { useContext, Suspense } from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { ThemeProvider as MuiThemeProvider, createTheme } from '@mui/material/styles';
+import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import Box from '@mui/material/Box';
-import CircularProgress from '@mui/material/CircularProgress';
 import { Provider } from 'react-redux';
+import Loader from './components/Loader';
 import { store } from './store/store';
 import { AuthProvider } from './contexts/AuthContext';
 import PrivateRoute from './components/auth/PrivateRoute';
 import Login from './components/auth/Login';
 import ErrorBoundary from './components/ErrorBoundary';
 import lazyPage from './utils/lazyPage';
-import { ThemeProvider, ThemeContext } from './contexts/ThemeContext';
+import theme from './theme';
 
 // Components
 import Layout from './components/Layout';
@@ -39,66 +39,6 @@ function PageErrors({ children }) {
 }
 
 function AppContent() {
-  const { mode } = useContext(ThemeContext);
-  const theme = React.useMemo(() => createTheme({
-    palette: {
-      mode,
-      primary: {
-        main: '#1976d2',
-        light: '#42a5f5',
-        dark: '#1565c0',
-        contrastText: '#ffffff',
-      },
-      secondary: {
-        main: '#dc004e',
-        light: '#ff4081',
-        dark: '#c51162',
-        contrastText: '#ffffff',
-      },
-      background: {
-        default: mode === 'dark' ? '#121212' : '#f5f5f5',
-        paper: mode === 'dark' ? '#1e1e1e' : '#ffffff',
-      },
-      text: {
-        primary: mode === 'dark' ? '#fff' : 'rgba(0, 0, 0, 0.87)',
-        secondary: mode === 'dark' ? '#aaa' : 'rgba(0, 0, 0, 0.6)',
-      },
-    },
-    components: {
-      MuiButton: {
-        styleOverrides: {
-          root: {
-            borderRadius: 8,
-            textTransform: 'none',
-            fontWeight: 600,
-          },
-        },
-      },
-      MuiPaper: {
-        styleOverrides: {
-          root: {
-            boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.1)',
-          },
-        },
-      },
-      MuiCard: {
-        styleOverrides: {
-          root: {
-            boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.1)',
-          },
-        },
-      },
-    },
-    typography: {
-      h1: { fontWeight: 600 },
-      h2: { fontWeight: 600 },
-      h3: { fontWeight: 600 },
-      h4: { fontWeight: 600 },
-      h5: { fontWeight: 600 },
-      h6: { fontWeight: 600 },
-    },
-  }), [mode]);
-
   // Once the first screen is there, get the other pages ready, so that they open at once.
   React.useEffect(() => {
     const small = setTimeout(() => [TodoList, Report, Profile].forEach((page) => page.preload()), 2000);
@@ -108,12 +48,12 @@ function AppContent() {
 
   const routeFallback = (
     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
-      <CircularProgress />
+      <Loader />
     </Box>
   );
 
   return (
-    <MuiThemeProvider theme={theme}>
+    <ThemeProvider theme={theme}>
       <CssBaseline />
       <AuthProvider>
         <Router>
@@ -234,16 +174,14 @@ function AppContent() {
           </PageErrors>
         </Router>
       </AuthProvider>
-    </MuiThemeProvider>
+    </ThemeProvider>
   );
 }
 
 function App() {
   return (
     <Provider store={store}>
-      <ThemeProvider>
-        <AppContent />
-      </ThemeProvider>
+      <AppContent />
     </Provider>
   );
 }

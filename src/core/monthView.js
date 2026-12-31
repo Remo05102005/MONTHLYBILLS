@@ -34,6 +34,8 @@ const rowOf = (record, cumulativeSum) => {
  * entries     the month's records, in the order they came. One without a usable date is in no month.
  * statistics  the sums of the month
  * groups      the days with records for the list, newest first. Each record knows the balance of the month up to it.
+ * spentPerDay the expense of every day of the month
+ * parts       the expense of every category, largest first
  * chart       the days with an income or an expense for the chart, oldest first
  */
 export const monthView = (transactions, month, today = new Date()) => {
@@ -49,12 +51,17 @@ export const monthView = (transactions, month, today = new Date()) => {
     if (time >= start && time <= end) dated.push({ t, time, day: days[date.getDate() - 1] });
   });
 
+  const byCategory = new Map();
   let balance = 0;
   [...dated].sort((a, b) => a.time - b.time).forEach(({ t, day }) => {
     if (!isNote(t)) {
       const amount = amountOf(t);
       if (isIncome(t)) day.income += amount;
-      else day.expense += amount;
+      else {
+        day.expense += amount;
+        const name = t.category || 'Others';
+        byCategory.set(name, (byCategory.get(name) || 0) + amount);
+      }
       balance += isIncome(t) ? amount : -amount;
       day.sums += 1; // the records with an amount
     }
@@ -66,6 +73,8 @@ export const monthView = (transactions, month, today = new Date()) => {
     entries: dated.map(({ t }) => t),
     statistics: summaryOf(days, today),
     groups: used.map((day) => ({ date: day.key, transactions: day.transactions, dayIncome: day.income, dayExpense: day.expense })).reverse(),
+    spentPerDay: days.map((day) => day.expense),
+    parts: [...byCategory].map(([name, amount]) => ({ name, amount })).filter((part) => part.amount > 0).sort((a, b) => b.amount - a.amount),
     chart: used.filter((day) => day.sums > 0).map((day) => ({
       date: day.key.slice(8), fullDate: day.key, expense: day.expense, income: day.income, transactions: day.sums,
     })),

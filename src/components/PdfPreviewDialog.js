@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -14,6 +13,7 @@ import {
 import DownloadIcon from '@mui/icons-material/Download';
 import ShareIcon from '@mui/icons-material/Share';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import Loader from './Loader';
 import * as pdfjsLib from 'pdfjs-dist/build/pdf';
 import 'pdfjs-dist/build/pdf.worker.entry';
 
@@ -69,10 +69,10 @@ const PdfPages = ({ blob, onFail }) => {
   }, [blob]);
 
   return (
-    <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', bgcolor: 'grey.300', position: 'relative' }}>
+    <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', bgcolor: 'background.default', position: 'relative' }}>
       {loading && (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-          <CircularProgress />
+          <Loader />
         </Box>
       )}
       <div ref={containerRef} />
@@ -175,7 +175,7 @@ const PdfPreviewDialog = ({ doc, fileName, title = 'Report preview', shareText =
       scroll="paper"
       PaperProps={{ sx: isMobile ? {} : { height: '90vh' } }}
     >
-      <DialogTitle sx={{ pb: 1 }}>
+      <DialogTitle>
         {title}
         <Typography variant="caption" color="text.secondary" display="block">
           Check the report, then download or share it.
@@ -193,7 +193,7 @@ const PdfPreviewDialog = ({ doc, fileName, title = 'Report preview', shareText =
           />
         ) : (
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1 }}>
-            <CircularProgress />
+            <Loader />
           </Box>
         )}
       </DialogContent>

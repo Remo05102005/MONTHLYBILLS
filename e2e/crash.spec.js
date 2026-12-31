@@ -35,8 +35,7 @@ test('a page that breaks says so, the menu still works, and a note without priva
   // Without the places in the code: their numbers can hold a 450 by chance.
   expect(JSON.stringify(note).replace(/\.js:\d+:\d+/g, '.js')).not.toMatch(/Milk|450|Asha|@/);
 
-  await page.getByRole('button', { name: 'open drawer' }).click();
-  await page.getByRole('presentation').getByRole('button', { name: 'Todo', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'To-do' }).click();
   await expect(page.getByLabel('Add a task')).toBeVisible();
   await expect(page.getByText('This page could not be shown')).toHaveCount(0);
 });

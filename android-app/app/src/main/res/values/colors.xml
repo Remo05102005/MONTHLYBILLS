@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ground">#FFFFFF</color>
-    <color name="box">#E4EAF5</color>
-    <color name="ink">#152033</color>
-    <color name="soft">#4C5A72</color>
-    <color name="accent">#1C5FD4</color>
+    <color name="ground">#FFFDFA</color>
+    <color name="box">#F8EEEA</color>
+    <color name="ink">#2B1714</color>
+    <color name="soft">#6B544E</color>
+    <color name="accent">#B4272A</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="outline">#1C5FD4</color>
-    <color name="saved_ground">#DCE8FC</color>
-    <color name="saved_ink">#1C5FD4</color>
-    <color name="off_ground">#E4EAF5</color>
-    <color name="pressed">#331C5FD4</color>
-    <color name="status_good">#13703A</color>
+    <color name="outline">#9E1B1E</color>
+    <color name="saved_ground">#DDF0E8</color>
+    <color name="saved_ink">#0B6E54</color>
+    <color name="off_ground">#F1E3DE</color>
+    <color name="pressed">#339E1B1E</color>
+    <color name="status_good">#0B6E54</color>
     <color name="status_wait">#8F5200</color>
-    <color name="status_bad">#B3261E</color>
+    <color name="status_bad">#BF3A0A</color>
     <color name="cat_milk">#1767A1</color>
     <color name="tint_milk">#E1EFFA</color>
     <color name="cat_vegetables">#17A145</color>
@@ -32,4 +32,9 @@
     <color name="tint_bills">#E1F5FA</color>
     <color name="cat_others">#172EA1</color>
     <color name="tint_others">#E1E5FA</color>
+    <color name="cloth">#9E1B1E</color>
+    <color name="stitch">#FFF3E8</color>
+    <color name="rule">#E0C6BE</color>
+    <color name="foil">#EDBE58</color>
+    <color name="accent_deep">#961719</color>
 </resources>

@@ -1,15 +1,26 @@
 import React from 'react';
-import { Box, Typography, Button, Dialog, DialogTitle, DialogContent, DialogActions, Fade, Stack, IconButton } from '@mui/material';
+import { Box, Typography, Button, Dialog, DialogTitle, DialogContent, DialogActions, Fade, IconButton } from '@mui/material';
 import {
   Share as ShareIcon,
   Close as CloseIcon,
 } from '@mui/icons-material';
 import { format, parseISO } from 'date-fns';
+import { DISPLAY, ON_CLOTH, cloth, fold, stitchedEdge } from '../../khata';
 import { loadOrReload } from '../../utils/lazyPage';
-import { countText, isNote } from '../../utils/monthReport';
+import { countText, isIncome, isNote } from '../../utils/monthReport';
+
+const rupees = (value) => `${value < 0 ? '-' : ''}₹${Math.abs(Math.round(Number(value) || 0)).toLocaleString('en-IN')}`;
 
 // 'yyyy-MM-dd' as a day here, and not as midnight in London.
 const toDay = (date) => (typeof date === 'string' ? parseISO(date) : date);
+
+const nameOf = (day) => {
+  try {
+    return format(toDay(day.date), 'dd MMM yyyy');
+  } catch (e) {
+    return 'Invalid Date';
+  }
+};
 
 /** The records of one day, with a PDF of them. */
 const DayDialog = ({ open, day, isMobile, onClose, onPdf, onDone, onError }) => {
@@ -40,13 +51,7 @@ const DayDialog = ({ open, day, isMobile, onClose, onPdf, onDone, onError }) => 
       fullWidth
       fullScreen={isMobile}
       TransitionComponent={Fade}
-      PaperProps={{ 
-        sx: { 
-          borderRadius: isMobile ? 0 : 3, 
-          overflow: 'hidden',
-          maxHeight: '90vh'
-        } 
-      }}
+      PaperProps={{ sx: { overflow: 'hidden', maxHeight: isMobile ? undefined : '90vh' } }}
       BackdropProps={{
         onClick: (e) => {
           if (e.target.classList.contains('MuiBackdrop-root')) {
@@ -55,305 +60,52 @@ const DayDialog = ({ open, day, isMobile, onClose, onPdf, onDone, onError }) => 
         },
       }}
     >
-      <DialogTitle sx={{ 
-        display: 'flex', 
-        justifyContent: 'space-between', 
-        alignItems: 'center',
-        pb: 1,
-        bgcolor: 'primary.main',
-        color: 'white'
-      }}>
+      <DialogTitle component="div" sx={{ ...cloth, position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 'max(16px, env(safe-area-inset-top))', pb: '38px', '&::after': stitchedEdge() }}>
         <Box>
-          <Typography variant="h6" sx={{ fontWeight: 'bold', fontSize: isMobile ? '18px' : '20px' }}>
-            {day && day.date && (() => {
-              try {
-                return format(toDay(day.date), 'dd MMM yyyy');
-              } catch (e) {
-                return 'Invalid Date';
-              }
-            })()}
-          </Typography>
-          <Typography variant="body2" sx={{ opacity: 0.9, fontSize: isMobile ? '12px' : '14px' }}>
-            {day && countText(day.transactions)}
-          </Typography>
+          <Typography variant="h6" component="h2" sx={{ fontSize: '1.5rem', lineHeight: 1.25 }}>{day && day.date && nameOf(day)}</Typography>
+          <Typography variant="body2" sx={{ color: ON_CLOTH }}>{day && countText(day.transactions)}</Typography>
         </Box>
-        <IconButton 
-          onClick={onClose} 
-          sx={{ color: 'white' }}
-          size="small"
-        >
-          <CloseIcon />
-        </IconButton>
+        <IconButton onClick={onClose} color="inherit" aria-label="Close this day" edge="end"><CloseIcon /></IconButton>
       </DialogTitle>
 
-      <DialogContent sx={{ p: 0, bgcolor: 'background.paper', maxHeight: '75vh', overflow: 'auto' }}>
-        <div style={{ 
-          background: 'white', 
-          padding: isMobile ? '8px' : '16px',
-          minHeight: '400px',
-          maxWidth: '100%',
-          overflow: 'hidden'
-        }}>
-          {/* Day Summary Header - optimized for any number of transactions */}
-          <Box sx={{ 
-            textAlign: 'center', 
-            mb: day && day.transactions.length > 5 ? 1.5 : 2,
-            p: isMobile ? 1.2 : 2,
-            bgcolor: 'grey.50',
-            borderRadius: 2,
-            border: '1px solid #e0e0e0'
-          }}>
-            <Typography variant="h5" sx={{ 
-              fontWeight: 'bold', 
-              mb: 1,
-              fontSize: isMobile ? '16px' : '18px',
-              color: '#1976d2'
-            }}>
-              {day && day.date && (() => {
-                try {
-                  return format(toDay(day.date), 'dd MMM yyyy');
-                } catch (e) {
-                  return 'Invalid Date';
-                }
-              })()}
-            </Typography>
-
-            {/* Compact summary for many transactions, detailed for few */}
-            {day && day.transactions.length <= 5 ? (
-              <Stack 
-                direction={isMobile ? "column" : "row"} 
-                spacing={isMobile ? 1 : 2} 
-                justifyContent="center" 
-                sx={{ mb: 1 }}
-              >
-                <Box sx={{ textAlign: 'center', minWidth: isMobile ? 'auto' : '70px' }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? '11px' : '12px' }}>
-                    Income
-                  </Typography>
-                  <Typography variant="h6" color="success.main" sx={{ 
-                    fontWeight: 'bold',
-                    fontSize: isMobile ? '14px' : '16px'
-                  }}>
-                    ₹{day && Math.round(Number(day.dayIncome)).toLocaleString('en-IN')}
-                  </Typography>
-                </Box>
-                <Box sx={{ textAlign: 'center', minWidth: isMobile ? 'auto' : '70px' }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? '11px' : '12px' }}>
-                    Expense
-                  </Typography>
-                  <Typography variant="h6" color="error.main" sx={{ 
-                    fontWeight: 'bold',
-                    fontSize: isMobile ? '14px' : '16px'
-                  }}>
-                    ₹{day && Math.round(Number(day.dayExpense)).toLocaleString('en-IN')}
-                  </Typography>
-                </Box>
-                <Box sx={{ textAlign: 'center', minWidth: isMobile ? 'auto' : '70px' }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? '11px' : '12px' }}>
-                    Balance
-                  </Typography>
-                  <Typography 
-                    variant="h6" 
-                    sx={{ 
-                      fontWeight: 'bold',
-                      fontSize: isMobile ? '14px' : '16px',
-                      color: day && (day.dayIncome - day.dayExpense) >= 0 ? 'success.main' : 'error.main'
-                    }}
-                  >
-                    ₹{day && Math.round(Number(day.dayIncome - day.dayExpense)).toLocaleString('en-IN')}
-                  </Typography>
-                </Box>
-              </Stack>
-            ) : (
-              <Box sx={{ textAlign: 'center' }}>
-                <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? '11px' : '12px', mb: 0.5 }}>
-                  {day && countText(day.transactions)}
-                </Typography>
-                <Typography variant="h6" sx={{ 
-                  fontWeight: 'bold',
-                  fontSize: isMobile ? '14px' : '16px',
-                  color: day && (day.dayIncome - day.dayExpense) >= 0 ? 'success.main' : 'error.main'
-                }}>
-                  Net: ₹{day && Math.round(Number(day.dayIncome - day.dayExpense)).toLocaleString('en-IN')}
-                </Typography>
+      <DialogContent sx={{ p: 0 }}>
+        {day && !day.transactions.every(isNote) && (
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', borderBottom: '2px solid', borderColor: 'primary.main', backgroundImage: `${fold('33.33%')}, ${fold('66.66%')}` }}>
+            {[
+              ['Income', day.dayIncome, 'success.main'],
+              ['Expense', day.dayExpense, 'primary.main'],
+              ['Balance', day.dayIncome - day.dayExpense, 'text.primary'],
+            ].map(([name, value, color]) => (
+              <Box key={name} sx={{ px: 1, py: 1.5, textAlign: 'center', minWidth: 0 }}>
+                <Typography variant="body2" color="text.secondary">{name}</Typography>
+                <Typography sx={{ fontFamily: DISPLAY, fontSize: '1.1875rem', lineHeight: 1.3, color, overflowWrap: 'anywhere' }}>{rupees(value)}</Typography>
               </Box>
+            ))}
+          </Box>
+        )}
+        {day && day.transactions.map((t) => (
+          <Box key={t.id} sx={{ display: 'flex', gap: 1.5, px: { xs: 2, sm: 3 }, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+            <Typography variant="body2" color="text.secondary" sx={{ flex: 'none', width: 40, pt: '2px' }}>{format(new Date(t.date), 'HH:mm')}</Typography>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography sx={{ fontWeight: 600, overflowWrap: 'anywhere', color: isNote(t) ? 'warning.main' : undefined }}>
+                {isNote(t) ? 'Note' : t.subCategory ? `${t.category} - ${t.subCategory}` : t.category}
+              </Typography>
+              {t.description && (
+                <Typography variant={isNote(t) ? 'body1' : 'body2'} color={isNote(t) ? 'text.primary' : 'text.secondary'} sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t.description}</Typography>
+              )}
+            </Box>
+            {!isNote(t) && (
+              <Typography sx={{ flex: 'none', fontWeight: 700, color: isIncome(t) ? 'success.main' : 'text.primary' }}>{isIncome(t) && '+'}{rupees(t.amount)}</Typography>
             )}
           </Box>
-
-          {/* Transactions List - optimized for any number of transactions */}
-          {day && day.transactions.length > 0 ? (
-            <Box sx={{ 
-              maxHeight: day.transactions.length > 10 ? '300px' : 'none',
-              overflowY: day.transactions.length > 10 ? 'auto' : 'visible'
-            }}>
-              {day.transactions.map((transaction, index) => (
-                <Box
-                  key={transaction.id}
-                  sx={{
-                    p: isMobile ? 1 : 1.5,
-                    mb: index < day.transactions.length - 1 ? 0.5 : 0,
-                    borderRadius: 1,
-                    backgroundColor: index % 2 === 0 ? 'white' : '#fafafa',
-                    border: '1px solid #e0e0e0',
-                    borderLeft: `3px solid ${isNote(transaction) ? '#ed6c02' : transaction.type === 'income' ? '#4caf50' : '#f44336'}`,
-                    minHeight: isMobile ? '60px' : '70px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center'
-                  }}
-                >
-                  {isNote(transaction) && (
-                    <>
-                      <Typography variant="body2" sx={{ fontSize: isMobile ? '10px' : '11px', color: '#666' }}>
-                        {format(new Date(transaction.date), 'HH:mm')} • <b>Note</b>
-                      </Typography>
-                      <Typography variant="body2" sx={{ fontSize: isMobile ? '13px' : '14px', color: '#333', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                        {transaction.description}
-                      </Typography>
-                    </>
-                  )}
-
-                  {/* Main transaction info - compact layout */}
-                  {!isNote(transaction) && <Box sx={{ 
-                    display: 'flex', 
-                    justifyContent: 'space-between', 
-                    alignItems: 'flex-start',
-                    width: '100%',
-                    mb: 0.3
-                  }}>
-                    <Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
-                      <Typography variant="body1" sx={{ 
-                        fontWeight: 600,
-                        fontSize: isMobile ? '13px' : '14px',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        lineHeight: 1.2,
-                        color: '#333'
-                      }}>
-                        {transaction.subCategory ? `${transaction.category} - ${transaction.subCategory}` : transaction.category}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ 
-                        fontSize: isMobile ? '10px' : '11px',
-                        mt: 0.1,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 0.5
-                      }}>
-                        <span>{format(new Date(transaction.date), 'HH:mm')}</span>
-                        <span>•</span>
-                        <span style={{ 
-                          color: transaction.type === 'income' ? '#4caf50' : '#f44336',
-                          fontWeight: 600,
-                          textTransform: 'capitalize'
-                        }}>
-                          {transaction.type}
-                        </span>
-                      </Typography>
-                    </Box>
-                    <Box sx={{ 
-                      display: 'flex', 
-                      alignItems: 'center', 
-                      gap: 0.5,
-                      flexShrink: 0
-                    }}>
-                      <Typography 
-                        variant="h6" 
-                        sx={{ 
-                          color: transaction.type === 'income' ? 'success.main' : 'error.main',
-                          fontWeight: 'bold',
-                          fontSize: isMobile ? '13px' : '14px'
-                        }}
-                      >
-                        ₹{Math.round(Number(transaction.amount)).toLocaleString('en-IN')}
-                      </Typography>
-                    </Box>
-                  </Box>}
-
-                  {/* Description - only show if exists and not too many transactions */}
-                  {!isNote(transaction) && transaction.description && day.transactions.length <= 15 && (
-                    <Box sx={{ 
-                      display: 'flex', 
-                      justifyContent: 'space-between', 
-                      alignItems: 'center',
-                      width: '100%',
-                      mt: 0.2
-                    }}>
-                      <Box sx={{ flex: 1, minWidth: 0, mr: 1 }}>
-                        <Typography 
-                          variant="body2" 
-                          color="text.secondary" 
-                          sx={{ 
-                            fontSize: isMobile ? '10px' : '11px',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            lineHeight: 1.1,
-                            fontStyle: 'italic'
-                          }}
-                        >
-                          {transaction.description}
-                        </Typography>
-                      </Box>
-                    </Box>
-                  )}
-                </Box>
-              ))}
-            </Box>
-          ) : (
-            <Box sx={{ 
-              textAlign: 'center', 
-              py: 4,
-              color: 'text.secondary'
-            }}>
-              <Typography variant="body1" sx={{ fontSize: isMobile ? '14px' : '16px' }}>
-                No transactions for this day
-              </Typography>
-            </Box>
-          )}
-        </div>
+        ))}
+        {day && !day.transactions.length && <Typography color="text.secondary" align="center" sx={{ py: 5 }}>No transactions for this day</Typography>}
       </DialogContent>
 
-      <DialogActions sx={{ 
-        p: isMobile ? 1.5 : 2, 
-        bgcolor: 'background.paper',
-        justifyContent: 'space-between',
-        flexDirection: isMobile ? 'column' : 'row',
-        gap: isMobile ? 1 : 0,
-        borderTop: '1px solid #e0e0e0'
-      }}>
-        <Button 
-          onClick={onClose} 
-          color="inherit"
-          sx={{ 
-            textTransform: 'none',
-            width: isMobile ? '100%' : 'auto',
-            order: isMobile ? 2 : 1,
-            minHeight: isMobile ? '44px' : '36px',
-            fontSize: isMobile ? '14px' : '13px',
-            fontWeight: 600
-          }}
-        >
-          Close
-        </Button>
-        <Button 
-          onClick={handleDayShare} 
-          variant="contained" 
-          startIcon={<ShareIcon />}
-          sx={{ 
-            textTransform: 'none',
-            width: isMobile ? '100%' : 'auto',
-            order: isMobile ? 1 : 2,
-            minHeight: isMobile ? '44px' : '36px',
-            fontSize: isMobile ? '14px' : '13px',
-            fontWeight: 600,
-            bgcolor: '#1976d2',
-            '&:hover': {
-              bgcolor: '#1565c0'
-            }
-          }}
-        >
-          {isMobile ? '📱 Share PDF' : 'Download PDF'}
+      <DialogActions sx={{ p: 2, pb: 'max(16px, env(safe-area-inset-bottom))', borderTop: '1px solid', borderColor: 'divider', gap: 1 }}>
+        <Button onClick={onClose} sx={{ minHeight: 48, px: 3 }}>Close</Button>
+        <Button onClick={handleDayShare} variant="contained" startIcon={<ShareIcon />} sx={{ minHeight: 48, flex: { xs: 1, sm: 'none' }, px: 3 }}>
+          {isMobile ? 'Share PDF' : 'Download PDF'}
         </Button>
       </DialogActions>
     </Dialog>

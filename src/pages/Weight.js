@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, Card, IconButton, Skeleton, Snackbar, Tab, Tabs, Typography } from '@mui/material';
-import { Tune as SettingsIcon } from '@mui/icons-material';
+import { Alert, Box, Button, Card, Skeleton, Snackbar, Tab, Tabs, Typography } from '@mui/material';
 import { format } from 'date-fns';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -9,6 +8,7 @@ import {
 } from '../firebase/weight';
 import useSaving from '../hooks/useSaving';
 import WaitingNote from '../components/WaitingNote';
+import WeightCover from '../components/WeightCover';
 import WeightToday from '../components/WeightToday';
 import WeightHabits from '../components/WeightHabits';
 import WeightTrend from '../components/WeightTrend';
@@ -103,16 +103,17 @@ const Weight = () => {
   };
 
   return (
-    <Box sx={{ maxWidth: 640, mx: 'auto', pb: 8 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Typography variant="h5" component="h1">Weight</Typography>
-        <IconButton onClick={() => setShowSettings(true)} disabled={!settings} aria-label="Goal and details"><SettingsIcon /></IconButton>
-      </Box>
-      <Tabs value={tab} onChange={(e, value) => setTab(value)} variant="fullWidth" sx={{ mb: 2, '& .MuiTab-root': { minWidth: 0, px: 1 } }}>
-        <Tab label="Today" />
-        <Tab label="Progress" />
-        <Tab label="History" />
-      </Tabs>
+    <Box sx={{ maxWidth: 640, mx: 'auto' }}>
+      <WeightCover
+        weights={weights} latest={isLoaded ? latest : null} previous={weights?.[1]} bmi={bmi && { value: bmi, label: bmiLabel(bmi) }} journey={journey}
+        onSettings={settings ? () => setShowSettings(true) : undefined}
+      >
+        <Tabs value={tab} onChange={(e, value) => setTab(value)} variant="fullWidth" sx={{ '& .MuiTab-root': { minWidth: 0, px: 1 } }}>
+          <Tab label="Today" />
+          <Tab label="Progress" />
+          <Tab label="History" />
+        </Tabs>
+      </WeightCover>
       <WaitingNote show={waiting} />
 
       {!isLoaded && <Card sx={{ p: 2 }} aria-label="Loading">{[1, 2, 3].map((i) => <Skeleton key={i} height={56} />)}</Card>}
@@ -120,7 +121,7 @@ const Weight = () => {
       {isLoaded && tab === 0 && (
         <>
           <WeightToday
-            latest={latest} previous={weights[1]} bmi={bmi && { value: bmi, label: bmiLabel(bmi) }} journey={journey}
+            latest={latest} journey={journey}
             onLog={handleLog} onEdit={() => setEntry(latest)} onOtherDay={() => setEntry('new')} onSetGoal={() => setShowSettings(true)}
           />
           <WeightHabits uid={uid} daily={daily} />

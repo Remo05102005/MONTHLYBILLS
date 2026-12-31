@@ -1,6 +1,5 @@
 import React from 'react';
 import { Box, Dialog, Slide, useTheme } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import { useAuth } from '../contexts/AuthContext';
 import AmountField from './addExpense/AmountField';
 import CategoryCard from './addExpense/CategoryCard';
@@ -21,16 +20,16 @@ const SlideDown = React.forwardRef(function SlideDown(props, ref) {
 });
 
 /** The add and edit form. What it remembers and does is in addExpense/useExpenseForm.js. */
-const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth, onCustomSubcategoryAdded }) => {
+const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth, day, onCustomSubcategoryAdded }) => {
   const theme = useTheme();
   const { currentUser } = useAuth();
   const { height: visibleHeight, top: viewportTop } = useVisibleHeight(open);
-  const form = useExpenseForm({ open, onClose, onSave, initialData, selectedMonth, onCustomSubcategoryAdded, currentUser });
+  const form = useExpenseForm({ open, onClose, onSave, initialData, selectedMonth, day, onCustomSubcategoryAdded, currentUser });
   const { isIncome, isNote, setTouched } = form;
 
   const accent = isIncome ? theme.palette.success.main : isNote ? theme.palette.warning.main : theme.palette.primary.main;
   const onAccent = theme.palette.getContrastText(accent);
-  const fieldBg = alpha(theme.palette.text.primary, theme.palette.mode === 'dark' ? 0.08 : 0.05);
+  const fieldBg = '#FCF3E0';
 
   return (
     <Dialog
@@ -39,7 +38,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
       TransitionComponent={SlideDown}
       maxWidth="xs"
       fullWidth
-      BackdropProps={{ sx: { backgroundColor: 'rgba(8, 14, 22, 0.5)', backdropFilter: 'blur(2px)' } }}
+      BackdropProps={{ sx: { backgroundColor: 'rgba(48, 12, 10, 0.55)', backdropFilter: 'blur(2px)' } }}
       sx={{ '& .MuiDialog-container': { alignItems: 'flex-start' } }}
       PaperProps={{
         onClick: closeKeyboardOnTap,
@@ -53,8 +52,8 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
           mt: `calc(env(safe-area-inset-top, 0px) + 8px + ${viewportTop}px)`,
           width: 'calc(100% - 16px)',
           maxWidth: 480,
-          borderRadius: '28px',
-          boxShadow: '0 22px 48px rgba(0, 0, 0, 0.32)',
+          borderRadius: '14px',
+          boxShadow: '0 22px 48px rgba(48, 12, 10, 0.4)',
           // A tall sheet: fills the screen below the status bar, and shrinks to the part
           // the keyboard leaves free so Save always stays visible above it.
           height: `min(780px, calc(${visibleHeight}px - env(safe-area-inset-top, 0px) - 20px))`,
@@ -64,7 +63,6 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
       <FormHeader
         transactionType={form.transactionType}
         types={form.types}
-        fieldBg={fieldBg}
         onTypeChange={form.handleTypeChange}
         onClose={form.requestClose}
       />

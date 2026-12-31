@@ -10,11 +10,9 @@ import {
   buildBadges,
   MOODS,
 } from './weightAnalytics';
+import { GREY, INK, LINE, ON_CLOTH, RED, SOFT, FOIL_TEXT, addFonts, drawCloth } from './reportPaper';
 import { summarizeDaily, bodyComposition, detectPlateau } from './weightCoach';
 
-const NAVY = [15, 23, 42];
-const BLUE = [59, 130, 246];
-const ROW = [248, 250, 252];
 
 const kg = (n, signed = false) => {
   if (n == null || Number.isNaN(n)) return '--';
@@ -49,6 +47,7 @@ export const generateWeightReport = async ({
   const asc = [...valid].sort(byDate);
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  addFonts(doc);
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 15;
@@ -64,13 +63,13 @@ export const generateWeightReport = async ({
 
   const section = (title) => {
     ensure(24);
-    doc.setFillColor(...BLUE);
-    doc.rect(margin, y, contentW, 8, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.text(title, margin + 4, y + 5.6);
-    doc.setTextColor(...NAVY);
+    doc.setTextColor(...INK);
+    doc.setFont('display', 'normal');
+    doc.setFontSize(15);
+    doc.text(title, margin, y + 5);
+    doc.setDrawColor(...RED);
+    doc.setLineWidth(0.6);
+    doc.line(margin, y + 8, pageW - margin, y + 8);
     y += 12;
   };
 
@@ -80,9 +79,9 @@ export const generateWeightReport = async ({
       head: [head],
       body,
       theme: 'grid',
-      headStyles: { fillColor: NAVY, textColor: 255, fontSize: 10, fontStyle: 'bold' },
-      styles: { fontSize: 9.5, cellPadding: 3, textColor: NAVY },
-      alternateRowStyles: { fillColor: ROW },
+      headStyles: { fillColor: RED, textColor: 255, lineColor: RED, fontSize: 10, fontStyle: 'bold' },
+      styles: { font: 'report', fontSize: 9.5, cellPadding: 3, textColor: INK, lineColor: LINE, lineWidth: 0.2 },
+      alternateRowStyles: { fillColor: SOFT },
       margin: { left: margin, right: margin },
       ...opts,
     });
@@ -90,9 +89,10 @@ export const generateWeightReport = async ({
   };
 
   const bullets = (lines) => {
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('report', 'normal');
     doc.setFontSize(10.5);
-    doc.setTextColor(...NAVY);
+    doc.setTextColor(...INK);
+    y += 2;
     lines.forEach((line) => {
       const wrapped = doc.splitTextToSize(`• ${line}`, contentW);
       ensure(wrapped.length * 5.5 + 2);
@@ -105,23 +105,23 @@ export const generateWeightReport = async ({
   // ---- Header band ----
   const latest = asc[asc.length - 1];
   const first = asc[0];
-  doc.setFillColor(...NAVY);
-  doc.rect(0, 0, pageW, 34, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(20);
-  doc.text('Weight Loss Journey Report', margin, 15);
-  doc.setFont('helvetica', 'normal');
+  drawCloth(doc, 44);
+  doc.setTextColor(...FOIL_TEXT);
+  doc.setFont('display', 'normal');
+  doc.setFontSize(23);
+  doc.text('Weight Loss Journey Report', margin, 18);
+  doc.setFont('report', 'normal');
   doc.setFontSize(10);
+  doc.setTextColor(...ON_CLOTH);
   doc.text(
     `${format(first.date, 'd MMM yyyy')}  to  ${format(latest.date, 'd MMM yyyy')}   |   Generated ${format(new Date(), 'd MMM yyyy')}`,
     margin,
-    24,
+    27,
   );
-  y = 44;
+  y = 52;
 
   // ---- Journey summary ----
-  section('JOURNEY SUMMARY');
+  section('Journey summary');
   const startW = journey ? journey.startWeight : first.weight;
   const current = latest.weight;
   const target = journey?.target ?? null;
@@ -151,7 +151,7 @@ export const generateWeightReport = async ({
   rows.push(['Lowest / highest', `${kg(Math.min(...asc.map((w) => w.weight)))} / ${kg(Math.max(...asc.map((w) => w.weight)))}`]);
   if (bmi) rows.push(['BMI', `${bmi.toFixed(1)}${idealRange ? `   (healthy range ${idealRange.min.toFixed(1)}-${idealRange.max.toFixed(1)} kg)` : ''}`]);
   table(['Metric', 'Value'], rows, {
-    columnStyles: { 0: { fontStyle: 'bold' }, 1: { halign: 'right', fontStyle: 'bold', textColor: BLUE } },
+    columnStyles: { 0: { fontStyle: 'bold' }, 1: { halign: 'right', fontStyle: 'bold', textColor: RED } },
   });
 
   // ---- Chart ----
@@ -159,10 +159,11 @@ export const generateWeightReport = async ({
     try {
       const canvas = await html2canvas(chartEl, { backgroundColor: '#ffffff', scale: 1.5, useCORS: true });
       const ratio = canvas.height / canvas.width;
-      const h = Math.min(75, contentW * ratio);
-      section(`WEIGHT vs 7-DAY TREND (last ${selectedDays} days)`);
-      ensure(h + 4);
-      doc.addImage(canvas.toDataURL('image/png'), 'PNG', margin, y, contentW, h);
+      const h = Math.min(90, contentW * ratio);
+      const w = h / ratio;
+      ensure(h + 24);
+      section(`Weight and 7-day average (last ${selectedDays} days)`);
+      doc.addImage(canvas.toDataURL('image/png'), 'PNG', margin + (contentW - w) / 2, y, w, h);
       y += h + 8;
     } catch (e) {
       console.warn('Could not capture chart for report:', e);
@@ -172,7 +173,7 @@ export const generateWeightReport = async ({
   // ---- Monthly ----
   const monthly = buildMonthly(asc);
   if (monthly.length > 0) {
-    section('MONTH BY MONTH');
+    section('Month by month');
     table(
       ['Month', 'Start', 'End', 'Change', 'Average', 'Logs'],
       monthly.slice(0, 12).map((m) => [m.label, kg(m.first), kg(m.last), kg(m.change, true), kg(m.avg), String(m.count)]),
@@ -182,7 +183,7 @@ export const generateWeightReport = async ({
 
   // ---- Weekly ----
   if (journey && journey.weekly.length > 0) {
-    section('WEEKLY AVERAGES (last 8 weeks)');
+    section('Weekly averages (last 8 weeks)');
     table(
       ['Week of', 'Average', 'vs previous', 'Logs'],
       journey.weekly.map((w) => [
@@ -197,7 +198,7 @@ export const generateWeightReport = async ({
 
   // ---- Milestones & insights ----
   if (journey && journey.milestones.length > 0) {
-    section('MILESTONES');
+    section('Milestones');
     table(
       ['Milestone', 'Weight', 'Reached'],
       journey.milestones.map((m) => [
@@ -212,18 +213,18 @@ export const generateWeightReport = async ({
   const insights = journey ? journey.insights.map((i) => i.text) : [];
   const badges = buildBadges(journey, measurements).filter((b) => b.earned);
   if (insights.length > 0) {
-    section('INSIGHTS');
+    section('Insights');
     bullets(insights);
   }
   if (badges.length > 0) {
-    section('BADGES EARNED');
+    section('Badges earned');
     bullets([badges.map((b) => b.title).join(', ')]);
   }
 
   // ---- Measurements ----
   const meas = summarizeMeasurements(measurements);
   if (meas.length > 0) {
-    section('BODY MEASUREMENTS (cm)');
+    section('Body measurements (cm)');
     table(
       ['Area', 'First', 'Latest', 'Change'],
       meas.map((m) => [m.label, String(m.first), String(m.latest), `${m.change > 0 ? '+' : ''}${m.change}`]),
@@ -235,7 +236,7 @@ export const generateWeightReport = async ({
   const d7 = summarizeDaily(daily, 7);
   const d30 = summarizeDaily(daily, 30);
   if (d30.loggedDays > 0) {
-    section('DAILY HABITS (averages)');
+    section('Daily habits (averages)');
     table(
       ['Habit', 'Last 7 days', 'Last 30 days', 'Goal'],
       [
@@ -250,21 +251,21 @@ export const generateWeightReport = async ({
   }
   const comp = bodyComposition({ measurements, height, gender, weight: current });
   if (comp) {
-    section('BODY COMPOSITION (estimate)');
+    section('Body composition (estimate)');
     const lines = [];
     if (comp.bodyFat != null) lines.push(`Body fat about ${comp.bodyFat}% (fat ${comp.fatMass} kg, lean ${comp.leanMass} kg), US Navy tape method`);
     if (comp.whtr != null) lines.push(`Waist-to-height ratio ${comp.whtr} (${comp.whtr < 0.5 ? 'healthy, under 0.5' : 'above 0.5, bring the waist down'})`);
     bullets(lines);
   }
   if (detectPlateau(asc)) {
-    section('PLATEAU ALERT');
+    section('Plateau alert');
     bullets(['Weight has been flat for 2 weeks. Add steps or a strength session and sleep more before changing anything else.']);
   }
 
   // ---- Notes & mood ----
   const notes = summarizeNotes(asc);
   if (notes.avgMood != null || notes.tagCounts.length > 0 || notes.notes.length > 0) {
-    section('NOTES & MOOD');
+    section('Notes and mood');
     const lines = [];
     if (notes.avgMood != null) {
       const m = MOODS.reduce((best, cur) => (Math.abs(cur.value - notes.avgMood) < Math.abs(best.value - notes.avgMood) ? cur : best));
@@ -287,11 +288,11 @@ export const generateWeightReport = async ({
   const pages = doc.internal.getNumberOfPages();
   for (let i = 1; i <= pages; i += 1) {
     doc.setPage(i);
-    doc.setDrawColor(200, 200, 200);
+    doc.setDrawColor(...LINE);
     doc.line(margin, pageH - 12, pageW - margin, pageH - 12);
-    doc.setFont('helvetica', 'italic');
+    doc.setFont('report', 'normal');
     doc.setFontSize(8);
-    doc.setTextColor(120, 120, 120);
+    doc.setTextColor(...GREY);
     doc.text('Weight Loss Journey Report', margin, pageH - 7);
     doc.text(`Page ${i} of ${pages}`, pageW - margin, pageH - 7, { align: 'right' });
   }

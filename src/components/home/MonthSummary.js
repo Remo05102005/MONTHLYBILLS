@@ -1,282 +1,103 @@
 import React, { memo } from 'react';
-import { Box, Typography, Grid, Card } from '@mui/material';
-import {
-  CalendarToday as CalendarIcon,
-  Insights as InsightsIcon,
-  TrendingUp as TrendingUpIcon,
-  TrendingDown as TrendingDownIcon,
-  Equalizer as EqualizerIcon,
-} from '@mui/icons-material';
+import { Box, ButtonBase, IconButton, Typography } from '@mui/material';
+import { ChevronLeft as BackIcon, ChevronRight as NextIcon, ExpandMore as PickIcon } from '@mui/icons-material';
 import { format } from 'date-fns';
+import { DISPLAY, EASE, ON_CLOTH, FOIL, foil, fold } from '../../khata';
+import Cover from '../Cover';
+import { categoryColor } from '../categoryVisuals';
 
-/** The month's totals. Until the month is there, from this phone or from the database, they are not known. They are not 0. */
-const MonthSummary = ({ month, statistics, count, isKnown, loading, onPickMonth }) => {
+const amount = { fontFamily: DISPLAY, lineHeight: 1.2, overflowWrap: 'anywhere' };
+
+const Column = ({ label, value, note, color }) => (
+  <Box sx={{ flex: 1, minWidth: 0, px: 2, py: 1.75 }}>
+    <Typography variant="body2" color="text.secondary">{label}</Typography>
+    <Typography sx={{ ...amount, fontSize: { xs: '1.375rem', sm: '1.625rem' }, color }}>{value}</Typography>
+    <Typography variant="caption" component="div" color="text.secondary">{note}</Typography>
+  </Box>
+);
+
+/** What was spent on each day, as small gold bars. The words are in the report; this is for a glance. */
+const DayBars = ({ days }) => {
+  const most = Math.max(...days);
+  if (!(most > 0)) return null;
+  return (
+    <Box aria-hidden sx={{ display: 'flex', alignItems: 'flex-end', gap: '2px', height: 34, mx: 5, mb: 1, borderBottom: '1px solid rgba(237, 190, 88, 0.55)' }}>
+      {days.map((spent, i) => (
+        // The root keeps ordinary days apart when one day has the rent.
+        <Box key={i} style={{ height: spent > 0 ? `${Math.max(10, Math.sqrt(spent / most) * 100)}%` : 2 }} sx={{ flex: 1, borderRadius: '2px 2px 0 0', transformOrigin: 'bottom', animation: `grow-up 480ms ${EASE}`, bgcolor: 'rgba(255, 233, 190, 0.35)', '&[style*="%"]': { bgcolor: FOIL } }} />
+      ))}
+    </Box>
+  );
+};
+
+/** Where the month's money went: one bar, and the largest parts by name. */
+const Split = ({ parts }) => {
+  const total = parts.reduce((sum, part) => sum + part.amount, 0);
+  if (!(total > 0)) return null;
+  const shown = parts.length > 5 ? parts.slice(0, 4) : parts;
+  const rest = total - shown.reduce((sum, part) => sum + part.amount, 0);
+  const all = rest > 0.005 ? [...shown, { name: 'The rest', amount: rest }] : shown;
+  return (
+    <Box sx={{ px: 2, pt: 1.5, pb: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+      <Box aria-hidden sx={{ display: 'flex', gap: '2px', height: 12, borderRadius: '6px', overflow: 'hidden', transformOrigin: 'left', animation: `grow-right 560ms ${EASE}` }}>
+        {all.map(({ name, amount: part }) => <Box key={name} style={{ flexGrow: part, flexBasis: 0, minWidth: 3, background: categoryColor(name) }} />)}
+      </Box>
+      <Box component="ul" aria-label="Where the money went" sx={{ listStyle: 'none', m: 0, mt: 1.25, p: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(132px, 1fr))', columnGap: 2, rowGap: 0.75 }}>
+        {all.map(({ name, amount: part }) => (
+          <Box component="li" key={name} sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, fontSize: '0.875rem', lineHeight: 1.35 }}>
+            <Box aria-hidden style={{ background: categoryColor(name) }} sx={{ width: 10, height: 10, borderRadius: '3px', flex: 'none' }} />
+            <Box component="span" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text.secondary' }}>{name}</Box>
+            <Box component="span" sx={{ fontWeight: 600 }}>{Math.max(1, Math.round((part / total) * 100))}%</Box>
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  );
+};
+
+/**
+ * The month's totals: the cover of the book, and its open page below.
+ * Until the month is there, from this phone or from the database, they are not known. They are not 0.
+ */
+const MonthSummary = ({ month, statistics, days, parts, count, isKnown, loading, onPickMonth, onStep }) => {
   const note = (text) => (isKnown ? text : (loading && 'Loading') || '\u00a0');
-  const rupees = (value) => (isKnown ? `₹${value.toLocaleString('en-IN')}` : '–');
+  const rupees = (value) => (isKnown ? `${value < 0 ? '-' : ''}₹${Math.abs(value).toLocaleString('en-IN')}` : '–');
+  const { income, expenses, savings, savingsRate, activeDays, avgDailyExpense } = statistics;
+  const arrow = { color: 'inherit', width: 48, height: 48 };
 
   return (
-    <Card sx={{ height: '100%', overflow: 'hidden', boxShadow: 3 }}>
-      <Box sx={{ 
-        background: 'linear-gradient(135deg, #1f2937 0%, #111827 100%)',
-        color: 'white',
-        p: 2,
-        borderBottom: '1px solid rgba(255,255,255,0.1)'
-      }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <InsightsIcon sx={{ fontSize: 24, mr: 1, display: { xs: 'none', sm: 'block' } }} />
-            <Typography variant="h6" sx={{ fontWeight: 'bold', letterSpacing: '0.5px', fontSize: { xs: '0.875rem', sm: '1.25rem' }, lineHeight: 1.3 }}>
-              FINANCIAL SUMMARY
-            </Typography>
-          </Box>
-          <Box
-            onClick={onPickMonth}
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1,
-              opacity: 0.8,
-              fontSize: '0.8rem',
-              fontFamily: 'monospace',
-              cursor: 'pointer',
-              backgroundColor: 'rgba(255,255,255,0.1)',
-              borderRadius: 2,
-              px: { xs: 1, sm: 1.5 },
-              py: 0.5,
-              transition: 'all 0.3s ease',
-              border: '1px solid rgba(255,255,255,0.2)',
-              '&:hover': {
-                opacity: 1,
-                backgroundColor: 'rgba(255,255,255,0.2)',
-                transform: 'translateY(-1px)',
-                boxShadow: '0 4px 12px rgba(255,255,255,0.1)',
-                borderColor: 'rgba(255,255,255,0.4)'
-              },
-              '&:active': {
-                transform: 'translateY(0)',
-                boxShadow: 'none'
-              }
-            }}
-          >
-            <CalendarIcon sx={{ fontSize: 16, opacity: 0.8 }} />
-            <Typography noWrap sx={{ fontWeight: 'bold', fontSize: { xs: '0.875rem', sm: '1rem' } }}>
-              {format(month, 'MMM yyyy').toUpperCase()}
-            </Typography>
-            <Box
-              component="span"
-              sx={{
-                width: 6,
-                height: 6,
-                borderRadius: '50%',
-                backgroundColor: 'rgba(255,255,255,0.6)',
-                ml: 0.5,
-                animation: 'pulse 2s infinite'
-              }}
-            />
-          </Box>
+    <Cover component="section" aria-label="This month" sx={{ mb: 0 }} cover={(
+      <Box sx={{ textAlign: 'center' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 0.5, pt: 0.5 }}>
+          <IconButton onClick={() => onStep(-1)} aria-label="Month before" sx={arrow}><BackIcon /></IconButton>
+          <ButtonBase onClick={onPickMonth} aria-label={`${format(month, 'MMM yyyy').toUpperCase()}, choose a month`} sx={{ px: 1.5, height: 44, borderRadius: 4, gap: 0.5, fontSize: '1.0625rem', fontWeight: 600 }}>
+            {format(month, 'MMMM yyyy')}
+            <PickIcon fontSize="small" />
+          </ButtonBase>
+          <IconButton onClick={() => onStep(1)} aria-label="Next month" sx={arrow}><NextIcon /></IconButton>
         </Box>
+        <Box key={format(month, 'yyyy-MM')} sx={{ px: 2, pt: 0.5, pb: 1.5, animation: `settle 280ms ${EASE}` }}>
+          <div><Typography variant="body2" sx={{ color: ON_CLOTH }}>Total Expense</Typography></div>
+          <Typography sx={{ ...amount, ...foil, fontSize: { xs: '3rem', sm: '3.5rem' } }}>{rupees(expenses)}</Typography>
+          <Typography variant="body2" sx={{ color: ON_CLOTH }}>
+            {note(`${activeDays} active ${activeDays === 1 ? 'day' : 'days'}, ${rupees(Math.round(avgDailyExpense))} a day`)}
+          </Typography>
+        </Box>
+        <DayBars days={days} />
       </Box>
-
-      <Box sx={{ p: 2 }}>
-        <Grid container spacing={2}>
-          {/* Total Income */}
-          <Grid item xs={6}>
-            <Box sx={{ 
-              p: 2, 
-              borderRadius: 4, 
-              backgroundColor: 'rgba(34, 197, 94, 0.08)',
-              border: '1px solid rgba(34, 197, 94, 0.2)',
-              minHeight: 90,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              transition: 'all 0.2s ease',
-              '&:hover': {
-                backgroundColor: 'rgba(34, 197, 94, 0.12)',
-                transform: 'translateY(-2px)',
-                boxShadow: '0 4px 12px rgba(34, 197, 94, 0.15)'
-              }
-            }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography variant="caption" color="success.main" sx={{ fontWeight: 'bold', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  Total Income
-                </Typography>
-                <TrendingUpIcon color="success" sx={{ fontSize: 16 }} />
-              </Box>
-              <Typography 
-                variant="h5" 
-                color="success.main" 
-                sx={{ 
-                  fontWeight: 'bold',
-                  fontSize: { xs: '0.9rem', sm: '1.2rem' },
-                  overflow: 'visible',
-                  textOverflow: 'clip',
-                  whiteSpace: 'normal',
-                  fontFamily: 'monospace',
-                  lineHeight: 1.1,
-                  minHeight: { xs: '20px', sm: '26px' },
-                  wordBreak: 'break-word',
-                  textAlign: 'right',
-                  width: '100%'
-                }}
-              >
-                {rupees(statistics.income)}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {note(`${count} transactions`)}
-              </Typography>
-            </Box>
-          </Grid>
-
-          {/* Total Expenditure */}
-          <Grid item xs={6}>
-            <Box sx={{ 
-              p: 2, 
-              borderRadius: 4, 
-              backgroundColor: 'rgba(239, 68, 68, 0.08)',
-              border: '1px solid rgba(239, 68, 68, 0.2)',
-              minHeight: 90,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              transition: 'all 0.2s ease',
-              '&:hover': {
-                backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                transform: 'translateY(-2px)',
-                boxShadow: '0 4px 12px rgba(239, 68, 68, 0.15)'
-              }
-            }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography variant="caption" color="error.main" sx={{ fontWeight: 'bold', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  Total Expense
-                </Typography>
-                <TrendingDownIcon color="error" sx={{ fontSize: 16 }} />
-              </Box>
-              <Typography 
-                variant="h5" 
-                color="error.main" 
-                sx={{ 
-                  fontWeight: 'bold',
-                  fontSize: { xs: '0.9rem', sm: '1.2rem' },
-                  overflow: 'visible',
-                  textOverflow: 'clip',
-                  whiteSpace: 'normal',
-                  fontFamily: 'monospace',
-                  lineHeight: 1.1,
-                  minHeight: { xs: '20px', sm: '26px' },
-                  wordBreak: 'break-word',
-                  textAlign: 'right',
-                  width: '100%'
-                }}
-              >
-                {rupees(statistics.expenses)}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {note(`${statistics.activeDays} active days`)}
-              </Typography>
-            </Box>
-          </Grid>
-
-          {/* Average Expenditure */}
-          <Grid item xs={6}>
-            <Box sx={{ 
-              p: 2, 
-              borderRadius: 4, 
-              backgroundColor: 'rgba(245, 158, 11, 0.08)',
-              border: '1px solid rgba(245, 158, 11, 0.2)',
-              minHeight: 90,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              transition: 'all 0.2s ease',
-              '&:hover': {
-                backgroundColor: 'rgba(245, 158, 11, 0.12)',
-                transform: 'translateY(-2px)',
-                boxShadow: '0 4px 12px rgba(245, 158, 11, 0.15)'
-              }
-            }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography variant="caption" color="warning.main" sx={{ fontWeight: 'bold', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  Avg Daily Expense
-                </Typography>
-                <TrendingDownIcon color="warning" sx={{ fontSize: 16 }} />
-              </Box>
-              <Typography 
-                variant="h5" 
-                color="warning.main" 
-                sx={{ 
-                  fontWeight: 'bold',
-                  fontSize: { xs: '0.9rem', sm: '1.2rem' },
-                  overflow: 'visible',
-                  textOverflow: 'clip',
-                  whiteSpace: 'normal',
-                  fontFamily: 'monospace',
-                  lineHeight: 1.1,
-                  minHeight: { xs: '20px', sm: '26px' },
-                  wordBreak: 'break-word',
-                  textAlign: 'right',
-                  width: '100%'
-                }}
-              >
-                {rupees(Math.round(statistics.avgDailyExpense))}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                Per day
-              </Typography>
-            </Box>
-          </Grid>
-
-          {/* Remaining Balance */}
-          <Grid item xs={6}>
-            <Box sx={{ 
-              p: 2, 
-              borderRadius: 4, 
-              backgroundColor: statistics.savings >= 0 ? 'rgba(34, 197, 94, 0.08)' : 'rgba(239, 68, 68, 0.08)',
-              border: `1px solid ${statistics.savings >= 0 ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
-              minHeight: 90,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              transition: 'all 0.2s ease',
-              '&:hover': {
-                backgroundColor: statistics.savings >= 0 ? 'rgba(34, 197, 94, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                transform: 'translateY(-2px)',
-                boxShadow: statistics.savings >= 0 ? '0 4px 12px rgba(34, 197, 94, 0.15)' : '0 4px 12px rgba(239, 68, 68, 0.15)'
-              }
-            }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Typography variant="caption" color={statistics.savings >= 0 ? 'success.main' : 'error.main'} sx={{ fontWeight: 'bold', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                  Remaining Balance
-                </Typography>
-                <EqualizerIcon color={statistics.savings >= 0 ? 'success' : 'error'} sx={{ fontSize: 16 }} />
-              </Box>
-              <Typography 
-                variant="h5" 
-                color={statistics.savings >= 0 ? 'success.main' : 'error.main'} 
-                sx={{ 
-                  fontWeight: 'bold',
-                  fontSize: { xs: '0.9rem', sm: '1.2rem' },
-                  overflow: 'visible',
-                  textOverflow: 'clip',
-                  whiteSpace: 'normal',
-                  fontFamily: 'monospace',
-                  lineHeight: 1.1,
-                  minHeight: { xs: '20px', sm: '26px' },
-                  wordBreak: 'break-word',
-                  textAlign: 'right',
-                  width: '100%'
-                }}
-              >
-                {rupees(statistics.savings)}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', opacity: 0.8 }}>
-                {note(`${statistics.savings >= 0 ? 'Surplus' : 'Deficit'} • ${statistics.savingsRate.toFixed(1)}% rate`)}
-              </Typography>
-            </Box>
-          </Grid>
-        </Grid>
+    )}
+    >
+      <Box sx={{ display: 'flex', backgroundImage: fold('50%') }}>
+        <Column label="Total Income" value={rupees(income)} note={note(`${count} ${count === 1 ? 'transaction' : 'transactions'}`)} color="success.main" />
+        <Column
+          label="Remaining Balance"
+          value={rupees(savings)}
+          note={note(`${savings >= 0 ? 'Surplus' : 'Deficit'}, ${savingsRate.toFixed(1)}% rate`)}
+          color={isKnown && savings < 0 ? 'primary.main' : 'text.primary'}
+        />
       </Box>
-    </Card>
+      {isKnown && <Split parts={parts} />}
+    </Cover>
   );
 };
 

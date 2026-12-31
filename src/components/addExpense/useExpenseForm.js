@@ -11,7 +11,7 @@ import { blurActive, haptic } from './touch';
 const incomeCategories = ['Salary', 'Others'];
 
 /** Everything the add expense form remembers and does. The other files in this folder only show it. */
-const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onCustomSubcategoryAdded, currentUser }) => {
+const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, day, onCustomSubcategoryAdded, currentUser }) => {
   const [transactionType, setTransactionType] = useState('expense');
   const [category, setCategory] = useState('');
   const [subCategory, setSubCategory] = useState('');
@@ -99,13 +99,13 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
         setSubCategory('');
         setAmount('');
         setDescription('');
-        setDate(getDefaultDateForMonth(selectedMonth));
+        setDate(day || getDefaultDateForMonth(selectedMonth));
         setErrors({});
         setPickerStep('categories');
         pendingRawSubCategoryRef.current = null;
       }
     }
-  }, [open, initialData, selectedMonth]);
+  }, [open, initialData, selectedMonth, day]);
 
   // Fetch custom subcategories when category changes
   useEffect(() => {

@@ -1,10 +1,12 @@
 import React, { Suspense } from 'react';
-import { Box, Typography, Button, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions, Chip, IconButton } from '@mui/material';
+import { Box, Typography, Button, Dialog, DialogTitle, DialogContent, DialogActions, IconButton } from '@mui/material';
 import {
   Share as ShareIcon,
   Close as CloseIcon,
 } from '@mui/icons-material';
 import { format } from 'date-fns';
+import Loader from '../Loader';
+import { DISPLAY, ON_CLOTH, PAPER, cloth, stitchedEdge } from '../../khata';
 import lazyPage, { loadOrReload } from '../../utils/lazyPage';
 
 // The chart library is large, and not needed for the first screen.
@@ -30,12 +32,10 @@ const MonthChartDialog = ({ open, month, chart, statistics, isMobile, onClose, o
       tempContainer.style.top = '0';
       tempContainer.style.left = '0';
       tempContainer.style.zIndex = '-9999';
-      tempContainer.style.width = '800px';
-      tempContainer.style.height = '500px';
-      tempContainer.style.backgroundColor = 'white';
-      tempContainer.style.padding = '20px';
+      tempContainer.style.width = `${graphContainer.offsetWidth}px`;
+      tempContainer.style.backgroundColor = PAPER;
       tempContainer.style.boxSizing = 'border-box';
-      tempContainer.style.fontFamily = 'Arial, sans-serif';
+      tempContainer.style.fontFamily = 'Anek, sans-serif';
       
       // Clone the graph container
       const graphClone = graphContainer.cloneNode(true);
@@ -48,7 +48,7 @@ const MonthChartDialog = ({ open, month, chart, statistics, isMobile, onClose, o
       // Capture the graph as an image
       const { default: html2canvas } = await loadOrReload(() => import('html2canvas'));
       const canvas = await html2canvas(tempContainer, {
-        backgroundColor: 'white',
+        backgroundColor: PAPER,
         scale: 2, // Higher resolution
         useCORS: true,
         allowTaint: true
@@ -115,7 +115,6 @@ const MonthChartDialog = ({ open, month, chart, statistics, isMobile, onClose, o
       fullWidth
       PaperProps={{
         sx: {
-          borderRadius: 3,
           overflow: 'hidden',
           maxWidth: isMobile ? '95vw' : '900px',
           maxHeight: isMobile ? '90vh' : '80vh'
@@ -129,130 +128,39 @@ const MonthChartDialog = ({ open, month, chart, statistics, isMobile, onClose, o
         },
       }}
     >
-      <DialogTitle sx={{ 
-        display: 'flex', 
-        justifyContent: 'space-between', 
-        alignItems: 'center',
-        pb: 1,
-        bgcolor: 'primary.main',
-        color: 'white'
-      }}>
+      <DialogTitle component="div" sx={{ ...cloth, position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: '38px', '&::after': stitchedEdge() }}>
         <Box>
-          <Typography variant="h6" sx={{ fontWeight: 'bold', fontSize: isMobile ? '16px' : '18px' }}>
-            Expenditure Analysis
-          </Typography>
-          <Typography variant="body2" sx={{ opacity: 0.9, fontSize: isMobile ? '11px' : '12px' }}>
-            {format(month, 'MMMM yyyy')}
-          </Typography>
+          <Typography variant="h6" component="h2" sx={{ lineHeight: 1.25 }}>Expenditure Analysis</Typography>
+          <Typography variant="body2" sx={{ color: ON_CLOTH }}>{format(month, 'MMMM yyyy')}</Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-          <IconButton 
-            onClick={onClose} 
-            sx={{ color: 'white' }}
-            size="small"
-          >
-            <CloseIcon />
-          </IconButton>
-        </Box>
+        <IconButton onClick={onClose} color="inherit" aria-label="Close" edge="end"><CloseIcon /></IconButton>
       </DialogTitle>
 
-      <DialogContent sx={{ p: isMobile ? 2 : 3, bgcolor: 'background.paper' }}>
-        {/* Professional Recharts Graph */}
-        <Box sx={{ 
-          height: isMobile ? 300 : 400, 
-          width: '100%',
-          mb: 2
-        }}>
-          <Suspense fallback={<Box sx={{ height: '100%', display: 'grid', placeItems: 'center' }}><CircularProgress /></Box>}>
+      <DialogContent sx={{ p: isMobile ? 2 : 3 }}>
+        <Box sx={{ height: isMobile ? 280 : 380, width: '100%', mt: 2, mb: 2 }}>
+          <Suspense fallback={<Box sx={{ height: '100%', display: 'grid', placeItems: 'center' }}><Loader /></Box>}>
             <ExpenditureChart data={chart} isMobile={isMobile} />
           </Suspense>
         </Box>
-
-        {/* Graph Stats */}
-        <Box sx={{ 
-          display: 'flex', 
-          justifyContent: 'space-between', 
-          alignItems: 'center', 
-          mt: 1,
-          pt: 1,
-          borderTop: '1px solid',
-          borderColor: 'divider',
-          flexWrap: 'wrap',
-          gap: 1
-        }}>
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            <Chip 
-              label={`Max: ₹${Math.round(statistics.maxDailyExpense).toLocaleString('en-IN')}`}
-              variant="outlined"
-              size="small"
-              color="error"
-              sx={{ fontSize: isMobile ? '10px' : '11px' }}
-            />
-            <Chip 
-              label={`Avg: ₹${Math.round(statistics.avgDailyExpense).toLocaleString('en-IN')}`}
-              variant="outlined"
-              size="small"
-              color="warning"
-              sx={{ fontSize: isMobile ? '10px' : '11px' }}
-            />
-            <Chip 
-              label={`Days: ${statistics.activeDays}`}
-              variant="outlined"
-              size="small"
-              color="info"
-              sx={{ fontSize: isMobile ? '10px' : '11px' }}
-            />
-            <Chip 
-              label={`Total: ₹${Math.round(statistics.expenses).toLocaleString('en-IN')}`}
-              variant="outlined"
-              size="small"
-              color="primary"
-              sx={{ fontSize: isMobile ? '10px' : '11px' }}
-            />
-          </Box>
-          <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: isMobile ? '10px' : '12px' }}>
-            Click points to view day details
-          </Typography>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', columnGap: 3, borderTop: '2px solid', borderColor: 'primary.main' }}>
+          {[
+            ['Total', `₹${Math.round(statistics.expenses).toLocaleString('en-IN')}`],
+            ['Highest day', `₹${Math.round(statistics.maxDailyExpense).toLocaleString('en-IN')}`],
+            ['Average day', `₹${Math.round(statistics.avgDailyExpense).toLocaleString('en-IN')}`],
+            ['Active days', statistics.activeDays],
+          ].map(([name, value]) => (
+            <Box key={name} sx={{ py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
+              <Typography variant="body2" color="text.secondary">{name}</Typography>
+              <Typography sx={{ fontFamily: DISPLAY, fontSize: '1.25rem', lineHeight: 1.3 }}>{value}</Typography>
+            </Box>
+          ))}
         </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Tap a point for that day.</Typography>
       </DialogContent>
 
-      {/* Graph Modal Actions */}
-      <DialogActions sx={{ 
-        p: isMobile ? 2 : 3, 
-        bgcolor: 'background.paper',
-        justifyContent: 'space-between',
-        borderTop: '1px solid',
-        borderColor: 'divider'
-      }}>
-        <Button 
-          onClick={onClose} 
-          color="inherit"
-          sx={{ 
-            textTransform: 'none',
-            fontSize: isMobile ? '12px' : '14px',
-            fontWeight: 600
-          }}
-        >
-          Close
-        </Button>
-        <Button 
-          onClick={handleGraphShare} 
-          variant="contained" 
-          startIcon={<ShareIcon />}
-          sx={{ 
-            textTransform: 'none',
-            fontSize: isMobile ? '12px' : '14px',
-            fontWeight: 600,
-            bgcolor: '#1976d2',
-            '&:hover': {
-              bgcolor: '#1565c0'
-            },
-            px: isMobile ? 2 : 3,
-            py: isMobile ? 1 : 1.25
-          }}
-        >
-          {isMobile ? '📱 Share Image' : 'Share Image'}
-        </Button>
+      <DialogActions sx={{ p: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+        <Button onClick={onClose} sx={{ minHeight: 44, px: 2 }}>Close</Button>
+        <Button onClick={handleGraphShare} variant="contained" startIcon={<ShareIcon />} sx={{ minHeight: 44, px: 3 }}>Share Image</Button>
       </DialogActions>
     </Dialog>
   );

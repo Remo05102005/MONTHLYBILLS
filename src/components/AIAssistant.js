@@ -15,6 +15,8 @@ import AssistantEdit, { editsOf } from './AssistantEdit';
 import AssistantText from './AssistantText';
 import AttachButton, { Attachment, AttachmentPreview } from './AttachButton';
 import { LiveSteps, PastSteps, withStep } from './AssistantSteps';
+import Munim from './Munim';
+import { DISPLAY, GROUND, ON_CLOTH, flourish, table, cloth, page as paper, stitchedEdge } from '../khata';
 import runAgent from '../ai/agent';
 import callModel from '../ai/callModel';
 import makeTools from '../ai/tools';
@@ -36,22 +38,23 @@ const dateText = (value) => {
 const Bubble = ({ message }) => {
   const mine = message.type === 'user';
   return (
-    <Box sx={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start', mb: 1.5 }}>
+    <Box sx={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start', gap: 1, mb: 1.75 }}>
+      {!mine && <Munim size={32} sx={{ mt: 0.25 }} />}
       <Paper
         elevation={0}
         role={message.failed && !mine ? 'alert' : undefined}
         sx={{
           px: 1.75,
           py: 1.25,
-          maxWidth: mine ? '85%' : '94%',
-          borderRadius: 3,
-          boxShadow: 'none',
-          bgcolor: mine ? 'primary.main' : 'action.hover',
-          color: mine ? 'primary.contrastText' : message.failed ? 'error.main' : 'text.primary',
+          minWidth: 0,
+          maxWidth: mine ? '85%' : 'calc(100% - 40px)',
+          // His words are on paper, yours on a slip of cloth.
+          ...(mine ? { borderRadius: '10px 10px 2px 10px', ...cloth, boxShadow: '0 6px 14px -8px rgba(80, 20, 16, 0.6)' }
+            : { ...paper, backgroundImage: 'none', borderRadius: '2px 10px 10px 10px', color: message.failed ? 'error.main' : 'text.primary' }),
         }}
       >
         {message.file && <Box sx={{ mb: 1 }}><Attachment file={message.file} sx={{ maxWidth: '100%', maxHeight: 200 }} /></Box>}
-        <Typography variant="body2" component="div" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.55 }}>
+        <Typography component="div" sx={{ fontSize: '0.9375rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.55 }}>
           {mine ? message.content : <AssistantText text={message.content} fresh={message.fresh} />}
         </Typography>
       </Paper>
@@ -85,8 +88,8 @@ const ConfirmCard = ({ change, onAnswer, onReject }) => {
   };
 
   return (
-    <Paper variant="outlined" sx={{ p: 2, mb: 1.5, borderRadius: 3, maxWidth: 420 }} role="group" aria-label={change.title}>
-      <Typography variant="subtitle2" sx={{ mb: 1 }}>
+    <Paper elevation={0} sx={{ ...paper, p: 2, mb: 1.5, maxWidth: 420, borderTop: '4px double', borderTopColor: 'primary.main' }} role="group" aria-label={change.title}>
+      <Typography variant="h6" component="h3" sx={{ mb: 1, fontSize: '1.125rem' }}>
         {change.title}{position?.of > 1 && ` (${position.number} of ${position.of})`}
       </Typography>
       {values && <AssistantEdit fields={fields} values={values} onChange={setValues} disabled={checking} />}
@@ -354,9 +357,13 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
         maxWidth="sm"
         PaperProps={{ sx: { height: fullScreen ? '100%' : '80vh' } }}
       >
-        <DialogTitle component="div" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, py: 1, px: 1.5, pt: 'max(8px, env(safe-area-inset-top))' }}>
+        <DialogTitle component="div" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, position: 'relative', pb: '32px', px: 1, pt: 'max(8px, env(safe-area-inset-top))', ...cloth, '&::after': stitchedEdge(), '& .MuiIconButton-root': { color: 'inherit' }, '& .MuiIconButton-root.Mui-disabled': { color: 'inherit', opacity: 0.45 } }}>
           {showHistory && <IconButton onClick={() => setShowHistory(false)} aria-label="Back to the chat"><BackIcon /></IconButton>}
-          <Typography component="h2" variant="h6" sx={{ flex: 1, pl: showHistory ? 0 : 1 }}>{showHistory ? 'Past chats' : 'Subbarao'}</Typography>
+          {!showHistory && <Munim size={42} sx={{ ml: 0.5, mr: 1 }} />}
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography component="h2" variant="h6" sx={{ lineHeight: 1.2 }}>{showHistory ? 'Past chats' : 'Subbarao'}</Typography>
+            {!showHistory && <Typography variant="body2" noWrap sx={{ color: ON_CLOTH }}>{busy ? 'Looking through your book' : 'Keeper of your book'}</Typography>}
+          </Box>
           {!showHistory && (
             <>
               <Tooltip title="New chat"><span>
@@ -370,13 +377,14 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
           <IconButton onClick={onClose} aria-label="Close"><CloseIcon /></IconButton>
         </DialogTitle>
 
-        <DialogContent dividers sx={{ p: 2 }}>
+        <DialogContent sx={{ '&&': { p: 2 }, bgcolor: GROUND, backgroundImage: table }}>
           {showHistory ? (<>
             {sessions.length > 0 && (
-              <List disablePadding>
+              <List disablePadding sx={{ ...paper, mb: 1 }}>
                 {sessions.map((s) => (
                   <ListItem
                     key={s.id}
+                    divider
                     disablePadding
                     secondaryAction={<IconButton edge="end" onClick={() => setToDelete(s)} aria-label={`Delete the chat ${s.title}`}><DeleteIcon /></IconButton>}
                   >
@@ -394,14 +402,15 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
           </>) : (
             <>
               {!messages.length && (
-                <Box sx={{ textAlign: 'center', py: 4 }}>
-                  <Typography variant="h6" gutterBottom>Namaste! 👋</Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                <Box sx={{ ...paper, textAlign: 'center', px: 2, pt: 3, pb: 2.5, maxWidth: 440, mx: 'auto' }}>
+                  <Munim size={104} sx={{ mx: 'auto', mb: 1.5 }} />
+                  <Typography component="p" sx={{ fontFamily: DISPLAY, fontSize: '2rem', lineHeight: 1.2, mb: 1, display: 'flex', alignItems: 'center', '&::before': { ...flourish, table, ml: 0, mr: 1.5, transform: 'scaleX(-1)' }, '&::after': flourish }}>Namaste!</Typography>
+                  <Typography color="text.secondary" sx={{ mb: 3 }}>
                     Ask about your money, tell me what to add, or send a photo or file of a bill.
                   </Typography>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, maxWidth: 340, mx: 'auto' }}>
                     {EXAMPLES.map((example) => (
-                      <Button key={example} variant="outlined" onClick={() => ask(example)}>{example}</Button>
+                      <Button key={example} variant="outlined" sx={{ minHeight: 48, fontWeight: 500, color: 'text.primary' }} onClick={() => ask(example)}>{example}</Button>
                     ))}
                   </Box>
                 </Box>
@@ -431,7 +440,7 @@ const SubbaraoChat = ({ selectedMonth, isOpen, onClose }) => {
           <Box
             component="form"
             onSubmit={(e) => { e.preventDefault(); send(); }}
-            sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: 1.5, pb: 'max(12px, env(safe-area-inset-bottom))' }}
+            sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: 1.5, borderTop: '1px solid', borderColor: 'divider', pb: 'max(12px, env(safe-area-inset-bottom))' }}
           >
             <AttachButton
               disabled={busy}

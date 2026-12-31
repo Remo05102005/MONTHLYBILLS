@@ -1,5 +1,7 @@
 import React, { memo, useState } from 'react';
 import { Box, Typography, Select, MenuItem, FormControl, InputLabel } from '@mui/material';
+import Heading from '../Heading';
+import { page } from '../../khata';
 import { spentByCategory } from '../../core/monthView';
 import { amountOf, isExpense, isIncome } from '../../utils/monthReport';
 
@@ -13,16 +15,16 @@ const MonthInsights = ({ transactions }) => {
         const categoryExpenses = spentByCategory(transactions);
         
         return (
-          <Box sx={{ mt: 2 }}>
+          <Box sx={{ ...page, mt: 1.25, p: 2 }}>
             <Typography variant="h6" gutterBottom>Expense Category Analysis</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               Detailed breakdown of expenses by category and subcategory
             </Typography>
             {categoryExpenses
               .map(([category, amount]) => (
-                <Box key={category} sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, p: 1, borderRadius: 1, backgroundColor: 'action.hover' }}>
-                  <Typography variant="body2">{category}</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 'medium' }}>₹{amount.toLocaleString('en-IN')}</Typography>
+                <Box key={category} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+                  <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{category}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, flex: 'none' }}>₹{amount.toLocaleString('en-IN')}</Typography>
                 </Box>
               ))}
           </Box>
@@ -32,15 +34,15 @@ const MonthInsights = ({ transactions }) => {
         const topCategories = spentByCategory(transactions).slice(0, 3);
 
         return (
-          <Box sx={{ mt: 2 }}>
+          <Box sx={{ ...page, mt: 1.25, p: 2 }}>
             <Typography variant="h6" gutterBottom>Top Expense Categories</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               Categories with highest expenditure for targeted cost optimization
             </Typography>
             {topCategories.map(([category, amount], index) => (
-              <Box key={category} sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, p: 1, borderRadius: 1, backgroundColor: 'action.hover' }}>
-                <Typography variant="body2">{index + 1}. {category}</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 'medium' }}>₹{amount.toLocaleString('en-IN')}</Typography>
+              <Box key={category} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+                <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{index + 1}. {category}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, flex: 'none' }}>₹{amount.toLocaleString('en-IN')}</Typography>
               </Box>
             ))}
           </Box>
@@ -59,12 +61,19 @@ const MonthInsights = ({ transactions }) => {
           : (totalExpenses > 0 ? -100 : 0);
 
         return (
-          <Box sx={{ mt: 2 }}>
+          <Box sx={{ ...page, mt: 1.25, p: 2 }}>
             <Typography variant="h6" gutterBottom>Savings Analysis</Typography>
-            <Typography>Savings Rate: {savingsRate.toFixed(2)}%</Typography>
-            <Typography>Total Savings: ₹{savings.toLocaleString('en-IN')}</Typography>
-            <Typography>Income: ₹{totalIncome.toLocaleString('en-IN')}</Typography>
-            <Typography>Expenses: ₹{totalExpenses.toLocaleString('en-IN')}</Typography>
+            {[
+              ['Income', `₹${totalIncome.toLocaleString('en-IN')}`],
+              ['Expenses', `₹${totalExpenses.toLocaleString('en-IN')}`],
+              ['Total Savings', `₹${savings.toLocaleString('en-IN')}`],
+              ['Savings Rate', `${savingsRate.toFixed(2)}%`],
+            ].map(([name, value]) => (
+              <Box key={name} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+                <Typography variant="body2">{name}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{value}</Typography>
+              </Box>
+            ))}
           </Box>
         );
 
@@ -75,19 +84,13 @@ const MonthInsights = ({ transactions }) => {
 
   return (
     <Box sx={{ mt: 4 }}>
-      <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
-        Professional Financial Analysis
-      </Typography>
+      <Heading>A closer look</Heading>
       <FormControl fullWidth>
         <InputLabel>Select Insight Type</InputLabel>
         <Select
           value={selectedInsight}
           label="Select Insight Type"
           onChange={(e) => setSelectedInsight(e.target.value)}
-          sx={{
-            borderRadius: 2,
-            backgroundColor: 'background.paper',
-          }}
         >
           <MenuItem value="category-breakdown">Expense Category Analysis</MenuItem>
           <MenuItem value="top-categories">Top Expense Categories</MenuItem>

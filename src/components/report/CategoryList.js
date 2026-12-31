@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { format } from 'date-fns';
 import { Box, ButtonBase, Collapse, SvgIcon, Typography } from '@mui/material';
 import ExpandIcon from '@mui/icons-material/ExpandMore';
+import { SPENT } from '../../khata';
 import { categoryHue, categoryIcons } from '../categoryVisuals';
 import { entryName, goneText, itemText, rupees } from '../../utils/monthReport';
 
@@ -42,7 +43,7 @@ function Item({ item, largest, previousName }) {
             <Typography sx={{ fontWeight: 600, flex: 'none' }}>{rupees(item.amount)}</Typography>
           </Box>
           <Box aria-hidden sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover', my: 0.75 }}>
-            <Box sx={{ height: 6, minWidth: 6, borderRadius: 3, bgcolor: 'primary.main', width: `${largest > 0 ? Math.max(0, (item.amount / largest) * 100) : 0}%` }} />
+            <Box sx={{ height: 6, minWidth: 6, borderRadius: 3, bgcolor: SPENT, width: `${largest > 0 ? Math.max(0, (item.amount / largest) * 100) : 0}%` }} />
           </Box>
           <Typography variant="body2" color="text.secondary">{itemText(item, previousName)}</Typography>
           {item.parts.length > 0 && (

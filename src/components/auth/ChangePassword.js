@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, Paper, Typography } from '@mui/material';
+import { Alert, Box, Button, Typography } from '@mui/material';
 import { updatePassword, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import { auth } from '../../firebase/config';
 import { authMessage, isWrongPassword } from '../../utils/authErrors';
+import { foil } from '../../khata';
+import Cover from '../Cover';
+import { Lock } from '../Pictures';
 import { PasswordField, SubmitButton } from './AuthPage';
 
 export default function ChangePassword() {
@@ -34,8 +37,14 @@ export default function ChangePassword() {
   const toProfile = (label) => <Button fullWidth sx={{ mt: 1 }} onClick={() => navigate('/profile')}>{label}</Button>;
 
   return (
-    <Paper sx={{ maxWidth: 440, mx: 'auto', px: { xs: 2.5, sm: 4 }, py: 3, borderRadius: 4 }}>
-      <Typography component="h1" variant="h5" align="center">Change password</Typography>
+    <Cover sx={{ maxWidth: 440, mx: 'auto' }} cover={(
+      <Box sx={{ display: 'grid', justifyItems: 'center', gap: 0.5, pt: 2.75, pb: 2 }}>
+        <Lock size={56} />
+        <Typography component="h1" variant="h5" sx={foil}>Change password</Typography>
+      </Box>
+    )}
+    >
+      <Box sx={{ px: { xs: 2.5, sm: 4 }, pt: 1, pb: 3 }}>
       {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
       {done ? (
         <>
@@ -50,6 +59,7 @@ export default function ChangePassword() {
           {toProfile('Cancel')}
         </form>
       )}
-    </Paper>
+      </Box>
+    </Cover>
   );
 }

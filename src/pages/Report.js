@@ -1,10 +1,11 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { addMonths, endOfMonth, format, isValid, parse, startOfMonth, subMonths } from 'date-fns';
-import { Alert, Box, Button, CircularProgress, IconButton, Snackbar, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, Snackbar, Typography } from '@mui/material';
 import BackIcon from '@mui/icons-material/ChevronLeft';
 import NextIcon from '@mui/icons-material/ChevronRight';
 import PdfIcon from '@mui/icons-material/PictureAsPdf';
+import Loader from '../components/Loader';
 import CategoryList from '../components/report/CategoryList';
 import { Changes, DayByDay, Diary, Figures, Largest, Months, Pace, Section, Summary } from '../components/report/ReportParts';
 import { useAuth } from '../contexts/AuthContext';
@@ -133,28 +134,32 @@ export default function Report() {
     }
   };
 
+  const arrow = { width: 48, height: 48, color: 'inherit', '&.Mui-disabled': { color: 'inherit', opacity: 0.35 } };
+  const head = (
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 0.5, pt: 0.5 }}>
+      <IconButton onClick={() => go(-1)} aria-label="Month before" sx={arrow}><BackIcon /></IconButton>
+      <Typography component="h1" noWrap sx={{ fontSize: '1.0625rem', fontWeight: 600 }}>{format(month, 'MMMM yyyy')}</Typography>
+      <IconButton onClick={() => go(1)} disabled={month >= startOfMonth(new Date())} aria-label="Next month" sx={arrow}><NextIcon /></IconButton>
+    </Box>
+  );
+
   return (
     <Box sx={{ maxWidth: 640, mx: 'auto' }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-        <IconButton onClick={() => go(-1)} aria-label="Month before" sx={{ width: 48, height: 48 }}><BackIcon /></IconButton>
-        <Typography variant="h5" component="h1" noWrap sx={{ fontSize: { xs: '1.25rem', sm: '1.5rem' } }}>{format(month, 'MMMM yyyy')}</Typography>
-        <IconButton onClick={() => go(1)} disabled={month >= startOfMonth(new Date())} aria-label="Next month" sx={{ width: 48, height: 48 }}><NextIcon /></IconButton>
-      </Box>
+      <Summary report={report?.entries.length ? report : null} head={head} />
 
       {failed && (
         <Alert severity={report ? 'info' : 'error'} sx={{ mb: 2 }} action={<Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} onClick={load}>Try again</Button>}>
           {report ? 'No internet. This is what this phone saw last.' : 'Could not load the report. Check your internet.'}
         </Alert>
       )}
-      {!report && !failed && <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress aria-label="Loading" /></Box>}
+      {!report && !failed && <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><Loader aria-label="Loading" /></Box>}
 
       {report && !report.entries.length && (
         <Typography color="text.secondary" sx={{ textAlign: 'center', py: 6 }}>Nothing recorded this month.</Typography>
       )}
       {report && report.entries.length > 0 && (
         <>
-          <Summary report={report} />
-          <Button fullWidth variant="outlined" onClick={openPdf} disabled={building} startIcon={building ? <CircularProgress size={20} /> : <PdfIcon />} sx={{ minHeight: 48, mb: 2, borderRadius: 3, bgcolor: 'background.paper' }}>
+          <Button fullWidth variant="outlined" onClick={openPdf} disabled={building} startIcon={building ? <Loader size={20} /> : <PdfIcon />} sx={{ minHeight: 48, mb: 2 }}>
             {building ? 'Making the PDF' : 'Share or save as PDF'}
           </Button>
           <Figures report={report} />

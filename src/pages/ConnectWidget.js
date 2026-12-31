@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
+import { Box, Button, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { CheckRounded, PriorityHighRounded, WidgetsRounded } from '@mui/icons-material';
+import Cover from '../components/Cover';
+import { Phone } from '../components/Pictures';
+import Loader from '../components/Loader';
 import { androidAppVersion } from '../utils/androidApp';
 import { useAuth } from '../contexts/AuthContext';
 import { connectWidget, isWidgetConnected, isWidgetToken, withTimeLimit } from '../firebase/widget';
@@ -11,11 +14,9 @@ import { connectWidget, isWidgetConnected, isWidgetToken, withTimeLimit } from '
 const BACK_TO_APP = 'intent://connected#Intent;scheme=aadhayavyaya;package=com.remo.aadhayavyaya.widget;end';
 
 const marks = {
-  ask: [WidgetsRounded, 'primary'],
   connecting: [WidgetsRounded, 'primary'],
   connected: [CheckRounded, 'success'],
   failed: [PriorityHighRounded, 'warning'],
-  nothing: [WidgetsRounded, 'primary'],
 };
 
 const Mark = ({ step }) => {
@@ -29,8 +30,7 @@ const Mark = ({ step }) => {
         bgcolor: alpha(theme.palette[color].main, theme.palette.mode === 'dark' ? 0.22 : 0.12),
       })}
     >
-      <Icon sx={{ fontSize: 36 }} />
-      {step === 'connecting' && <CircularProgress size={72} thickness={2} sx={{ position: 'absolute', inset: 0 }} />}
+      {step === 'connecting' ? <Loader size={72} /> : <Icon sx={{ fontSize: 36 }} />}
     </Box>
   );
 };
@@ -91,7 +91,7 @@ function Connect({ token, fromApp, justSignedIn }) {
   const toExpenses = (label) => <Quiet onClick={() => navigate('/')}>{label}</Quiet>;
 
   if (step === 'loading') {
-    return <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 280 }}><CircularProgress aria-label="Loading" /></Box>;
+    return <Box sx={{ display: 'grid', placeItems: 'center', minHeight: 280 }}><Loader aria-label="Loading" /></Box>;
   }
 
   const title = {
@@ -104,7 +104,7 @@ function Connect({ token, fromApp, justSignedIn }) {
 
   return (
     <>
-      <Mark step={step} />
+      {!['ask', 'nothing'].includes(step) && <Mark step={step} />}
       <Box role="status">
         <Typography variant="h5" component="h1">{title}</Typography>
         {step === 'connecting' && <Text>This takes a few seconds.</Text>}
@@ -169,7 +169,11 @@ export default function ConnectWidget() {
   const { hash, search, state } = useLocation();
   const token = hash.slice(1);
   return (
-    <Paper sx={{ maxWidth: 420, mx: 'auto', mt: { xs: 0, sm: 4 }, px: { xs: 2.5, sm: 4 }, py: 4, borderRadius: 4, textAlign: 'center' }}>
+    <Cover
+      sx={{ maxWidth: 420, mx: 'auto', mt: { xs: 0, sm: 4 }, textAlign: 'center' }}
+      cover={<Box sx={{ display: 'grid', justifyItems: 'center', pt: 2.5, pb: 1.5 }}><Phone size={84} /></Box>}
+    >
+      <Box sx={{ px: { xs: 2.5, sm: 4 }, pt: 2.5, pb: 4 }}>
       {/* Another link is another question: nothing may carry over from the last one. */}
       <Connect
         key={token}
@@ -178,6 +182,7 @@ export default function ConnectWidget() {
         fromApp={new URLSearchParams(search).get('from') === 'app'}
         justSignedIn={state?.justSignedIn === true}
       />
-    </Paper>
+      </Box>
+    </Cover>
   );
 }

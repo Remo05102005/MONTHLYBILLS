@@ -19,9 +19,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/home.png" width="30%" alt="Home: the month at a glance">
-  <img src="docs/images/report.png" width="30%" alt="The monthly report">
-  <img src="docs/images/assistant.png" width="30%" alt="The assistant answers with a chart">
+  <img src="docs/images/home.png" width="24%" alt="Home: the month at a glance">
+  <img src="docs/images/book.png" width="24%" alt="Book mode: one day on each page">
+  <img src="docs/images/report.png" width="24%" alt="The monthly report">
+  <img src="docs/images/assistant.png" width="24%" alt="The assistant answers with a chart">
 </p>
 
 The app calls itself by its first name, Common Man. The pictures show made-up data.
@@ -36,7 +37,8 @@ The app calls itself by its first name, Common Man. The pictures show made-up da
   and saves nothing until you tap Save.
 - **Android app** with a Home screen widget that adds an expense without opening the app.
 - **To-do list** and **weight tracker** on pages of their own.
-- **Undo** for deleted records, and a dark mode.
+- **Book mode**, chosen in the profile: Home becomes a khata, the red account book of Indian shops, with one day on each page.
+- **Undo** for deleted records.
 
 ## Run it on your computer
 

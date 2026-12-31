@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Box, Button, Divider, Paper, Typography, useTheme } from '@mui/material';
+import { Box, Button, Divider, Paper, Typography } from '@mui/material';
+import { DISPLAY, SPENT, page as paper } from '../khata';
 import { format, isValid, parse } from 'date-fns';
 
 // The charts, lists and numbers in the assistant's answers. See src/ai/outputs.js for what is in a block.
@@ -21,8 +22,8 @@ const readable = (name) => {
 };
 
 const Card = ({ title, children }) => (
-  <Paper variant="outlined" sx={{ p: 2, mb: 1.5, borderRadius: 3, boxShadow: 'none' }} component="section" aria-label={title}>
-    {title && <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>{title}</Typography>}
+  <Paper elevation={0} sx={{ ...paper, p: 2, mb: 1.5 }} component="section" aria-label={title}>
+    {title && <Typography variant="h6" component="h3" sx={{ mb: 1, fontSize: '1.125rem' }}>{title}</Typography>}
     {children}
   </Paper>
 );
@@ -46,7 +47,7 @@ const Numbers = ({ block }) => (
       {listOf(block.items).map((item, i) => (
         <Box key={i} sx={{ minWidth: 0 }}>
           <Typography variant="caption" color="text.secondary" component="div">{item.label}</Typography>
-          <Typography variant="h6" component="div" sx={{ overflowWrap: 'anywhere' }}>
+          <Typography component="div" sx={{ fontFamily: DISPLAY, fontSize: '1.375rem', lineHeight: 1.3, overflowWrap: 'anywhere' }}>
             {item.money ? money(item.value) : Number(item.value).toLocaleString('en-IN')}
           </Typography>
         </Box>
@@ -56,8 +57,7 @@ const Numbers = ({ block }) => (
 );
 
 const Chart = ({ block }) => {
-  // Two hues that stay apart for colour-blind eyes, chosen for each background.
-  const colors = useTheme().palette.mode === 'dark' ? ['#338ced', '#e76624'] : ['#257de0', '#f47230'];
+  const colors = [SPENT, '#2F5FA8']; // checked to stay apart for colour-blind eyes
   const series = listOf(block.series);
   const rows = listOf(block.rows);
   const [visible, more] = useFirst(rows, block.more);

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Loader from '../components/Loader';
 import { useAuth } from '../contexts/AuthContext';
 import { updateData, getData } from '../firebase/database';
 import { syncWidgets } from '../firebase/widget';
@@ -8,18 +9,22 @@ import { shareBackupJson, downloadBackupJson } from '../services/backupService';
 import { ADMIN_UID } from '../constants/admin';
 import { realtimeDb } from '../firebase/config';
 import {
-  Container,
   Paper,
   Typography,
   TextField,
   Button,
+  ButtonBase,
   Box,
   Avatar,
   Alert,
   Grid,
-  CircularProgress,
+  Switch,
 } from '@mui/material';
-import { Settings as SettingsIcon, Backup as BackupIcon, Share as ShareIcon, Download as DownloadIcon } from '@mui/icons-material';
+import { Backup as BackupIcon, Share as ShareIcon, Download as DownloadIcon, ChevronRight as NextIcon, PowerSettingsNew as LogoutIcon } from '@mui/icons-material';
+import { ON_CLOTH, cloth, emboss, stitchedEdge } from '../khata';
+import { Basket, Book, Boxes, Lock, Phone } from '../components/Pictures';
+import { isBookMode, setBookMode } from '../utils/bookMode';
+import Heading from '../components/Heading';
 import ManageSubcategories from '../components/ManageSubcategories';
 import RecentlyDeleted from '../components/RecentlyDeleted';
 import AppErrors from '../components/AppErrors';
@@ -40,6 +45,7 @@ export default function Profile() {
     avatar: '',
   });
   const [loaded, setLoaded] = useState(false);
+  const [book, setBook] = useState(isBookMode);
   const [manageSubcategoriesOpen, setManageSubcategoriesOpen] = useState(false);
   const [recentlyDeletedOpen, setRecentlyDeletedOpen] = useState(false);
   const [backupSuccess, setBackupSuccess] = useState('');
@@ -138,14 +144,17 @@ export default function Profile() {
   };
 
   return (
-    <Container maxWidth="sm" sx={{ mt: 2, mb: 2, p: 0 }}>
-      <Paper sx={{ p: { xs: 2, sm: 4 }, borderRadius: 4, boxShadow: 6, maxWidth: 480, mx: 'auto' }}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 3 }}>
-          <Avatar src={userData.avatar} sx={{ width: 90, height: 90, mb: 1 }} />
-          <Typography component="h1" variant="h5" fontWeight={700} sx={{ mb: 1 }}>
-            Profile Settings
-          </Typography>
+    <Box sx={{ maxWidth: 480, mx: 'auto' }}>
+      <Heading component="h1">Profile Settings</Heading>
+      <Paper sx={{ overflow: 'hidden' }}>
+        <Box sx={{ ...cloth, position: 'relative', display: 'flex', alignItems: 'center', gap: 2, px: 2, pt: 2.25, pb: '44px', '&::before': emboss('88% 40%', 190), '&::after': stitchedEdge(), '& > *': { position: 'relative' } }}>
+          <Avatar src={userData.avatar} sx={{ width: 64, height: 64, bgcolor: 'rgba(255, 249, 243, 0.18)', color: 'inherit', border: '2px solid #EDBE58' }} />
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="h6" component="div" sx={{ overflowWrap: 'anywhere', lineHeight: 1.25 }}>{userData.displayName || 'Your account'}</Typography>
+            <Typography variant="body2" noWrap sx={{ color: ON_CLOTH }}>{currentUser.email}</Typography>
+          </Box>
         </Box>
+        <Box sx={{ p: { xs: 2, sm: 3 } }}>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
         <Box component="form" onSubmit={handleSubmit}>
@@ -153,22 +162,10 @@ export default function Profile() {
             <Grid item xs={12}>
               <TextField
                 fullWidth
-                label="Email"
-                value={currentUser.email}
-                disabled
-                variant="outlined"
-                sx={{ backgroundColor: 'background.paper', borderRadius: 2 }}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <TextField
-                fullWidth
                 label="Display Name"
                 name="displayName"
                 value={userData.displayName}
                 onChange={handleChange}
-                variant="outlined"
-                sx={{ backgroundColor: 'background.paper', borderRadius: 2 }}
               />
             </Grid>
             <Grid item xs={12}>
@@ -178,8 +175,6 @@ export default function Profile() {
                 name="phoneNumber"
                 value={userData.phoneNumber}
                 onChange={handleChange}
-                variant="outlined"
-                sx={{ backgroundColor: 'background.paper', borderRadius: 2 }}
               />
             </Grid>
             <Grid item xs={12}>
@@ -191,8 +186,6 @@ export default function Profile() {
                 onChange={handleChange}
                 multiline
                 rows={3}
-                variant="outlined"
-                sx={{ backgroundColor: 'background.paper', borderRadius: 2 }}
               />
             </Grid>
             <Grid item xs={12}>
@@ -203,66 +196,49 @@ export default function Profile() {
                 size="large"
                 fullWidth
                 disabled={loading || !loaded}
-                sx={{ borderRadius: 2, py: 1.5, fontWeight: 600, fontSize: '1rem' }}
+                sx={{ py: 1.25, fontSize: '1rem' }}
               >
                 {loading ? 'Saving...' : 'Save Changes'}
               </Button>
             </Grid>
-            <Grid item xs={12} sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2, mt: 1 }}>
-              <Button
-                variant="outlined"
-                color="primary"
-                onClick={() => navigate('/change-password')}
-                fullWidth
-                sx={{ borderRadius: 2, fontWeight: 600 }}
-              >
-                Change Password
-              </Button>
-              <Button
-                variant="outlined"
-                color="primary"
-                onClick={() => setManageSubcategoriesOpen(true)}
-                fullWidth
-                startIcon={<SettingsIcon />}
-                sx={{ borderRadius: 2, fontWeight: 600 }}
-              >
-                Manage Subcategories
-              </Button>
-              <Button
-                variant="outlined"
-                color="primary"
-                onClick={() => navigate('/widgets')}
-                fullWidth
-                sx={{ borderRadius: 2, fontWeight: 600 }}
-              >
-                Phone Widget
-              </Button>
-              <Button
-                variant="outlined"
-                color="primary"
-                onClick={() => setRecentlyDeletedOpen(true)}
-                fullWidth
-                sx={{ borderRadius: 2, fontWeight: 600 }}
-              >
-                Recently Deleted
-              </Button>
-              <Button
-                variant="outlined"
-                color="error"
-                onClick={handleLogout}
-                fullWidth
-                sx={{ borderRadius: 2, fontWeight: 600 }}
-              >
-                Logout
-              </Button>
-            </Grid>
           </Grid>
         </Box>
+        </Box>
+      </Paper>
+
+      <Paper component="ul" aria-label="Settings" sx={{ listStyle: 'none', m: 0, mt: 2, p: 0, overflow: 'hidden' }}>
+        <Box component="li" sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Box component="label" sx={{ display: 'flex', alignItems: 'center', gap: 1.75, minHeight: 68, pl: 2, pr: 1, cursor: 'pointer' }}>
+            <Book size={36} />
+            <Box sx={{ flex: 1, py: 1 }}>
+              <Typography sx={{ fontWeight: 600, lineHeight: 1.3 }}>Book mode</Typography>
+              <Typography variant="body2" color="text.secondary">Home as a katha, one day on each page</Typography>
+            </Box>
+            <Switch checked={book} onChange={(e) => { setBook(e.target.checked); setBookMode(e.target.checked); if (e.target.checked) navigate('/'); }} inputProps={{ 'aria-label': 'Book mode' }} />
+          </Box>
+        </Box>
+        {[
+          ['Manage Subcategories', Boxes, () => setManageSubcategoriesOpen(true)],
+          ['Recently Deleted', Basket, () => setRecentlyDeletedOpen(true)],
+          ['Phone Widget', Phone, () => navigate('/widgets')],
+          ['Change Password', Lock, () => navigate('/change-password')],
+        ].map(([name, Picture, open]) => (
+          <Box component="li" key={name} sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
+            <ButtonBase onClick={open} sx={{ width: '100%', minHeight: 60, px: 2, gap: 1.75, justifyContent: 'flex-start', fontSize: '1rem', fontWeight: 600 }}>
+              <Picture size={36} />
+              <Box component="span" sx={{ flex: 1, textAlign: 'left' }}>{name}</Box>
+              <NextIcon color="action" aria-hidden />
+            </ButtonBase>
+          </Box>
+        ))}
+        <li>
+          <ButtonBase onClick={handleLogout} sx={{ width: '100%', minHeight: 60, px: 2, gap: 1.75, justifyContent: 'flex-start', fontSize: '1rem', fontWeight: 600, color: 'primary.main' }}><LogoutIcon aria-hidden sx={{ width: 36 }} />Logout</ButtonBase>
+        </li>
       </Paper>
 
       {/* Admin Backup Section - Only visible to admin */}
       {isAdmin && (
-        <Paper sx={{ p: { xs: 2, sm: 4 }, borderRadius: 4, boxShadow: 6, maxWidth: 480, mx: 'auto', mt: 2 }}>
+        <Paper sx={{ p: { xs: 2, sm: 3 }, mt: 2 }}>
           <Typography variant="h6" fontWeight={600} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <BackupIcon color="primary" />
             Admin: Database Backup
@@ -279,20 +255,18 @@ export default function Profile() {
             <Button
               variant="outlined"
               fullWidth
-              startIcon={shareLoading ? <CircularProgress size={20} color="inherit" /> : <ShareIcon />}
+              startIcon={shareLoading ? <Loader size={20} /> : <ShareIcon />}
               onClick={handleShareBackup}
               disabled={shareLoading || downloadLoading}
-              sx={{ borderRadius: 2, fontWeight: 600 }}
             >
               Share
             </Button>
             <Button
               variant="outlined"
               fullWidth
-              startIcon={downloadLoading ? <CircularProgress size={20} color="inherit" /> : <DownloadIcon />}
+              startIcon={downloadLoading ? <Loader size={20} /> : <DownloadIcon />}
               onClick={handleDownloadBackup}
               disabled={shareLoading || downloadLoading}
-              sx={{ borderRadius: 2, fontWeight: 600 }}
             >
               Download
             </Button>
@@ -308,6 +282,6 @@ export default function Profile() {
         open={manageSubcategoriesOpen}
         onClose={() => { setManageSubcategoriesOpen(false); syncWidgets(currentUser.uid); }}
       />
-    </Container>
+    </Box>
   );
 }

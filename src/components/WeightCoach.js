@@ -7,7 +7,7 @@ import {
 
 const Tile = ({ label, value, sub }) => (
   <Box sx={{ textAlign: 'center', p: 1, borderRadius: 2, bgcolor: 'action.hover' }}>
-    <Typography variant="h6" sx={{ fontWeight: 'bold', lineHeight: 1.2 }}>{value}</Typography>
+    <Typography variant="h6" sx={{ lineHeight: 1.2 }}>{value}</Typography>
     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{label}</Typography>
     {sub && <Typography variant="caption" color="text.disabled">{sub}</Typography>}
   </Box>
@@ -28,7 +28,7 @@ const WeightCoach = ({ weights, journey, daily, measurements, height, gender }) 
   return (
     <Card sx={{ mb: 2 }}>
       <CardContent>
-        <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 0.5 }}>Coach</Typography>
+        <Typography variant="h6" sx={{ mb: 0.5 }}>Coach</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Week of {format(c.weekStart, 'd MMM')}
         </Typography>

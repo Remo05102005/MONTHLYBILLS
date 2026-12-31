@@ -51,10 +51,17 @@ test('a note is on its day, and in no sum, average or chart', () => {
 
 test('an empty month, and one with expenses only', () => {
   expect(view([])).toEqual({
-    entries: [], groups: [], chart: [],
+    entries: [], groups: [], chart: [], parts: [], spentPerDay: Array(31).fill(0),
     statistics: { income: 0, expenses: 0, savings: 0, savingsRate: 0, avgDailyExpense: 0, maxDailyExpense: 0, activeDays: 0 },
   });
   expect(view([at(1)]).statistics.savingsRate).toBe(-100);
+});
+
+test('what was spent on each day, and on what, largest first', () => {
+  const { spentPerDay, parts } = view([at(2), at(2, { id: 'b', category: 'Milk', amount: 250 }), at(4, { type: 'income', amount: 900 }), at(5, { category: undefined, amount: 20 })]);
+  expect(spentPerDay).toHaveLength(31);
+  expect(spentPerDay.slice(0, 5)).toEqual([0, 350, 0, 0, 20]);
+  expect(parts).toEqual([{ name: 'Milk', amount: 250 }, { name: 'Food', amount: 100 }, { name: 'Others', amount: 20 }]);
 });
 
 test('records stay as they are', () => {

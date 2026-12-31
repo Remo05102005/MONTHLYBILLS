@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { format, getDay, startOfMonth } from 'date-fns';
 import { Box, Button, ButtonBase, Paper, Typography, useTheme } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { DISPLAY, EARNED, ON_CLOTH, SPENT, foil, fold, headRule, page, titleMark } from '../../khata';
+import Cover from '../Cover';
 import {
   averageText, comparisonText, diaryOf, diaryText, entriesPerDay, entryName, isIncome, isNote, keyFigures, largestExpenses, moreOrLess, rupees, shortAmount, spentPerDay, totalsSoFar, usedText,
 } from '../../utils/monthReport';
@@ -9,70 +11,87 @@ import {
 // The parts of the monthly report. The charts are plain boxes and lines, so the page needs no chart library.
 
 const small = { fontSize: '0.75rem', lineHeight: 1.4 };
-const paper = { p: { xs: 2, sm: 3 }, borderRadius: 4, mb: 2 };
-// The dark card at the top, in both themes. The PDF starts the same way.
-const night = { bgcolor: '#0f172a', color: '#fff', muted: '#b6c2d4', line: 'rgba(255,255,255,0.16)', more: '#fca5a5', less: '#86efac', used: '#60a5fa' };
 
 export function Section({ title, note, children }) {
   return (
-    <Paper component="section" aria-label={title} sx={paper}>
-      <Typography variant="h6" component="h2" sx={{ lineHeight: 1.3 }}>{title}</Typography>
-      {note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{note}</Typography>}
-      <Box sx={{ mt: 1.5 }}>{children}</Box>
+    <Paper component="section" aria-label={title} sx={{ mb: 2, overflow: 'hidden' }}>
+      <Box sx={{ px: { xs: 2, sm: 3 }, py: 1.25, ...headRule }}>
+        <Typography variant="h6" component="h2" sx={{ lineHeight: 1.3, '&::before': titleMark }}>{title}</Typography>
+        {note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{note}</Typography>}
+      </Box>
+      <Box sx={{ px: { xs: 2, sm: 3 }, pt: 1.75, pb: 2 }}>{children}</Box>
     </Paper>
   );
 }
 
-/** The answer first: spent, more or less than before, and what is left. */
-export function Summary({ report }) {
+/** The answer first: spent, more or less than before, and what is left. `head` is the month; without a report it stands alone. */
+export function Summary({ report, head }) {
+  if (!report) return <Cover cover={head} />;
   const { spent, earned, saved, change, biggest, running } = report;
   const same = change === null || Math.abs(change) < 1;
   const used = usedText(report);
+  const column = { flex: 1, minWidth: 0, px: 2 };
+  const sum = { fontFamily: DISPLAY, fontSize: '1.375rem', lineHeight: 1.3, overflowWrap: 'anywhere' };
   return (
-    <Paper sx={{ ...paper, bgcolor: night.bgcolor, backgroundImage: 'none', color: night.color }}>
-      <Typography sx={{ color: night.muted }}>{running ? 'Spent so far' : 'Spent'}</Typography>
-      <Typography component="p" sx={{ fontSize: { xs: '2.25rem', sm: '2.75rem' }, fontWeight: 700, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{rupees(spent)}</Typography>
-      <Typography sx={{ fontWeight: 600, color: same ? night.muted : change > 0 ? night.more : night.less }}>{comparisonText(report)}</Typography>
-      {biggest && (
-        <Typography variant="body2" sx={{ color: night.muted, overflowWrap: 'anywhere' }}>Biggest change: {biggest.name}, {moreOrLess(biggest.change)}</Typography>
-      )}
-      <Box sx={{ mt: 2, pt: 2, borderTop: `1px solid ${night.line}` }}>
-        <Box sx={{ display: 'flex', gap: 2, '& > *': { flex: 1, minWidth: 0 } }}>
-          <Box>
-            <Typography variant="body2" sx={{ color: night.muted }}>Earned</Typography>
-            <Typography sx={{ fontWeight: 600 }}>{earned > 0 ? rupees(earned) : 'Not recorded'}</Typography>
+    <Cover
+      cover={(
+        <>
+          {head}
+          <Box sx={{ px: 2, pb: 1.5, textAlign: 'center' }}>
+            <Typography variant="body2" sx={{ color: ON_CLOTH }}>{running ? 'Spent so far' : 'Spent'}</Typography>
+            <Typography component="p" sx={{ fontFamily: DISPLAY, ...foil, fontSize: { xs: '3rem', sm: '3.5rem' }, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{rupees(spent)}</Typography>
+            <Typography sx={{ fontWeight: 600, color: same ? ON_CLOTH : change > 0 ? '#FFD48A' : '#BDEBD0' }}>{comparisonText(report)}</Typography>
+            {biggest && (
+              <Typography variant="body2" sx={{ color: ON_CLOTH, overflowWrap: 'anywhere' }}>Biggest change: {biggest.name}, {moreOrLess(biggest.change)}</Typography>
+            )}
           </Box>
-          {earned > 0 && (
-            <Box>
-              <Typography variant="body2" sx={{ color: night.muted }}>{saved < 0 ? 'Overspent' : running ? 'Left so far' : 'Saved'}</Typography>
-              <Typography sx={{ fontWeight: 600, color: saved < 0 ? night.more : night.color }}>{rupees(Math.abs(saved))}</Typography>
-            </Box>
-          )}
+        </>
+      )}
+    >
+      <Box sx={{ display: 'flex', py: 1.75, ...(earned > 0 && { backgroundImage: fold('50%') }) }}>
+        <Box sx={column}>
+          <Typography variant="body2" color="text.secondary">Earned</Typography>
+          <Typography sx={{ ...sum, color: earned > 0 ? 'success.main' : 'text.primary' }}>{earned > 0 ? rupees(earned) : 'Not recorded'}</Typography>
         </Box>
-        {used && (
-          <>
-            <Box aria-hidden sx={{ height: 8, borderRadius: 4, bgcolor: night.line, mt: 1.5, mb: 0.75, overflow: 'hidden' }}>
-              <Box sx={{ height: 8, borderRadius: 4, bgcolor: saved < 0 ? night.more : night.used, width: `${Math.max(0, Math.min(100, (spent / earned) * 100))}%` }} />
-            </Box>
-            <Typography variant="body2" sx={{ color: night.muted }}>{used}</Typography>
-          </>
+        {earned > 0 && (
+          <Box sx={column}>
+            <Typography variant="body2" color="text.secondary">{saved < 0 ? 'Overspent' : running ? 'Left so far' : 'Saved'}</Typography>
+            <Typography sx={{ ...sum, color: saved < 0 ? 'primary.main' : 'text.primary' }}>{rupees(Math.abs(saved))}</Typography>
+          </Box>
         )}
       </Box>
-    </Paper>
+      {used && (
+        <Box sx={{ px: 2, pb: 1.75 }}>
+          <Box aria-hidden sx={{ height: 8, borderRadius: '4px', bgcolor: 'rgba(158, 27, 30, 0.12)', mb: 0.75, overflow: 'hidden' }}>
+            <Box sx={{ height: 8, borderRadius: '4px', bgcolor: SPENT, width: `${Math.max(0, Math.min(100, (spent / earned) * 100))}%` }} />
+          </Box>
+          <Typography variant="body2" color="text.secondary">{used}</Typography>
+        </Box>
+      )}
+    </Cover>
   );
 }
 
+/** Four figures on one page, between its creases. */
 export function Figures({ report }) {
   const figures = keyFigures(report);
   if (!figures.length) return null;
   return (
-    <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' }, gap: 1.5, m: 0, mb: 2 }}>
+    <Box
+      component="dl"
+      sx={{
+        ...page, overflow: 'hidden', display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' }, m: 0, mb: 2,
+        backgroundPosition: '0 0', backgroundRepeat: 'repeat',
+        backgroundImage: { xs: fold('50%'), sm: `${fold('25%')}, ${fold('50%')}, ${fold('75%')}` },
+        '& > div:nth-of-type(n + 3)': { borderTop: { xs: '1px solid', sm: 0 }, borderColor: { xs: 'divider', sm: 'divider' } },
+      }}
+    >
       {figures.map(({ label, value, note }) => (
-        <Paper key={label} sx={{ p: 1.75, borderRadius: 3, minWidth: 0 }}>
+        <Box key={label} sx={{ px: 2, py: 1.5, minWidth: 0 }}>
           <Typography component="dt" variant="body2" color="text.secondary">{label}</Typography>
-          <Typography component="dd" sx={{ m: 0, fontWeight: 700, fontSize: '1.25rem', lineHeight: 1.4, overflowWrap: 'anywhere' }}>{value}</Typography>
+          <Typography component="dd" sx={{ m: 0, fontFamily: DISPLAY, fontSize: '1.375rem', lineHeight: 1.35, overflowWrap: 'anywhere' }}>{value}</Typography>
           <Typography component="dd" color="text.secondary" sx={{ ...small, m: 0 }}>{note}</Typography>
-        </Paper>
+        </Box>
       ))}
     </Box>
   );
@@ -102,7 +121,7 @@ export function Pace({ report }) {
   const x = (i) => (i / (length - 1)) * WIDTH;
   const y = (total) => HEIGHT - (Math.max(0, total) / highest) * (HEIGHT - 8);
   const points = (totals) => totals.map((total, i) => `${x(i).toFixed(1)},${y(total).toFixed(1)}`).join(' ');
-  const color = theme.palette.primary.main;
+  const color = SPENT;
   const grey = theme.palette.text.secondary;
   const day = Math.min(picked ?? now.length - 1, length - 1);
   // A finished month is compared as a whole: the month before can be a day longer.
@@ -135,7 +154,7 @@ export function Pace({ report }) {
           {picked !== null && <line x1={x(day)} x2={x(day)} y1="0" y2={HEIGHT} stroke={grey} vectorEffect="non-scaling-stroke" />}
         </svg>
         {day < now.length && (
-          <Box aria-hidden sx={{ position: 'absolute', width: 12, height: 12, m: '-6px', borderRadius: '50%', bgcolor: 'primary.main', border: '2px solid', borderColor: 'background.paper', left: `${(day / (length - 1)) * 100}%`, top: y(now[day]) }} />
+          <Box aria-hidden sx={{ position: 'absolute', width: 12, height: 12, m: '-6px', borderRadius: '50%', bgcolor: SPENT, border: '2px solid', borderColor: 'background.paper', left: `${(day / (length - 1)) * 100}%`, top: y(now[day]) }} />
         )}
       </Box>
       <Box aria-hidden sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5, color: 'text.secondary', ...small }}>
@@ -160,10 +179,10 @@ export function Changes({ report }) {
           <Box component="li" key={name} sx={{ py: 1 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
               <Typography sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{name}</Typography>
-              <Typography sx={{ flex: 'none', fontWeight: 600, color: change > 0 ? 'error.main' : 'success.main' }}>{moreOrLess(change)}</Typography>
+              <Typography sx={{ flex: 'none', fontWeight: 600, color: change > 0 ? 'primary.main' : 'success.main' }}>{moreOrLess(change)}</Typography>
             </Box>
             <Box aria-hidden sx={{ position: 'relative', height: 8, my: 0.5, '&::after': { content: '""', position: 'absolute', left: '50%', top: -2, bottom: -2, width: '1px', bgcolor: 'text.disabled' } }}>
-              <Box sx={{ position: 'absolute', height: 8, width: `${Math.max(1, (Math.abs(change) / largest) * 50)}%`, [change > 0 ? 'left' : 'right']: '50%', bgcolor: change > 0 ? 'error.main' : 'success.main', borderRadius: change > 0 ? '0 4px 4px 0' : '4px 0 0 4px' }} />
+              <Box sx={{ position: 'absolute', height: 8, width: `${Math.max(1, (Math.abs(change) / largest) * 50)}%`, [change > 0 ? 'left' : 'right']: '50%', bgcolor: change > 0 ? SPENT : EARNED, borderRadius: change > 0 ? '0 4px 4px 0' : '4px 0 0 4px' }} />
             </Box>
             <Typography color="text.secondary" sx={small}>{rupees(was)} before, {rupees(is)} now</Typography>
           </Box>
@@ -219,7 +238,7 @@ export function DayByDay({ report }) {
               sx={(theme) => ({
                 ...(i === 0 && { gridColumnStart: getDay(startOfMonth(report.month)) + 1 }),
                 display: 'flex', flexDirection: 'column', minHeight: 46, borderRadius: 1.5,
-                bgcolor: strength ? `rgba(25, 118, 210, ${0.1 + strength * 0.9})` : 'action.hover',
+                bgcolor: strength ? alpha(theme.palette.primary.main, 0.1 + strength * 0.9) : 'action.hover',
                 color: strength > 0.7 ? '#fff' : has ? 'text.primary' : 'text.secondary',
                 outline: open === day ? `2px solid ${theme.palette.text.primary}` : 'none', outlineOffset: 1,
               })}
@@ -271,7 +290,7 @@ export function Diary({ report }) {
                 aria-label={format(date, 'EEEE, d MMMM')}
                 sx={(theme) => ({ width: 48, py: 0.75, borderRadius: 2.5, textAlign: 'center', bgcolor: alpha(theme.palette.warning.main, theme.palette.mode === 'dark' ? 0.24 : 0.14) })}
               >
-                <Typography aria-hidden sx={{ fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.15 }}>{date.getDate()}</Typography>
+                <Typography aria-hidden sx={{ fontFamily: DISPLAY, fontSize: '1.375rem', lineHeight: 1.15 }}>{date.getDate()}</Typography>
                 <Typography aria-hidden color="text.secondary" sx={small}>{format(date, 'EEE')}</Typography>
               </Box>
               {i < shown.length - 1 && <Box aria-hidden sx={{ flex: 1, width: '2px', minHeight: 12, my: 0.5, borderRadius: 1, bgcolor: 'divider' }} />}
@@ -309,8 +328,8 @@ export function Months({ months, count, running, onOpen }) {
         {months && (
           <>
             <Box sx={{ display: 'flex', gap: 2.5, mb: 1.5 }}>
-              <Key color="primary.main">Spent</Key>
-              <Key color="success.main">Earned</Key>
+              <Key color={SPENT}>Spent</Key>
+              <Key color={EARNED}>Earned</Key>
             </Box>
             <Box sx={columns}>
               {months.map((m, i) => {
@@ -324,7 +343,7 @@ export function Months({ months, count, running, onOpen }) {
                     sx={{ display: 'block', py: 0.5, borderRadius: 2, bgcolor: last ? 'action.hover' : 'transparent' }}
                   >
                     <Box sx={{ height: 120, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: '2px', borderBottom: '1px solid', borderColor: 'text.disabled' }}>
-                      {bar(m.spent, 'primary.main')}{bar(m.earned, 'success.main')}
+                      {bar(m.spent, SPENT)}{bar(m.earned, EARNED)}
                     </Box>
                     <Typography component="div" sx={{ ...small, fontWeight: last ? 700 : 400, mt: 0.5 }}>{format(m.start, 'MMM')}</Typography>
                     <Typography component="div" sx={{ ...small, fontWeight: 600 }}>{m.recorded ? shortAmount(m.spent) : '–'}</Typography>
