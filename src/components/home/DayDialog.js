@@ -6,6 +6,7 @@ import {
 } from '@mui/icons-material';
 import { format, parseISO } from 'date-fns';
 import { loadOrReload } from '../../utils/lazyPage';
+import { countText, isNote } from '../../utils/monthReport';
 
 // 'yyyy-MM-dd' as a day here, and not as midnight in London.
 const toDay = (date) => (typeof date === 'string' ? parseISO(date) : date);
@@ -73,7 +74,7 @@ const DayDialog = ({ open, day, isMobile, onClose, onPdf, onDone, onError }) => 
             })()}
           </Typography>
           <Typography variant="body2" sx={{ opacity: 0.9, fontSize: isMobile ? '12px' : '14px' }}>
-            {day && day.transactions.length} transaction{day && day.transactions.length !== 1 ? 's' : ''}
+            {day && countText(day.transactions)}
           </Typography>
         </Box>
         <IconButton 
@@ -166,7 +167,7 @@ const DayDialog = ({ open, day, isMobile, onClose, onPdf, onDone, onError }) => 
             ) : (
               <Box sx={{ textAlign: 'center' }}>
                 <Typography variant="body2" color="text.secondary" sx={{ fontSize: isMobile ? '11px' : '12px', mb: 0.5 }}>
-                  {day && day.transactions.length} transactions
+                  {day && countText(day.transactions)}
                 </Typography>
                 <Typography variant="h6" sx={{ 
                   fontWeight: 'bold',
@@ -194,15 +195,26 @@ const DayDialog = ({ open, day, isMobile, onClose, onPdf, onDone, onError }) => 
                     borderRadius: 1,
                     backgroundColor: index % 2 === 0 ? 'white' : '#fafafa',
                     border: '1px solid #e0e0e0',
-                    borderLeft: `3px solid ${transaction.type === 'income' ? '#4caf50' : '#f44336'}`,
+                    borderLeft: `3px solid ${isNote(transaction) ? '#ed6c02' : transaction.type === 'income' ? '#4caf50' : '#f44336'}`,
                     minHeight: isMobile ? '60px' : '70px',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'center'
                   }}
                 >
+                  {isNote(transaction) && (
+                    <>
+                      <Typography variant="body2" sx={{ fontSize: isMobile ? '10px' : '11px', color: '#666' }}>
+                        {format(new Date(transaction.date), 'HH:mm')} • <b>Note</b>
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontSize: isMobile ? '13px' : '14px', color: '#333', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                        {transaction.description}
+                      </Typography>
+                    </>
+                  )}
+
                   {/* Main transaction info - compact layout */}
-                  <Box sx={{ 
+                  {!isNote(transaction) && <Box sx={{ 
                     display: 'flex', 
                     justifyContent: 'space-between', 
                     alignItems: 'flex-start',
@@ -256,10 +268,10 @@ const DayDialog = ({ open, day, isMobile, onClose, onPdf, onDone, onError }) => 
                         ₹{Math.round(Number(transaction.amount)).toLocaleString('en-IN')}
                       </Typography>
                     </Box>
-                  </Box>
+                  </Box>}
 
                   {/* Description - only show if exists and not too many transactions */}
-                  {transaction.description && day.transactions.length <= 15 && (
+                  {!isNote(transaction) && transaction.description && day.transactions.length <= 15 && (
                     <Box sx={{ 
                       display: 'flex', 
                       justifyContent: 'space-between', 

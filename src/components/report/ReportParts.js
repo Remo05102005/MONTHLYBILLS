@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { format, getDay, startOfMonth } from 'date-fns';
-import { Box, ButtonBase, Paper, Typography, useTheme } from '@mui/material';
+import { Box, Button, ButtonBase, Paper, Typography, useTheme } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
-  averageText, comparisonText, entriesPerDay, entryName, isIncome, keyFigures, largestExpenses, moreOrLess, rupees, shortAmount, spentPerDay, totalsSoFar, usedText,
+  averageText, comparisonText, diaryOf, diaryText, entriesPerDay, entryName, isIncome, isNote, keyFigures, largestExpenses, moreOrLess, rupees, shortAmount, spentPerDay, totalsSoFar, usedText,
 } from '../../utils/monthReport';
 
 // The parts of the monthly report. The charts are plain boxes and lines, so the page needs no chart library.
@@ -172,7 +173,14 @@ export function Changes({ report }) {
   );
 }
 
-const Entry = ({ t, date }) => (
+const noteSx = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
+
+const Entry = ({ t, date }) => (isNote(t) ? (
+  <Box component="li" sx={{ py: 0.75 }}>
+    <Typography color="text.secondary" sx={small}>Note</Typography>
+    <Typography variant="body2" sx={noteSx}>{t.description}</Typography>
+  </Box>
+) : (
   <Box component="li" sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.75 }}>
     <Box sx={{ minWidth: 0 }}>
       <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{entryName(t)}</Typography>
@@ -182,7 +190,7 @@ const Entry = ({ t, date }) => (
     </Box>
     <Typography variant="body2" sx={{ flex: 'none', fontWeight: 600, color: isIncome(t) ? 'success.main' : 'text.primary' }}>{isIncome(t) ? '+' : ''}{rupees(t.amount)}</Typography>
   </Box>
-);
+));
 
 /** The month as a calendar. A tap on a day shows its entries. */
 export function DayByDay({ report }) {
@@ -240,6 +248,48 @@ export function Largest({ report }) {
       <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0, '& > li + li': { borderTop: '1px solid', borderColor: 'divider' } }}>
         {largest.map((t) => <Entry key={t.id} t={t} date />)}
       </Box>
+    </Section>
+  );
+}
+
+const DIARY_DAYS = 10; // more open with a tap
+
+/** What was written down in the month: the days under each other, like the pages of a diary. */
+export function Diary({ report }) {
+  const [all, setAll] = useState(false);
+  const diary = diaryOf(report);
+  if (!diary.length) return null;
+  const shown = all ? diary : diary.slice(0, DIARY_DAYS);
+  return (
+    <Section title="Diary" note={diaryText(diary)}>
+      <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        {shown.map(({ date, entries }, i) => (
+          <Box component="li" key={date.getDate()} sx={{ display: 'flex', gap: 2 }}>
+            <Box sx={{ flex: 'none', width: 48, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <Box
+                role="img"
+                aria-label={format(date, 'EEEE, d MMMM')}
+                sx={(theme) => ({ width: 48, py: 0.75, borderRadius: 2.5, textAlign: 'center', bgcolor: alpha(theme.palette.warning.main, theme.palette.mode === 'dark' ? 0.24 : 0.14) })}
+              >
+                <Typography aria-hidden sx={{ fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.15 }}>{date.getDate()}</Typography>
+                <Typography aria-hidden color="text.secondary" sx={small}>{format(date, 'EEE')}</Typography>
+              </Box>
+              {i < shown.length - 1 && <Box aria-hidden sx={{ flex: 1, width: '2px', minHeight: 12, my: 0.5, borderRadius: 1, bgcolor: 'divider' }} />}
+            </Box>
+            <Box sx={{ flex: 1, minWidth: 0, pb: i < shown.length - 1 ? 2.5 : 0, '& > div + div': { mt: 1.5, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' } }}>
+              {entries.map((t) => (
+                <div key={t.id}>
+                  <Typography color="text.secondary" sx={small}>{format(new Date(t.date), 'h:mm a')}</Typography>
+                  <Typography sx={{ ...noteSx, lineHeight: 1.6 }}>{t.description}</Typography>
+                </div>
+              ))}
+            </Box>
+          </Box>
+        ))}
+      </Box>
+      {!all && diary.length > DIARY_DAYS && (
+        <Button fullWidth onClick={() => setAll(true)} sx={{ mt: 1.5, minHeight: 48 }}>Show all {diary.length} days</Button>
+      )}
     </Section>
   );
 }

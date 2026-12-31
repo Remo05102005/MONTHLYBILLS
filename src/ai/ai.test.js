@@ -76,7 +76,7 @@ describe('tools', () => {
   test('none of them deletes, and every one that writes asks first', () => {
     const names = tools().map((t) => t.declaration.name);
     expect(names.some((n) => /delete|remove|todo|weight/.test(n))).toBe(false);
-    expect(tools().filter((t) => t.prepare).map((t) => t.declaration.name)).toEqual(['add_transaction', 'add_transactions', 'change_transaction', 'change_transactions', 'add_subcategory', 'rename_subcategory']);
+    expect(tools().filter((t) => t.prepare).map((t) => t.declaration.name)).toEqual(['add_transaction', 'add_transactions', 'change_transaction', 'change_transactions', 'add_note', 'change_note', 'add_subcategory', 'rename_subcategory']);
     expect(tools().every((t) => Boolean(t.run) !== Boolean(t.prepare))).toBe(true);
   });
 
@@ -90,6 +90,28 @@ describe('tools', () => {
         { name: 'Milk', expenses: 150.3, income: 0, count: 2, percent_of_expenses: 1.6 },
       ],
     });
+  });
+
+  test('a day note is in no sum and no list of expenses, and can be found, added and changed', async () => {
+    const before = await tool('summarize_transactions').run({ ...june, group_by: 'category' }, context);
+    records()['06_2026'].n1 = { type: 'note', description: 'Invested 50,000 in gold\nLocker 12', date: at(2026, 6, 20) };
+    const { result_id: _, ...after } = await tool('summarize_transactions').run({ ...june, group_by: 'category' }, context);
+    expect(before).toMatchObject(after);
+    const search = await tool('find_transactions').run({ ...june, text: 'gold' }, context);
+    expect(search).toMatchObject({ found: 0, records: [], day_notes_with_these_words: '1, see find_notes' });
+    expect(await tool('find_notes').run({ ...june, text: 'silver, gold' }, context)).toMatchObject({ found: 1, notes: [{ id: 'n1', date: '2026-06-20', text: 'Invested 50,000 in gold\nLocker 12' }] });
+    await expect(tool('change_transaction').prepare({ id: 'n1', current_date: '2026-06-20', amount: 5 })).rejects.toThrow('change_note');
+    await expect(tool('change_note').prepare({ id: 'a', current_date: '2026-06-01', text: 'x' })).rejects.toThrow('no such note');
+    await expect(tool('add_note').prepare({ text: ' ' })).rejects.toThrow('empty');
+
+    const change = await tool('change_note').prepare({ id: 'n1', current_date: '2026-06-20', text: 'Invested 60,000 in gold', date: '2026-07-01' });
+    expect(change.lines.map((line) => !!line.was)).toEqual([true, true]);
+    await change.save();
+    expect(records()['06_2026'].n1).toBeUndefined();
+    expect(records()['07_2026'].n1).toMatchObject({ type: 'note', description: 'Invested 60,000 in gold' });
+
+    await (await tool('add_note').prepare({ text: 'Met Ravi', date: '2026-06-03' })).save();
+    expect(Object.values(records()['06_2026']).filter((t) => t.type === 'note')).toEqual([{ type: 'note', description: 'Met Ravi', date: new Date(2026, 5, 3, 10, 30).toISOString() }]);
   });
 
   test('several names, other words, amounts and things to leave out', async () => {
@@ -357,7 +379,7 @@ describe('agent', () => {
     mockModel.mockImplementation(async (request) => {
       if (request.job === 'think') {
         const names = request.tools[0].functionDeclarations.map((d) => d.name);
-        expect(names).toEqual(['summarize_transactions', 'compare_periods', 'spending_trend', 'repeated_expenses', 'unusual_expenses', 'find_transactions', 'calculate', 'list_categories']);
+        expect(names).toEqual(['summarize_transactions', 'compare_periods', 'spending_trend', 'repeated_expenses', 'unusual_expenses', 'find_transactions', 'find_notes', 'calculate', 'list_categories']);
         if (request.contents.length === 1) {
           expect(request.contents[0].parts[0].text).toBe('Study June');
           return calls(['summarize_transactions', { ...june, group_by: 'category' }], milk);
@@ -596,9 +618,12 @@ describe('agent', () => {
       add_transactions: { records: [milk[1], milk[1]] },
       change_transaction: { id: 'b', current_date: '2026-06-02', amount: 1 },
       change_transactions: { records: [{ id: 'a', current_date: '2026-06-01' }, { id: 'b', current_date: '2026-06-02' }], for_all: { amount: 1 } },
+      add_note: { text: 'Met Ravi' },
+      change_note: { id: 'n', current_date: '2026-06-03', text: 'Met Ravi again' },
       add_subcategory: { category: 'Fruits', name: 'Mango' },
       rename_subcategory: { category: 'Groceries', name: 'DMart', new_name: 'D Mart' },
     };
+    records()['06_2026'].n = { type: 'note', description: 'Met Ravi', date: at(2026, 6, 3) };
     for (const t of tools().filter((one) => one.prepare)) {
       const change = await t.prepare(args[t.declaration.name]);
       expect([t.declaration.name, change.fields?.length > 0]).toEqual([t.declaration.name, true]);

@@ -13,6 +13,7 @@ const day = (date) => {
 
 const titleOf = ({ from, data }) => {
   if (from.startsWith('transactions/')) {
+    if (data.type === 'note') return `Note · ${data.description || ''}`;
     return `₹${Number(data.amount || 0).toLocaleString('en-IN')} · ${data.subCategory || data.category || 'Transaction'}`;
   }
   if (from.startsWith('todos/')) return data.title || 'To-do';

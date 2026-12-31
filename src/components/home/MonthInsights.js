@@ -1,7 +1,7 @@
 import React, { memo, useState } from 'react';
 import { Box, Typography, Select, MenuItem, FormControl, InputLabel } from '@mui/material';
 import { spentByCategory } from '../../core/monthView';
-import { amountOf, isIncome } from '../../utils/monthReport';
+import { amountOf, isExpense, isIncome } from '../../utils/monthReport';
 
 /** One closer look at the month's records, chosen from a list. */
 const MonthInsights = ({ transactions }) => {
@@ -51,7 +51,7 @@ const MonthInsights = ({ transactions }) => {
           .filter(isIncome)
           .reduce((sum, t) => sum + amountOf(t), 0);
         const totalExpenses = transactions
-          .filter(t => !isIncome(t))
+          .filter(isExpense)
           .reduce((sum, t) => sum + amountOf(t), 0);
         const savings = totalIncome - totalExpenses;
         const savingsRate = totalIncome > 0

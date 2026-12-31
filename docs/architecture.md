@@ -21,7 +21,7 @@ Everything of a person is under `users/{uid}`:
 
 | Path | What it holds |
 | --- | --- |
-| `transactions/MM_yyyy/{id}` | expenses and income, by month, so that Home loads only one month |
+| `transactions/MM_yyyy/{id}` | expenses, income and notes, by month, so that Home loads only one month |
 | `customSubcategories/{category}` | the person's own subcategories |
 | `todos`, `weights`, `measurements`, `daily`, `settings` | the to-do and weight pages |
 | `sessions` | chats with the assistant |

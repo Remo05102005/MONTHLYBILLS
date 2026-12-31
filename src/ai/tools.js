@@ -6,7 +6,7 @@ import { syncWidgets } from '../firebase/widget';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
 import { calculate } from './calculate';
 import {
-  amountOf, daysOf, isIncome, period, read, round, rupees, same, saveAll, toAmount, toDay, toText, total, write,
+  amountOf, daysOf, isExpense, isIncome, isNote, period, read, round, rupees, same, saveAll, toAmount, toDay, toText, total, write,
 } from './toolParts';
 
 // What the assistant can do. Each tool has a description for the model, which picks by itself.
@@ -18,11 +18,13 @@ import {
 // There is no tool that deletes, on purpose.
 // The model sees totals and a few records, never all of them. What was found stays in the app under a result_id,
 // and the tools in outputs.js show it from there.
-// Only for expenses and income: the person wants no tools for to-dos or weight.
+// Only for expenses, income and the notes of a day: the person wants no tools for to-dos or weight.
+// A note is a record with only words. The tools for money never see one: load() keeps them apart.
 
 const INCOME_CATEGORIES = ['Salary', 'Others'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MAX_AT_ONCE = 20;
+const MAX_NOTE = 5000;
 
 const GROUPS = {
   category: (t) => t.category || 'Others',
@@ -139,6 +141,19 @@ const shown = (t) => ({
   note: toText(t.description, 200),
 });
 
+// A text that is too long is refused, never cut: the end of what they wrote would be lost.
+const noteText = (value) => {
+  const words = String(value ?? '').trim();
+  if (!words) throw new Error('The note is empty');
+  if (words.length > MAX_NOTE) throw new Error(`A note can have at most ${MAX_NOTE} letters`);
+  return words;
+};
+const noteLines = (t) => [{ label: 'Note', value: t.description || '' }, { label: 'Date', value: shortDay(t) }];
+const noteFields = (t) => [
+  { name: 'text', label: 'Note', kind: 'long', value: t.description, max: MAX_NOTE },
+  { name: 'date', label: 'Date', kind: 'date', value: GROUPS.day(t) },
+];
+
 export default function makeTools({ uid, onChange = () => {}, now = () => new Date() }) {
   const load = async (args) => {
     const start = startOfDay(toDay(args.start_date, 'start_date'));
@@ -146,9 +161,10 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
     if (start > end) throw new Error('start_date must not be after end_date');
     if (end - start > 6 * 366 * 86400000) throw new Error('Ask for at most 6 years at once');
     const records = await read(fetchTransactionsByDateRange(uid, start, end));
-    const inPeriod = Object.entries(records || {})
+    const all = Object.entries(records || {})
       .map(([id, t]) => ({ ...t, id }))
       .filter((t) => new Date(t.date) >= start && new Date(t.date) <= end);
+    const inPeriod = all.filter((t) => !isNote(t));
 
     const wanted = listOf(args.category);
     const known = [...Object.keys(expenseCategories), ...INCOME_CATEGORIES];
@@ -158,23 +174,25 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
     const alternatives = listOf(args.text).map((words) => words.toLowerCase().split(/\s+/));
 
     const without = listOf(args.leave_out);
+    const hasWords = (words) => !alternatives.length || alternatives.some((some) => some.every((word) => words.includes(word)));
 
     const list = inPeriod.filter((t) => {
       const words = `${t.description || ''} ${t.category || ''} ${t.subCategory || ''}`.toLowerCase();
       return (!args.type || (args.type === 'income') === isIncome(t))
         && (!wanted.length || wanted.some((name) => same(t.category || 'Others', name)))
         && (!args.subcategory || same(t.subCategory, args.subcategory))
-        && (!alternatives.length || alternatives.some((all) => all.every((word) => words.includes(word))))
+        && hasWords(words)
         && !without.some((name) => same(t.category || 'Others', name) || same(t.subCategory, name))
         && (args.min_amount == null || amountOf(t) >= args.min_amount)
         && (args.max_amount == null || amountOf(t) <= args.max_amount);
     });
-    return { list, hint: hintFor(list, inPeriod) };
+    const notes = all.filter((t) => isNote(t) && hasWords(String(t.description || '').toLowerCase()));
+    return { list, notes, hint: hintFor(list, inPeriod) };
   };
 
   const summarize = (list, groupBy) => {
     const income = total(list.filter(isIncome));
-    const expenses = total(list.filter((t) => !isIncome(t)));
+    const expenses = total(list.filter(isExpense));
     const result = { expenses, income, income_minus_expenses: round(income - expenses), count: list.length };
     const nameOf = Object.hasOwn(GROUPS, groupBy || '') && GROUPS[groupBy];
     if (!nameOf) return result;
@@ -271,6 +289,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
     const records = (await read(fetchTransactionsForMonth(uid, month))) || {};
     const before = Object.hasOwn(records, args.id || '') && records[args.id];
     if (!before) throw new Error('There is no such record. Look it up with find_transactions');
+    if (isNote(before)) throw new Error('This is a day note, without an amount or a category. Use change_note');
 
     // Edited in the app, a record from the phone widget loses its widgetToken: see updateTransactionInDB.
     const { widgetToken, ...record } = before;
@@ -562,8 +581,34 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
           result_id: context.keep({ count: list.length, records: list.map(shown) }),
           found: list.length,
           ...found.hint,
+          // They may have written it down as a note instead.
+          ...(args.text && found.notes.length && { day_notes_with_these_words: `${found.notes.length}, see find_notes` }),
           total_of_all_found: { expenses: total(list.filter((t) => !isIncome(t))), income: total(list.filter(isIncome)) },
           records: list.slice(0, limit).map(forModel),
+        };
+      },
+    },
+    {
+      label: 'Reading your notes',
+      about: (args) => [daysOf(args), args.text && `"${toText(args.text, 40)}"`].filter(Boolean).join(', '),
+      found: (r) => `${r.found} ${r.found === 1 ? 'note' : 'notes'}`,
+      declaration: {
+        name: 'find_notes',
+        description: 'The day notes: text without an amount that the person wrote down on a day, like a diary, such as an investment, a detail to remember or what happened. Not the note of an expense, which find_transactions searches. Use it for what they wrote, and to find the id of a day note before changing it.',
+        parameters: {
+          type: 'object',
+          properties: { ...period, text: filters.text, limit: { type: 'integer', description: 'How many to read yourself, newest first, 1 to 25. 10 if left out' } },
+          required: ['start_date', 'end_date'],
+        },
+      },
+      run: async ({ start_date, end_date, text, limit }, context) => {
+        const { notes } = await load({ start_date, end_date, text });
+        const list = notes.sort((a, b) => new Date(b.date) - new Date(a.date));
+        return {
+          result_id: context.keep({ count: list.length, records: list.map((t) => ({ date: GROUPS.day(t), name: 'Note', is_note: true, note: toText(t.description, 1000) })) }),
+          found: list.length,
+          notes: list.slice(0, Math.min(25, Math.max(1, Math.floor(Number(limit)) || 10)))
+            .map((t) => ({ id: t.id, date: GROUPS.day(t), text: toText(t.description, MAX_NOTE) })),
         };
       },
     },
@@ -698,6 +743,68 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
           fields: editableList(all),
           done: changes.map((c) => c.done).join('; '),
           save: () => saveAll(changes).finally(onChange),
+        };
+      },
+    },
+    {
+      label: 'Preparing the note',
+      declaration: {
+        name: 'add_note',
+        description: 'Writes a day note: only text on a day, without an amount in the totals. Use it when they want something noted or remembered, or a diary entry. Money that they spent or received is add_transaction. The app asks the person to confirm it.',
+        parameters: {
+          type: 'object',
+          properties: { text: { type: 'string', description: 'In their own words and language' }, date: NEW_RECORD.date },
+          required: ['text'],
+        },
+      },
+      prepare: async (args) => {
+        const record = { type: 'note', description: noteText(args.text), date: dateFor(args.date) };
+        return {
+          title: 'Add this note?',
+          lines: noteLines(record),
+          fields: noteFields(record),
+          done: `the note "${toText(record.description, 60)}"`,
+          save: async () => { await write(addTransactionToDB(uid, record)); onChange(); },
+        };
+      },
+    },
+    {
+      label: 'Preparing the change',
+      declaration: {
+        name: 'change_note',
+        description: 'Changes the text or the day of one day note. Get its id and date from find_notes first. The app asks the person to confirm it.',
+        parameters: {
+          type: 'object',
+          properties: {
+            id: ONE_RECORD.id,
+            current_date: { type: 'string', description: 'The date the note has now, from find_notes' },
+            text: { type: 'string', description: 'The whole new text, with what stays the same' },
+            date: CHANGES.date,
+          },
+          required: ['id', 'current_date'],
+        },
+      },
+      prepare: async (args) => {
+        const month = getMonthYearPath(toDay(args.current_date, 'current_date'));
+        const records = (await read(fetchTransactionsForMonth(uid, month))) || {};
+        const before = Object.hasOwn(records, args.id || '') && records[args.id];
+        if (!before || !isNote(before)) throw new Error('There is no such note. Look it up with find_notes');
+        const record = { ...before };
+        if (args.text != null) {
+          // find_notes gave only its beginning, so a new text would lose the rest.
+          if (String(before.description || '').length > MAX_NOTE) throw new Error('This note is too long to change here. The person can edit it on Home');
+          record.description = noteText(args.text);
+        }
+        if (args.date && args.date !== GROUPS.day(before)) record.date = dateFor(args.date);
+        const old = noteLines(before);
+        const lines = noteLines(record).map((line, i) => (line.value === old[i].value ? line : { ...line, was: old[i].value }));
+        if (!lines.some((line) => line.was)) throw new Error('Nothing would change');
+        return {
+          title: 'Change this note?',
+          lines,
+          fields: noteFields(record),
+          done: `the change to the note "${toText(record.description, 60)}"`,
+          save: async () => { await write(updateTransactionInDB(uid, args.id, record, month)); onChange(); },
         };
       },
     },

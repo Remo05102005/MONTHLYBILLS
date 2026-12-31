@@ -2,8 +2,8 @@ import React, { useRef } from 'react';
 import { Box, ButtonBase, IconButton, useTheme } from '@mui/material';
 import { Close as CloseIcon } from '@mui/icons-material';
 
-/** Expense or Income, and close. A swipe up here closes too. */
-const FormHeader = ({ transactionType, fieldBg, onTypeChange, onClose }) => {
+/** Expense, Income or Note, and close. A swipe up here closes too. */
+const FormHeader = ({ transactionType, types, fieldBg, onTypeChange, onClose }) => {
   const theme = useTheme();
   const swipeStartY = useRef(null);
 
@@ -28,9 +28,9 @@ const FormHeader = ({ transactionType, fieldBg, onTypeChange, onClose }) => {
         role="tablist"
         sx={{ flex: 1, display: 'flex', p: '3px', borderRadius: '16px', bgcolor: fieldBg }}
       >
-        {['expense', 'income'].map((type) => {
+        {types.map((type) => {
           const selected = transactionType === type;
-          const typeColor = type === 'income' ? theme.palette.success.main : theme.palette.primary.main;
+          const typeColor = { income: theme.palette.success.main, note: theme.palette.warning.main }[type] || theme.palette.primary.main;
           return (
             <ButtonBase
               key={type}

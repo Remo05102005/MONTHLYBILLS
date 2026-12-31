@@ -33,10 +33,12 @@ const Field = ({ field, values, onChange, disabled }) => {
       value={value}
       disabled={disabled}
       select={!free}
+      multiline={kind === 'long'}
+      maxRows={8}
       type={kind === 'date' ? 'date' : 'text'}
       onChange={(e) => onChange(name, e.target.value)}
       InputLabelProps={kind === 'date' ? { shrink: true } : undefined}
-      inputProps={{ ...(kind === 'amount' && { inputMode: 'decimal' }), ...(kind === 'text' && { maxLength: field.max || 200 }) }}
+      inputProps={{ ...(kind === 'amount' && { inputMode: 'decimal' }), ...((kind === 'text' || kind === 'long') && { maxLength: field.max || 200 }) }}
       sx={{ '& .MuiInputBase-input': { fontSize: 16 } }}
     >
       {free ? undefined : list.map((option) => <MenuItem key={option} value={option}>{option}</MenuItem>)}

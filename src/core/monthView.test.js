@@ -39,6 +39,16 @@ test('one broken record does not spoil the month', () => {
   expect(statistics.expenses).toBe(125);
 });
 
+test('a note is on its day, and in no sum, average or chart', () => {
+  const list = [at(3), at(4, { type: 'income', amount: 500 })];
+  const notes = [3, 6].map((day) => at(day, { id: `n${day}`, type: 'note', category: undefined, amount: undefined, description: 'Bought gold' }));
+  const [without, withNotes] = [view(list), view([...list, ...notes])];
+  expect(withNotes.statistics).toEqual(without.statistics);
+  expect(withNotes.chart).toEqual(without.chart);
+  expect(withNotes.groups.map((day) => day.transactions.map((t) => t.id))).toEqual([['n6'], ['t4'], ['t3', 'n3']]);
+  expect(spentByCategory([...list, ...notes])).toEqual(spentByCategory(list));
+});
+
 test('an empty month, and one with expenses only', () => {
   expect(view([])).toEqual({
     entries: [], groups: [], chart: [],

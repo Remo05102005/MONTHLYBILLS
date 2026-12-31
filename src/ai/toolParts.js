@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { isExpense, isIncome, isNote } from '../utils/monthReport';
 import { withTimeLimit } from '../utils/withTimeLimit';
 
 // What the tools in tools.js are built from: reading and writing safely, and checking what the model gives.
@@ -8,7 +9,7 @@ const MAX_AMOUNT = 100000000;
 export const amountOf = (t) => Number(t.amount) || 0;
 export const round = (n) => Math.round(n * 100) / 100;
 export const total = (list) => round(list.reduce((sum, t) => sum + amountOf(t), 0));
-export const isIncome = (t) => t.type === 'income';
+export { isExpense, isIncome, isNote };
 export const rupees = (n) => `₹${n.toLocaleString('en-IN')}`;
 export const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 export const read = (work) => withTimeLimit(work).catch(() => { throw new Error('The records could not be loaded. The internet may be off.'); });

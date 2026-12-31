@@ -1,5 +1,5 @@
 import { format, isValid, parseISO } from 'date-fns';
-import { isIncome, rupees } from './monthReport';
+import { isExpense, isIncome, isNote, rupees } from './monthReport';
 import { GREY, INK, MUTED, NIGHT_LINE, WHITE, newPaper } from './reportPaper';
 
 // Load this file with import(), because the PDF library is large.
@@ -30,7 +30,7 @@ export default function dayPdf(day) {
   if (earned) put(`Earned ${rupees(earned)}`, M, 46.5, { size: 11, bold: true, color: MUTED });
   else put('Nothing earned on this day', M, 46.5, { size: 9.5, color: MUTED });
 
-  const groups = [['Spent', day.transactions.filter((t) => !isIncome(t))], ['Earned', day.transactions.filter(isIncome)]];
+  const groups = [['Spent', day.transactions.filter(isExpense)], ['Earned', day.transactions.filter(isIncome)], ['Diary', day.transactions.filter(isNote)]];
   paper.y = 57;
   groups.filter(([, entries]) => entries.length).forEach(([title, entries]) => {
     heading(title, 10);
