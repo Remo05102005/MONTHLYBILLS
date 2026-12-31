@@ -1,6 +1,7 @@
 import React, { Suspense, useCallback, useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import Loader from '../components/Loader';
 import { syncWidgets } from '../firebase/widget';
 import { withShortLimit } from '../utils/withTimeLimit';
 import lazyPage from '../utils/lazyPage';
@@ -10,36 +11,33 @@ import { getMonthReady } from '../firebase/transactions';
 import { getSubcategoriesReady } from '../firebase/customSubcategories';
 import { expenseCategories } from '../constants/categories';
 import { KEEP_OPEN_TEXT, WAITING_TEXT } from '../components/WaitingNote';
+import { isBookMode, setBookMode } from '../utils/bookMode';
 import useSlow from '../hooks/useSlow';
 import useOnReturn from '../hooks/useOnReturn';
 import {
   Box,
   Backdrop,
-  Typography,
-  Grid,
   Button,
-  Fab,
   Snackbar,
   Alert,
   useTheme,
   useMediaQuery,
-  CircularProgress,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogContentText,
   DialogActions,
 } from '@mui/material';
-import { Add as AddIcon } from '@mui/icons-material';
 import { addTransactionAsync, setTransactions, deleteTransactionAsync, undoDeleteAsync, updateTransactionAsync, fetchTransactionsByMonth, refreshTransactionsByMonth } from '../store/transactionSlice';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
-import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
+import { addMonths, format, isSameDay, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
 import { monthView } from '../core/monthView';
 import { isNote } from '../utils/monthReport';
 import EmptyMonth from '../components/EmptyMonth';
 import MonthSummary from '../components/home/MonthSummary';
+import Heading from '../components/Heading';
 import MonthInsights from '../components/home/MonthInsights';
 import QuickActions from '../components/home/QuickActions';
 import MonthDialog from '../components/home/MonthDialog';
@@ -48,8 +46,8 @@ import MonthChartDialog, { preloadChart } from '../components/home/MonthChartDia
 import DayDialog from '../components/home/DayDialog';
 import { useAuth } from '../contexts/AuthContext';
 
-// Large, and not needed for the first screen: the chat and the PDF viewer.
-const SubbaraoChat = lazyPage(() => import('../components/AIAssistant'));
+// Not needed for the first screen: the PDF viewer, and the book for those who chose it in the profile.
+const KathaBook = lazyPage(() => import('../components/home/KathaBook'));
 const PdfPreviewDialog = lazyPage(() => import('../components/PdfPreviewDialog'));
 
 // getMonthYearPath throws on a missing/invalid date. Callers here only use the
@@ -79,11 +77,12 @@ const Home = () => {
   const loadedMonth = useSelector(state => state.transactions.month);
   const listLoading = useSelector(state => state.transactions.loading);
   const noAnswer = useSlow(listLoading, 5000);
-  const todos = useSelector(state => state.todos.todos);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
   const [notice, setNotice] = useState(null); // { text, isDelete }
-  const [chatWanted, setChatWanted] = useState(false);
+  const [book, setBook] = useState(isBookMode);
+  const [bookDay, setBookDay] = useState(() => new Date().getDate()); // the page that is open
+  const [addDay, setAddDay] = useState(null); // the form writes on this day
   // Generated report waiting in the preview: { doc, fileName, title, text }
   const [pdfPreview, setPdfPreview] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -97,7 +96,6 @@ const Home = () => {
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [dayModalOpen, setDayModalOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState(null);
-  const [subbaraoOpen, setSubbaraoOpen] = useState(false);
   const [graphModalOpen, setGraphModalOpen] = useState(false);
 
   useEffect(() => {
@@ -147,10 +145,9 @@ const Home = () => {
     dispatch(refreshTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
   });
 
-  // Once this page is there, get the chat, the chart and the report ready, so that they open at once.
+  // Once this page is there, get the chart and the report ready, so that they open at once.
   useEffect(() => {
     const timer = setTimeout(() => {
-      SubbaraoChat.preload();
       preloadChart();
       // The report compares with the month before.
       if (currentUser) {
@@ -161,39 +158,43 @@ const Home = () => {
     return () => clearTimeout(timer);
   }, [currentUser]);
 
-  useEffect(() => {
-    if (subbaraoOpen) setChatWanted(true);
-  }, [subbaraoOpen]);
-
-  const { entries: filteredTransactions, statistics, groups: groupedTransactions, chart: chartData } = useMemo(
+  const { entries: filteredTransactions, statistics, groups: groupedTransactions, chart: chartData, spentPerDay, parts } = useMemo(
     () => monthView(transactions, selectedMonth),
     [transactions, selectedMonth]
   );
 
   const monthEmpty = isKnown && !listLoading && filteredTransactions.length === 0;
 
-  // Task statistics
-  const taskStatistics = useMemo(() => {
-    if (!todos || todos.length === 0) {
-      return { pendingCount: 0 };
-    }
-
-    let pendingCount = 0;
-
-    todos.forEach(todo => {
-      if (!todo.completed) {
-        pendingCount++; // Count all incomplete tasks
-      }
-    });
-
-    return { pendingCount };
-  }, [todos]);
-
   // These keep their identity, so that the parts of the page are only drawn again when their own data changes.
   const openReport = useCallback(() => navigate(`/report?month=${format(selectedMonth, 'yyyy-MM')}`), [navigate, selectedMonth]);
   const openChart = useCallback(() => setGraphModalOpen(true), []);
-  const openChat = useCallback(() => setSubbaraoOpen(true), []);
   const pickMonth = useCallback(() => setOpenMonthDialog(true), []);
+  // addMonths, because from the 31st setMonth skips the shorter months
+  const stepMonth = useCallback((step) => setSelectedMonth((month) => addMonths(startOfMonth(month), step)), []);
+
+  const writeOn = (date) => {
+    const now = new Date();
+    // Today has its own time, and another day the middle of it.
+    setAddDay(isSameDay(date, now) ? null : new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12));
+    setIsAddModalOpen(true);
+  };
+  const writeOnDay = useRef(null);
+  writeOnDay.current = () => writeOn(new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), Math.min(bookDay, endOfMonth(selectedMonth).getDate())));
+  const closeBook = () => { setBookMode(false); setBook(false); };
+
+  // The round button of the menu (Layout.js) opens the form here, from every page. Asked once: loading the page again,
+  // or coming back to it, must not open it another time.
+  useEffect(() => {
+    const open = () => (book ? writeOnDay.current() : setIsAddModalOpen(true));
+    window.addEventListener('add-entry', open);
+    return () => window.removeEventListener('add-entry', open);
+  }, [book]);
+  const location = useLocation();
+  useEffect(() => {
+    if (!location.state?.add) return;
+    setIsAddModalOpen(true);
+    navigate('/', { replace: true, state: null });
+  }, [location, navigate]);
 
   // Refresh the viewed month, so the table reflects a transaction that moved in or out of it.
   // It can run long after the tap, so it asks which month is shown by then.
@@ -320,28 +321,42 @@ const Home = () => {
   };
 
   return (
-    <Box sx={{ p: isMobile ? 2 : 3, pb: isMobile ? 10 : 3 }}>
+    <Box sx={{ maxWidth: 1120, mx: 'auto' }}>
       {noAnswer && <Alert severity="info" sx={{ mb: 2 }}>{isKnown ? 'No internet. This is what this phone saw last.' : 'No internet. This month shows as soon as it is back.'}</Alert>}
-      <Grid container spacing={3}>
-        <Grid item xs={12}>
-          <MonthSummary
+      {book && (
+        <Suspense fallback={<Box sx={{ textAlign: 'center', py: 8 }}><Loader aria-label="Loading" /></Box>}>
+          <KathaBook
             month={selectedMonth}
-            statistics={statistics}
-            count={filteredTransactions.filter((t) => !isNote(t)).length}
+            days={groupedTransactions}
             isKnown={isKnown}
             loading={listLoading}
+            day={bookDay}
+            onDay={setBookDay}
+            onStep={(step, day) => { stepMonth(step); setBookDay(day); }}
             onPickMonth={pickMonth}
+            onOpen={openDetails}
+            onAdd={writeOn}
+            onClose={closeBook}
           />
-        </Grid>
-      </Grid>
+        </Suspense>
+      )}
+      {!book && <>
+      <MonthSummary
+        month={selectedMonth}
+        statistics={statistics}
+        days={spentPerDay}
+        parts={parts}
+        count={filteredTransactions.filter((t) => !isNote(t)).length}
+        isKnown={isKnown}
+        loading={listLoading}
+        onPickMonth={pickMonth}
+        onStep={stepMonth}
+      />
+      <QuickActions onChart={openChart} onReport={openReport} />
       {monthEmpty && <EmptyMonth month={selectedMonth} onAdd={() => setIsAddModalOpen(true)} />}
 
-      <QuickActions isMobile={isMobile} onChart={openChart} onReport={openReport} onChat={openChat} />
-      
-      {!monthEmpty && (isKnown || listLoading) && <Box sx={{ mt: 4 }}>
-        <Typography variant="h5" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
-          Financial Overview
-        </Typography>
+      {!monthEmpty && (isKnown || listLoading) && <Box sx={{ mt: 3 }}>
+        <Heading>Day book</Heading>
         <TransactionList
           days={groupedTransactions}
           loading={listLoading && !(noAnswer && isKnown)}
@@ -353,85 +368,16 @@ const Home = () => {
         />
       </Box>}
 
-      <MonthInsights transactions={filteredTransactions} />
-
-      <Fab
-        color="primary"
-        sx={{ 
-          position: 'fixed', 
-          bottom: isMobile ? 16 : 24, 
-          right: isMobile ? 16 : 24,
-          zIndex: 1000,
-        }}
-        onClick={() => setIsAddModalOpen(true)}
-      >
-        <AddIcon />
-      </Fab>
-
-  {/* Todo Button - Always Visible */}
-      <Box sx={{ position: 'fixed', bottom: 16, left: 16, zIndex: 1000 }}>
-        <Fab
-          color="primary"
-          sx={{ 
-            bgcolor: 'linear-gradient(45deg, #2196f3 30%, #21cbf3 90%)',
-            '&:hover': {
-              bgcolor: 'linear-gradient(45deg, #1976d2 30%, #00bcd4 90%)',
-              transform: 'scale(1.1)',
-            },
-            transition: 'all 0.3s ease',
-            boxShadow: '0 6px 25px rgba(33, 150, 243, 0.5)',
-            position: 'relative',
-            minWidth: 60,
-            minHeight: 60
-          }}
-          onClick={() => navigate('/todo')}
-        >
-          📋
-          {/* Always show badge with actual count */}
-          <Box
-            sx={{
-              position: 'absolute',
-              top: -8,
-              right: -8,
-              backgroundColor: taskStatistics.pendingCount > 0 ? 'error.main' : 'grey.500',
-              color: 'white',
-              borderRadius: '50%',
-              width: 24,
-              height: 24,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 12,
-              fontWeight: 'bold',
-              boxShadow: '0 2px 6px rgba(0,0,0,0.4)',
-              animation: taskStatistics.pendingCount > 0 ? 'pulse 2s infinite' : 'none',
-              zIndex: 1001,
-              border: '2px solid white'
-            }}
-          >
-            {taskStatistics.pendingCount}
-          </Box>
-        </Fab>
-      </Box>
-
-      {/* AI Assistant */}
-      {chatWanted && (
-        <Suspense fallback={<Backdrop open sx={{ zIndex: 1300 }}><CircularProgress color="inherit" /></Backdrop>}>
-          <SubbaraoChat
-            transactions={transactions}
-            selectedMonth={selectedMonth}
-            isOpen={subbaraoOpen}
-            onClose={() => setSubbaraoOpen(false)}
-          />
-        </Suspense>
-      )}
+      {!monthEmpty && <MonthInsights transactions={filteredTransactions} />}
+      </>}
 
       <AddTransactionModal
         open={isAddModalOpen}
-        onClose={() => { setIsAddModalOpen(false); setEditTransaction(null); }}
+        onClose={() => { setIsAddModalOpen(false); setEditTransaction(null); setAddDay(null); }}
         onSave={handleSaveTransaction}
         initialData={editTransaction}
         selectedMonth={selectedMonth}
+        day={addDay}
         onCustomSubcategoryAdded={handleCustomSubcategoryAdded}
       />
 
@@ -440,8 +386,8 @@ const Home = () => {
         autoHideDuration={notice && !error ? null : 6000}
         onClose={handleCloseSnackbar}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        // Above the round buttons, so that the next expense can be added at once.
-        sx={{ bottom: { xs: 96, sm: 96 } }}
+        // Above the round button, so that the next expense can be added at once.
+        sx={{ bottom: { xs: 'calc(96px + env(safe-area-inset-bottom, 0px))', sm: 108 } }}
       >
         <Alert
           onClose={handleCloseSnackbar}
@@ -496,7 +442,7 @@ const Home = () => {
 
       {/* Preview any generated PDF before it is downloaded or shared */}
       {pdfPreview && (
-      <Suspense fallback={<Backdrop open sx={{ zIndex: 1300 }}><CircularProgress color="inherit" /></Backdrop>}>
+      <Suspense fallback={<Backdrop open sx={{ zIndex: 1300 }}><Loader /></Backdrop>}>
       <PdfPreviewDialog
         doc={pdfPreview?.doc}
         fileName={pdfPreview?.fileName}

@@ -15,7 +15,7 @@ const NewSubcategory = ({ form, accent, onAccent }) => {
         sx={{
           mt: 1.5,
           p: 1.5,
-          borderRadius: '16px',
+          borderRadius: '10px',
           border: '1.5px solid',
           borderColor: alpha(accent, 0.5),
           bgcolor: alpha(accent, 0.06),
@@ -44,13 +44,13 @@ const NewSubcategory = ({ form, accent, onAccent }) => {
           helperText={customSubcategoryError}
           size="small"
           disabled={isSavingCustomSubcategory}
-          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '12px', bgcolor: 'background.paper' } }}
+          sx={{ '& .MuiOutlinedInput-root': { borderRadius: '8px', bgcolor: 'background.paper' } }}
         />
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 1.25 }}>
           <Button
             onClick={cancelNewSubcategory}
             disabled={isSavingCustomSubcategory}
-            sx={{ borderRadius: '12px', color: 'text.secondary', px: 2 }}
+            sx={{ borderRadius: '8px', color: 'text.secondary', px: 2 }}
           >
             Cancel
           </Button>
@@ -60,7 +60,7 @@ const NewSubcategory = ({ form, accent, onAccent }) => {
             onClick={handleSaveCustomSubcategory}
             disabled={isSavingCustomSubcategory}
             sx={{
-              borderRadius: '12px',
+              borderRadius: '8px',
               px: 2.5,
               bgcolor: accent,
               color: onAccent,

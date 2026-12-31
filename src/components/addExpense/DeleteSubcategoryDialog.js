@@ -21,11 +21,9 @@ const DeleteSubcategoryDialog = ({ open, name, onCancel, onDelete }) => {
         display: 'flex',
         alignItems: 'center',
         gap: 1,
-        pb: 1,
-        color: 'error.main'
       }}>
-        <DeleteIcon color="error" />
-        <Typography variant="h6" sx={{ fontWeight: 'bold' }}>
+        <DeleteIcon />
+        <Typography variant="h6" component="span">
           Delete Subcategory
         </Typography>
       </DialogTitle>

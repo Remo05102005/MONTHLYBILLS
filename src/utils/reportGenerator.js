@@ -3,7 +3,13 @@ import {
   amountOf, averageText, comparisonText, diaryOf, diaryText, entriesPerDay, entryName, goneText, isNote, itemText, keyFigures, largestExpenses, lastMonths, monthReport,
   moreOrLess, rupees, shortAmount, spentPerDay, totalsSoFar, usedText,
 } from './monthReport';
-import { AMBER, BLUE, GREEN, GREY, INK, MUTED, NIGHT_LINE, PALE_AMBER, RED, SOFT, WHITE, mix, newPaper } from './reportPaper';
+import { AMBER, FOIL_TEXT, GREEN, GREY, INK, ON_CLOTH, PALE_AMBER, RED, SOFT, WHITE, mix, newPaper } from './reportPaper';
+
+// On the cloth
+const CREAM = [237, 190, 88];
+const MORE = [255, 212, 138];
+const LESS = [189, 235, 208];
+const GROOVE = [186, 84, 82];
 
 /**
  * The month as a PDF: one page that says it all, then where the money went, the changes, the days, the largest
@@ -16,34 +22,33 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
   const report = monthReport(transactions, month, today);
   const name = format(month, 'MMMM yyyy');
   const paper = newPaper(name);
-  const { doc, W, M, R, CW, put, wrap, block, line, room, heading, path, key, entryRows, finish } = paper;
+  const { doc, M, R, CW, cloth, put, wrap, block, line, room, heading, path, key, entryRows, finish } = paper;
 
   // ---------- The month ----------
   const used = usedText(report);
-  const night = used ? 84 : 74;
+  const height = used ? 93 : 82;
   const same = !report.change || Math.abs(report.change) < 1;
-  block(0, 0, W, night, INK);
-  put(name, M, 14, { size: 15, bold: true, color: WHITE, width: 84 });
-  put('Monthly report', R, 14, { size: 9.5, color: MUTED, align: 'right', width: 38 });
-  line(19, NIGHT_LINE);
-  put(report.running ? `Spent until ${format(today, 'd MMMM')}` : 'Spent', M, 27.5, { size: 10, color: MUTED });
-  put(rupees(report.spent), M, 38.5, { size: 28, bold: true, color: WHITE });
-  put(comparisonText(report), M, 46, { size: 11, bold: true, color: same ? MUTED : report.change > 0 ? [252, 165, 165] : [134, 239, 172] });
-  if (report.biggest) put(`Biggest change: ${report.biggest.name}, ${moreOrLess(report.biggest.change)}`, M, 51.5, { size: 9.5, color: MUTED });
-  line(56, NIGHT_LINE);
-  put('Earned', M, 62.5, { size: 9, color: MUTED });
-  put(report.earned > 0 ? rupees(report.earned) : 'Not recorded', M, 68.5, { size: 12.5, bold: true, color: WHITE, width: CW / 2 - 4 });
+  cloth(height);
+  put(name, M, 14, { size: 16, bold: 'display', color: FOIL_TEXT, width: 84 });
+  put('Monthly report', R, 14, { size: 9.5, color: ON_CLOTH, align: 'right', width: 38 });
+  put(report.running ? `Spent until ${format(today, 'd MMMM')}` : 'Spent', M, 27.5, { size: 10, color: ON_CLOTH });
+  put(rupees(report.spent), M, 38.5, { size: 32, bold: 'display', color: FOIL_TEXT });
+  put(comparisonText(report), M, 46, { size: 11, bold: true, color: same ? ON_CLOTH : report.change > 0 ? MORE : LESS });
+  if (report.biggest) put(`Biggest change: ${report.biggest.name}, ${moreOrLess(report.biggest.change)}`, M, 51.5, { size: 9.5, color: ON_CLOTH });
+  line(56, GROOVE);
+  put('Earned', M, 62.5, { size: 9, color: ON_CLOTH });
+  put(report.earned > 0 ? rupees(report.earned) : 'Not recorded', M, 68.5, { size: 14, bold: 'display', color: WHITE, width: CW / 2 - 4 });
   if (report.earned > 0) {
-    put(report.saved < 0 ? 'Overspent' : report.running ? 'Left so far' : 'Saved', M + CW / 2, 62.5, { size: 9, color: MUTED });
-    put(rupees(Math.abs(report.saved)), M + CW / 2, 68.5, { size: 12.5, bold: true, color: report.saved < 0 ? [252, 165, 165] : WHITE, width: CW / 2 });
+    put(report.saved < 0 ? 'Overspent' : report.running ? 'Left so far' : 'Saved', M + CW / 2, 62.5, { size: 9, color: ON_CLOTH });
+    put(rupees(Math.abs(report.saved)), M + CW / 2, 68.5, { size: 14, bold: 'display', color: report.saved < 0 ? MORE : WHITE, width: CW / 2 });
   }
   if (used) {
-    block(M, 72.5, CW, 2, NIGHT_LINE, 1);
+    block(M, 72.5, CW, 2, GROOVE, 1);
     const part = Math.max(0, Math.min(1, report.spent / report.earned));
-    if (part > 0) block(M, 72.5, Math.max(2, part * CW), 2, report.saved < 0 ? [252, 165, 165] : [96, 165, 250], 1);
-    put(used, M, 79, { size: 9, color: MUTED });
+    if (part > 0) block(M, 72.5, Math.max(2, part * CW), 2, report.saved < 0 ? MORE : CREAM, 1);
+    put(used, M, 79, { size: 9, color: ON_CLOTH });
   }
-  paper.y = night + 5;
+  paper.y = height + 5;
 
   const figures = keyFigures(report);
   if (figures.length) {
@@ -54,7 +59,7 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
       const top = paper.y + Math.floor(i / 2) * (19 + gap);
       block(x, top, wide, 19, SOFT, 2);
       put(figure.label, x + 4, top + 5.5, { size: 8.5, color: GREY, width: wide - 8 });
-      put(figure.value, x + 4, top + 11.6, { size: 13, bold: true, width: wide - 8 });
+      put(figure.value, x + 4, top + 11.6, { size: 13.5, bold: 'display', width: wide - 8 });
       put(figure.note, x + 4, top + 16.2, { size: 8, color: GREY, width: wide - 8 });
     });
     paper.y += 2 * 19 + gap;
@@ -66,7 +71,7 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
   if (report.spent > 0 && (now.length > 1 || before)) {
     const height = 34;
     heading(before ? `Compared with ${report.previousName}` : 'How the spending grew', height + 12);
-    const next = key(`${format(month, 'MMMM')}: ${rupees(report.spent)}`, M, paper.y - 1, BLUE);
+    const next = key(`${format(month, 'MMMM')}: ${rupees(report.spent)}`, M, paper.y - 1, RED);
     if (before) key(`${report.previousName}: ${rupees(report.spentBefore)}${report.running ? ' in the end' : ''}`, next, paper.y - 1, GREY, [1.4, 1]);
     paper.y += 4;
     const length = Math.max(report.totals.length, before?.length || 0);
@@ -78,9 +83,9 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
       put(shortAmount(highest * part), M, base - part * height + 3.2, { size: 7.5, color: GREY });
     });
     if (before) path(before.map(at), GREY, 0.5, [1.4, 1]);
-    if (now.length > 1) path(now.map(at), BLUE, 0.8);
+    if (now.length > 1) path(now.map(at), RED, 0.8);
     const [endX, endY] = at(now[now.length - 1], now.length - 1);
-    doc.setFillColor(...BLUE);
+    doc.setFillColor(...RED);
     doc.setDrawColor(...WHITE);
     doc.setLineWidth(0.4);
     doc.circle(endX, endY, 1.3, 'FD');
@@ -99,7 +104,7 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
     paper.y += (title.length - 1) * 5 + 2.6;
     block(M, paper.y, CW, 1.8, SOFT, 0.9);
     const long = (Math.max(0, item.amount) / report.items[0].amount) * CW;
-    if (long > 0) block(M, paper.y, Math.max(1.8, long), 1.8, BLUE, 0.9);
+    if (long > 0) block(M, paper.y, Math.max(1.8, long), 1.8, RED, 0.9);
     put(itemText(item, report.previousName), M, paper.y + 6, { size: 9, color: GREY });
     paper.y += 6;
     item.parts.forEach((part) => {
@@ -160,7 +165,7 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
       const strength = Math.sqrt(Math.max(0, spent) / most);
       const dark = strength > 0.7;
       const future = new Date(month.getFullYear(), month.getMonth(), i + 1) > today;
-      block(x + 0.5, top + 0.5, cell - 1, cellH - 1, spent > 0 ? mix([232, 240, 253], BLUE, strength) : SOFT, 1.2);
+      block(x + 0.5, top + 0.5, cell - 1, cellH - 1, spent > 0 ? mix([250, 230, 226], RED, strength) : SOFT, 1.2);
       put(i + 1, x + 2, top + 4, { size: 7, color: dark ? WHITE : spent > 0 ? INK : GREY });
       if (!future || spent) put(shortAmount(spent), x + cell / 2, top + 9.2, { size: 9.5, bold: spent > 0, color: dark ? WHITE : spent > 0 ? INK : GREY, align: 'center' });
     });
@@ -189,7 +194,7 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
   if (months.filter((m) => m.recorded).length > 1) {
     const height = 40;
     heading('The last 12 months', height + 26);
-    key('Earned', key('Spent', M, paper.y - 1, BLUE), paper.y - 1, GREEN);
+    key('Earned', key('Spent', M, paper.y - 1, RED), paper.y - 1, GREEN);
     const base = paper.y + height + 3;
     const highest = Math.max(1, ...months.map((m) => Math.max(m.spent, m.earned)));
     const left = M + 12;
@@ -202,7 +207,7 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
       const x = left + i * slot;
       const middle = x + slot / 2;
       const chosen = i === 11;
-      [[m.spent, BLUE, middle - 3.3], [m.earned, GREEN, middle + 0.2]].forEach(([amount, color, from]) => {
+      [[m.spent, RED, middle - 3.3], [m.earned, GREEN, middle + 0.2]].forEach(([amount, color, from]) => {
         const h = (Math.max(0, amount) / highest) * height;
         if (h > 0) block(from, base - h, 3.1, h, color);
       });
@@ -230,7 +235,7 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
       // The day in a box, and again at the top of the next page if its notes go on there.
       const badge = () => {
         block(M, paper.y - 4, 13, 13, PALE_AMBER, 2);
-        put(date.getDate(), M + 6.5, paper.y + 2, { size: 14, bold: true, align: 'center' });
+        put(date.getDate(), M + 6.5, paper.y + 2, { size: 14, bold: 'display', align: 'center' });
         put(format(date, 'EEE'), M + 6.5, paper.y + 6.3, { size: 8, color: GREY, align: 'center' });
       };
       room(14);

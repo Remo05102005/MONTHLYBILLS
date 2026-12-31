@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItem, ListItemText, Typography } from '@mui/material';
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItem, ListItemText, Typography } from '@mui/material';
 import { format } from 'date-fns';
+import Loader from './Loader';
 import { getTrash, restoreFromTrash } from '../firebase/trash';
 import { withTimeLimit } from '../utils/withTimeLimit';
 
@@ -55,7 +56,7 @@ const RecentlyDeleted = ({ uid, open, onClose }) => {
       <DialogTitle>Recently deleted</DialogTitle>
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
-        {!items && !error && <CircularProgress size={28} aria-label="Loading" />}
+        {!items && !error && <Loader size={28} aria-label="Loading" />}
         {items && items.length === 0 && <Typography color="text.secondary">Nothing here. What you delete can be put back from here.</Typography>}
         <List disablePadding>
           {(items || []).slice(0, SHOWN).map((item) => (

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Link as RouterLink, Navigate, useLocation } from 'react-router-dom';
-import { Alert, Avatar, Box, Button, IconButton, InputAdornment, Link, Paper, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, InputAdornment, Link, Paper, TextField, Typography } from '@mui/material';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
+import Loader from '../Loader';
+import { DISPLAY, FOIL, ON_CLOTH, cloth, emboss, foil, frame, page, stitches } from '../../khata';
 import { useAuth } from '../../contexts/AuthContext';
 
 /** The frame around signing in, creating an account and resetting the password. */
@@ -11,17 +13,21 @@ export default function AuthPage({ title, intro, error, children }) {
       component="main"
       sx={{
         minHeight: '100vh', px: 2, py: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
+        position: 'relative', ...cloth, '&::before': emboss('50% 12%', 420, 0.2), '& > *': { position: 'relative' },
       }}
     >
-      <Paper elevation={6} sx={{ width: '100%', maxWidth: 440, px: { xs: 2.5, sm: 4 }, py: 3, borderRadius: 4 }}>
-        <Avatar aria-hidden sx={{ bgcolor: 'primary.main', width: 56, height: 56, mx: 'auto', mb: 1 }}>CM</Avatar>
+      {/* The cover of the book, with its label */}
+      <Box aria-hidden sx={frame(10)} style={{ position: 'absolute' }} />
+      <Loader still size={76} sx={{ mb: 1.5 }} />
+      <Typography component="div" align="center" sx={{ fontFamily: DISPLAY, fontSize: { xs: '2.5rem', sm: '3rem' }, lineHeight: 1.1, letterSpacing: '0.02em', ...foil }}>COMMON MAN</Typography>
+      <Box aria-hidden sx={{ ...stitches(), width: 224, my: 1.75 }} />
+      <Paper elevation={0} sx={{ ...page, width: 'calc(100% - 28px)', maxWidth: 440, px: { xs: 2.5, sm: 4 }, py: 3, outline: `1.5px solid ${FOIL}`, outlineOffset: 5 }}>
         <Typography component="h1" variant="h5" align="center">{title}</Typography>
         {intro && <Typography color="text.secondary" align="center" sx={{ mt: 0.5 }}>{intro}</Typography>}
         {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
         <Box sx={{ mt: 1 }}>{children}</Box>
       </Paper>
-      <Typography variant="body2" align="center" sx={{ mt: 2, color: 'white' }}>
+      <Typography variant="body2" align="center" sx={{ mt: 3, color: ON_CLOTH }}>
         Made By Revanth Venkat Pasupuleti
       </Typography>
     </Box>

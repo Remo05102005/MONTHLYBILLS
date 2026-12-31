@@ -2,7 +2,7 @@
 
 The widget adds expenses without opening the app. Each widget has its own key
 (token), which is connected to one account by signing in once. The key does not expire. It can be
-revoked in **Widgets** in the side menu, one widget at a time or all at once.
+revoked in **Widgets**, which opens from the profile page, one widget at a time or all at once.
 
 | The key can | The key cannot |
 | --- | --- |

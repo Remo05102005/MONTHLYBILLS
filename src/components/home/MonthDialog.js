@@ -14,14 +14,8 @@ const MonthDialog = ({ open, month, onChange, onClose }) => (
     onClose={onClose} 
     maxWidth="xs" 
     fullWidth
-    PaperProps={{
-      sx: {
-        borderRadius: 2,
-        boxShadow: 3
-      }
-    }}
   >
-    <DialogTitle sx={{ textAlign: 'center', fontWeight: 'bold', fontSize: '1.1rem', pb: 1 }}>
+    <DialogTitle sx={{ textAlign: 'center' }}>
       Select Month & Year
     </DialogTitle>
     <DialogContent sx={{ p: 2 }}>
@@ -40,18 +34,7 @@ const MonthDialog = ({ open, month, onChange, onClose }) => (
             <TextField
               {...params}
               fullWidth
-              sx={{ 
-                mt: 1,
-                '& .MuiOutlinedInput-root': {
-                  borderRadius: 1,
-                  '&:hover': {
-                    backgroundColor: 'grey.50',
-                  },
-                  '&.Mui-focused': {
-                    backgroundColor: 'grey.50',
-                  }
-                }
-              }}
+              sx={{ mt: 1.5 }}
             />
           )}
         />
@@ -66,15 +49,14 @@ const MonthDialog = ({ open, month, onChange, onClose }) => (
             onChange(addMonths(startOfMonth(month), -1));
           }}
           sx={{
-            minWidth: 40,
-            px: 1,
-            py: 0.5,
-            fontSize: '1rem'
+            minWidth: 48,
+            height: 44,
+            fontSize: '1.125rem'
           }}
         >
           ←
         </Button>
-        <Typography variant="body1" sx={{ fontWeight: 'bold', minWidth: 120, textAlign: 'center' }}>
+        <Typography variant="h6" component="span" sx={{ minWidth: 136, textAlign: 'center' }}>
           {format(month, 'MMM - yyyy')}
         </Typography>
         <Button
@@ -83,10 +65,9 @@ const MonthDialog = ({ open, month, onChange, onClose }) => (
             onChange(addMonths(startOfMonth(month), 1));
           }}
           sx={{
-            minWidth: 40,
-            px: 1,
-            py: 0.5,
-            fontSize: '1rem'
+            minWidth: 48,
+            height: 44,
+            fontSize: '1.125rem'
           }}
         >
           →
@@ -97,27 +78,14 @@ const MonthDialog = ({ open, month, onChange, onClose }) => (
       <Button 
         onClick={onClose} 
         color="inherit"
-        variant="outlined"
-        sx={{
-          borderRadius: 1,
-          px: 2,
-          py: 0.75,
-          fontWeight: 'bold'
-        }}
+        sx={{ px: 2 }}
       >
         Cancel
       </Button>
       <Button 
         onClick={onClose} 
         variant="contained"
-        sx={{
-          borderRadius: 1,
-          px: 2,
-          py: 0.75,
-          fontWeight: 'bold',
-          backgroundColor: 'primary.main',
-          color: 'white'
-        }}
+        sx={{ px: 3 }}
       >
         Apply
       </Button>

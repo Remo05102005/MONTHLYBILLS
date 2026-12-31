@@ -57,7 +57,7 @@ test('a month that this phone does not know yet is not shown as zero', async ({ 
   await usedBefore(page);
   await silence(page);
   await page.goto('/');
-  await page.getByText(/^[A-Z]{3} \d{4}$/).click();
+  await page.getByRole('button', { name: /choose a month/ }).click();
   // Two months back: Home gets the month before ready by itself.
   await page.getByRole('button', { name: '←' }).click();
   await page.getByRole('button', { name: '←' }).click();

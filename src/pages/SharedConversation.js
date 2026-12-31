@@ -11,7 +11,6 @@ import {
   CardContent,
   Chip,
   Divider,
-  CircularProgress,
   Alert,
 } from '@mui/material';
 import {
@@ -20,6 +19,7 @@ import {
 } from '@mui/icons-material';
 import { format } from 'date-fns';
 import { ref, get } from 'firebase/database';
+import Loader from '../components/Loader';
 import { realtimeDb } from '../firebase/config';
 
 const SharedConversation = () => {
@@ -127,7 +127,7 @@ const SharedConversation = () => {
         {!isUser && (
           <Avatar
             sx={{
-              bgcolor: '#1976d2',
+              bgcolor: 'primary.main',
               width: isMobile ? 32 : 36,
               height: isMobile ? 32 : 36,
               fontSize: '0.875rem',
@@ -142,8 +142,8 @@ const SharedConversation = () => {
           sx={{
             p: isMobile ? 1.5 : 2,
             bgcolor: isUser 
-              ? '#1976d2' 
-              : '#f5f5f5',
+              ? 'primary.main'
+              : 'background.default',
             color: isUser ? 'white' : 'text.primary',
             borderRadius: isUser 
               ? (isMobile ? '16px 16px 4px 16px' : '18px 18px 4px 18px')
@@ -182,7 +182,7 @@ const SharedConversation = () => {
         {isUser && (
           <Avatar
             sx={{
-              bgcolor: '#1976d2',
+              bgcolor: 'primary.main',
               width: isMobile ? 32 : 36,
               height: isMobile ? 32 : 36,
               fontSize: '0.875rem',
@@ -199,7 +199,7 @@ const SharedConversation = () => {
   if (loading) {
     return (
       <Container maxWidth="md" sx={{ py: 4, textAlign: 'center' }}>
-        <CircularProgress />
+        <Loader />
         <Typography variant="h6" sx={{ mt: 2 }}>
           Loading conversation...
         </Typography>

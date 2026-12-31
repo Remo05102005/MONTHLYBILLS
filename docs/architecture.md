@@ -42,6 +42,15 @@ database silently drops `Date` objects.
 
 A read from Firebase without internet neither answers nor fails, it waits. `utils/withTimeLimit.js` puts an end to that.
 
+## The look
+
+A khata, the red cloth account book of Indian shops: cloth with pearls and gold thread on top, gilt-edged paper below.
+
+- `src/khata.js` has the materials: colours, cloth, borders, paper, gold letters. `src/theme.js` gives them to every button, window and field. Only `App.js` loads the theme.
+- `Cover`, `Heading`, `Empty`, `Pictures` and `Loader` in `src/components` are the parts of a page. The PDFs take the same colours from `src/utils/reportPaper.js`.
+- `html2canvas` makes pictures of some windows. It knows neither repeating gradients nor letters filled with one, so textures are small SVG pictures, and `plainFoil` is for those windows.
+- Nothing may stay animated after it has arrived (no `both` or `forwards`): it would cost work with every scroll.
+
 ## Going live
 
 Netlify builds `main` and puts it live within minutes. `scripts/netlify-skip-build.sh` skips the build when nothing on the

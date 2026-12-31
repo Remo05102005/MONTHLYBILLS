@@ -3,24 +3,16 @@ import { Box, Card, CardContent, Chip, Typography, useTheme, useMediaQuery } fro
 import {
   Bar, BarChart, Cell, ComposedChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, Area,
 } from 'recharts';
+import { EARNED, RULE, SOFT_INK, SPENT } from '../khata';
 import { addDays, differenceInCalendarDays, format, startOfDay } from 'date-fns';
 import {
   MEASURE_FIELDS, buildTrendMap, byDate, parseLocalDate,
 } from '../utils/weightAnalytics';
 import { DAILY_GOALS } from '../utils/weightCoach';
 
-// Validated categorical slots (blue, orange) + status pair (green good / red off-track)
-const useColors = () => {
-  const dark = useTheme().palette.mode === 'dark';
-  return {
-    weight: dark ? '#3987e5' : '#2a78d6',
-    trend: dark ? '#d95926' : '#eb6834',
-    good: '#008300',
-    bad: dark ? '#e66767' : '#e34948',
-    grid: dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
-    text: dark ? '#c3c2b7' : '#52514e',
-  };
-};
+// Checked to stay apart for colour-blind eyes
+const colors = { weight: '#2F5FA8', trend: SPENT, good: EARNED, bad: '#C4501B', grid: RULE, text: SOFT_INK };
+const useColors = () => colors;
 
 const Panel = ({ title, headline, children, footer }) => (
   <Card sx={{ mb: 2 }}>

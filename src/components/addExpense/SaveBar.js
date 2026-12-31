@@ -14,7 +14,7 @@ const SaveBar = ({ amount, saving, isEdit, accent, onAccent, onSave }) => {
         disabled={saving}
         sx={{
           height: 54,
-          borderRadius: '18px',
+          borderRadius: '10px',
           fontWeight: 800,
           fontSize: '1.0625rem',
           bgcolor: accent,

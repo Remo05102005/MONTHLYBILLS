@@ -19,7 +19,7 @@ const WeightWhatIf = ({ journey }) => {
   return (
     <Card sx={{ mb: 2 }}>
       <CardContent>
-        <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 0.5 }}>What if…</Typography>
+        <Typography variant="h6" sx={{ mb: 0.5 }}>What if…</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           If I lose <strong>{rate.toFixed(2)} kg</strong> every week from now on
         </Typography>
@@ -48,7 +48,7 @@ const WeightWhatIf = ({ journey }) => {
 
         {proj && (
           <Box sx={{ textAlign: 'center', p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
-            <Typography variant="h6" sx={{ fontWeight: 'bold' }}>{format(proj.date, 'd MMM yyyy')}</Typography>
+            <Typography variant="h6">{format(proj.date, 'd MMM yyyy')}</Typography>
             <Typography variant="body2" color="text.secondary">
               {journey.remaining.toFixed(1)} kg to go · about {Math.ceil(proj.weeks)} weeks
             </Typography>

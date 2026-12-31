@@ -15,7 +15,7 @@ const NoteText = ({ value, error, accent, fieldBg, onChange }) => (
       sx={{
         px: 2,
         py: 1.75,
-        borderRadius: '22px',
+        borderRadius: '10px',
         bgcolor: fieldBg,
         border: '2px solid',
         borderColor: error ? 'error.main' : 'transparent',

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
+import { DISPLAY } from '../khata';
 
 const appear = keyframes`from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; }`;
 
@@ -23,7 +24,7 @@ export default function AssistantText({ text, fresh }) {
     const heading = HEADING.exec(line);
     if (heading) {
       return (
-        <Typography key={i} component="h3" variant="subtitle2" sx={{ mt: i ? 0.5 : 0, mb: 0.25, ...motion }}>
+        <Typography key={i} component="h3" sx={{ fontFamily: DISPLAY, fontSize: '1.0625rem', lineHeight: 1.35, mt: i ? 0.5 : 0, mb: 0.25, ...motion }}>
           {heading[1].replace(/\*\*/g, '')}
         </Typography>
       );

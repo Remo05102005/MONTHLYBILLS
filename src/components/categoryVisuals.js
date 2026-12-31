@@ -16,6 +16,14 @@ export const categoryHue = {
   Salary: 150,
 };
 
+/** The full colour of a category, for bars and seals. */
+export const categoryColor = (name) => (name in categoryHue ? `hsl(${categoryHue[name]} 58% 40%)` : '#A08A80');
+/** Its icon on a light ground of the same colour. */
+export const categorySeal = (name) => {
+  const hue = categoryHue[name] ?? categoryHue.Others;
+  return { color: `hsl(${hue} 60% 34%)`, background: `radial-gradient(circle at 35% 28%, #fff, hsl(${hue} 72% 89%) 75%)`, borderColor: `hsl(${hue} 45% 68%)` };
+};
+
 // Line icons (24px grid, drawn with a stroke) so every phone renders them the same.
 export const categoryIcons = {
   Milk: (

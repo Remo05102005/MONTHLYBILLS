@@ -14,7 +14,7 @@ const SelectedCategory = ({ form, accent }) => {
     <ButtonBase
       onClick={() => setPickerStep('categories')}
       aria-label="Change category"
-      sx={{ width: '100%', justifyContent: 'flex-start', gap: 1.5, textAlign: 'left', borderRadius: '14px' }}
+      sx={{ width: '100%', justifyContent: 'flex-start', gap: 1.5, textAlign: 'left', borderRadius: '8px' }}
     >
       <CategoryBadge name={category} size={42} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
