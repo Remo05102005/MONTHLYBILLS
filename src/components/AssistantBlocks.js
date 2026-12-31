@@ -114,7 +114,7 @@ const Records = ({ block }) => {
               </Typography>
             </Box>
             <Typography variant="body2" sx={{ whiteSpace: 'nowrap', color: record.income ? 'success.main' : 'text.primary' }}>
-              {record.income ? '+' : ''}{money(record.amount)}
+              {!record.is_note && `${record.income ? '+' : ''}${money(record.amount)}`}
             </Typography>
           </Box>
         </React.Fragment>

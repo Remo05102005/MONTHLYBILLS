@@ -37,6 +37,7 @@ import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
 import { monthView } from '../core/monthView';
+import { isNote } from '../utils/monthReport';
 import EmptyMonth from '../components/EmptyMonth';
 import MonthSummary from '../components/home/MonthSummary';
 import MonthInsights from '../components/home/MonthInsights';
@@ -65,6 +66,8 @@ const safeGetMonthYearPath = (date) => {
 };
 
 const DELETED = 'Transaction deleted successfully!';
+const NOTE_DELETED = 'Note deleted.';
+const isDeletedText = (text) => text === DELETED || text === NOTE_DELETED;
 
 const Home = () => {
   const theme = useTheme();
@@ -201,7 +204,7 @@ const Home = () => {
   /** Says how a change went. Without internet the database waits instead of failing. */
   const followUp = async (work, { done, failed, id, onRefused }) => {
     const say = (setMessage, message) => {
-      if (done === DELETED) setDeletedId(id);
+      if (isDeletedText(done)) setDeletedId(id);
       setMessage(message);
     };
     try {
@@ -209,7 +212,7 @@ const Home = () => {
       say(setSuccess, done);
     } catch (err) {
       if (!err.timedOut) throw err;
-      say(setNotice, { text: isAnyWaiting(currentUser.uid) ? WAITING_TEXT : KEEP_OPEN_TEXT, isDelete: done === DELETED });
+      say(setNotice, { text: isAnyWaiting(currentUser.uid) ? WAITING_TEXT : KEEP_OPEN_TEXT, isDelete: isDeletedText(done), isNote: done === NOTE_DELETED });
       work.then(() => { setNotice(null); say(setSuccess, done); }, () => { setNotice(null); setError(failed); onRefused?.(); });
     }
   };
@@ -232,6 +235,7 @@ const Home = () => {
   };
 
   const undoDelete = async () => {
+    const done = success === NOTE_DELETED || notice?.isNote ? 'The note is back.' : 'The transaction is back.';
     setSuccess(null);
     setNotice(null);
     const failed = 'Not put back. Try again from Profile, under Recently deleted.';
@@ -241,7 +245,7 @@ const Home = () => {
         // Something newer can be in its place by now. Then that has to show.
         work.then(reloadMonth, () => {});
         return work;
-      }, { done: 'The transaction is back.', failed });
+      }, { done, failed });
     } catch (err) {
       console.error('Error restoring transaction:', err);
       setError(failed);
@@ -253,6 +257,7 @@ const Home = () => {
 
   /** False if it was not saved: then the form stays open with everything that was typed. */
   const handleSaveTransaction = async (transaction) => {
+    const note = isNote(transaction);
     try {
       if (editTransaction && editTransaction.id) {
         const { id, date } = editTransaction;
@@ -261,12 +266,12 @@ const Home = () => {
         const previousMonthYearPath = safeGetMonthYearPath(date);
         await run(
           (onKept) => dispatch(updateTransactionAsync({ id, transaction, previousMonthYearPath, onKept })).unwrap(),
-          { done: 'Transaction updated successfully!', failed: 'The change was not saved. Please make it again.' }
+          { done: note ? 'Note updated.' : 'Transaction updated successfully!', failed: 'The change was not saved. Please make it again.' }
         );
       } else {
         await run((onKept) => dispatch(addTransactionAsync({ transaction, onKept })).unwrap(), {
-          done: 'Transaction added successfully!',
-          failed: 'The transaction was not saved. Please add it again.',
+          done: note ? 'Note saved.' : 'Transaction added successfully!',
+          failed: `The ${note ? 'note' : 'transaction'} was not saved. Please add it again.`,
           // The form is closed by then. It comes back with everything that was typed.
           onRefused: () => {
             if (isFormOpen.current) return;
@@ -307,6 +312,8 @@ const Home = () => {
   const openEdit = useCallback((txn) => { setEditTransaction(txn); setIsAddModalOpen(true); }, []);
   const openDelete = useCallback((txn) => { setTransactionToDelete(txn); setDeleteDialogOpen(true); }, []);
 
+  const noteToDelete = !!transactionToDelete && isNote(transactionToDelete);
+
   const handleCloseDayModal = () => {
     setDayModalOpen(false);
     setSelectedDay(null);
@@ -320,7 +327,7 @@ const Home = () => {
           <MonthSummary
             month={selectedMonth}
             statistics={statistics}
-            count={filteredTransactions.length}
+            count={filteredTransactions.filter((t) => !isNote(t)).length}
             isKnown={isKnown}
             loading={listLoading}
             onPickMonth={pickMonth}
@@ -439,7 +446,7 @@ const Home = () => {
         <Alert
           onClose={handleCloseSnackbar}
           severity={error ? 'error' : notice ? 'info' : 'success'}
-          action={!error && (notice ? notice.isDelete : success === DELETED) ? <Button color="inherit" size="small" onClick={undoDelete}>Undo</Button> : undefined}
+          action={!error && (notice ? notice.isDelete : isDeletedText(success)) ? <Button color="inherit" size="small" onClick={undoDelete}>Undo</Button> : undefined}
           sx={{ width: '100%' }}
         >
           {error || notice?.text || success}
@@ -448,10 +455,10 @@ const Home = () => {
 
       {/* Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)}>
-        <DialogTitle>Delete Transaction</DialogTitle>
+        <DialogTitle>{noteToDelete ? 'Delete Note' : 'Delete Transaction'}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Delete this transaction? You can put it back from Profile, under Recently deleted.
+            Delete this {noteToDelete ? 'note' : 'transaction'}? You can put it back from Profile, under Recently deleted.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -470,7 +477,9 @@ const Home = () => {
                 setDeleteDialogOpen(false); // at once, so that a second tap finds nothing to delete
                 await run(
                   (onKept) => dispatch(deleteTransactionAsync({ id, monthYearPath, onKept })).unwrap(),
-                  { done: DELETED, failed: 'The transaction was not deleted. Please try again.', id }
+                  noteToDelete
+                    ? { done: NOTE_DELETED, failed: 'The note was not deleted. Please try again.', id }
+                    : { done: DELETED, failed: 'The transaction was not deleted. Please try again.', id }
                 );
               } catch (err) {
                 console.error('Error deleting transaction:', err);

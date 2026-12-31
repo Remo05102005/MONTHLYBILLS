@@ -6,7 +6,7 @@ import BackIcon from '@mui/icons-material/ChevronLeft';
 import NextIcon from '@mui/icons-material/ChevronRight';
 import PdfIcon from '@mui/icons-material/PictureAsPdf';
 import CategoryList from '../components/report/CategoryList';
-import { Changes, DayByDay, Figures, Largest, Months, Pace, Section, Summary } from '../components/report/ReportParts';
+import { Changes, DayByDay, Diary, Figures, Largest, Months, Pace, Section, Summary } from '../components/report/ReportParts';
 import { useAuth } from '../contexts/AuthContext';
 import { watchWaiting } from '../firebase/outbox';
 import { fetchTransactionsByDateRange, lastSeenRange } from '../firebase/transactions';
@@ -165,6 +165,7 @@ export default function Report() {
           <Changes report={report} />
           <DayByDay key={`days ${monthKey}`} report={report} />
           <Largest report={report} />
+          <Diary key={`diary ${monthKey}`} report={report} />
           {(months || !answeredOlder) && <Months months={months} count={MONTHS_SHOWN} running={report.running} onOpen={show} />}
         </>
       )}

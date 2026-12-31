@@ -7,10 +7,12 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { format } from 'date-fns';
 import { loadOrReload } from '../../utils/lazyPage';
+import { isNote } from '../../utils/monthReport';
 
 /** One record, with what can be done with it. */
 const TransactionDetails = ({ open, transaction, onClose, onEdit, onDelete, onDone, onError }) => {
   const shareRef = useRef();
+  const note = !!transaction && isNote(transaction);
 
   const handleShare = async () => {
     if (!shareRef.current) return;
@@ -58,7 +60,7 @@ const TransactionDetails = ({ open, transaction, onClose, onEdit, onDelete, onDo
       }}
     >
       {/* Accent bar */}
-      <Box sx={{ height: 6, bgcolor: transaction?.type === 'income' ? 'success.main' : 'error.main' }} />
+      <Box sx={{ height: 6, bgcolor: note ? 'warning.main' : transaction?.type === 'income' ? 'success.main' : 'error.main' }} />
       <div
         ref={shareRef}
         style={{ background: 'white' }}
@@ -71,8 +73,8 @@ const TransactionDetails = ({ open, transaction, onClose, onEdit, onDelete, onDo
         }}
       >
         <DialogTitle sx={{ textAlign: 'center', fontWeight: 700, fontSize: 22, mt: 1 }}>
-          Transaction Details
-          {transaction && (
+          {note ? 'Note' : 'Transaction Details'}
+          {transaction && !note && (
             <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 0.5 }}>
               {transaction.category}
               {transaction.subCategory && ` / ${transaction.subCategory}`}
@@ -80,7 +82,15 @@ const TransactionDetails = ({ open, transaction, onClose, onEdit, onDelete, onDo
           )}
         </DialogTitle>
         <DialogContent sx={{ p: 3, bgcolor: 'background.paper', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
-          {transaction && (
+          {note && (
+            <Box sx={{ width: '100%' }}>
+              <Typography variant="body2" color="text.secondary" align="center" sx={{ mb: 2 }}>
+                {format(new Date(transaction.date), 'dd MMM yyyy, HH:mm')}
+              </Typography>
+              <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{transaction.description}</Typography>
+            </Box>
+          )}
+          {transaction && !note && (
             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', gap: 2 }}>
               <Chip
                 label={transaction.type === 'income' ? 'Income' : 'Expense'}
@@ -124,21 +134,21 @@ const TransactionDetails = ({ open, transaction, onClose, onEdit, onDelete, onDo
         <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: 'center', width: '100%', justifyContent: 'space-between' }}>
           {/* Edit: leftmost */}
           <Tooltip title="Edit">
-            <Fab size="small" color="primary" className="popup-action-btn" sx={{ ml: { xs: 0, sm: 2 } }} onClick={e => { e.stopPropagation(); onClose(); onEdit(transaction); }} aria-label="Edit transaction">
+            <Fab size="small" color="primary" className="popup-action-btn" sx={{ ml: { xs: 0, sm: 2 } }} onClick={e => { e.stopPropagation(); onClose(); onEdit(transaction); }} aria-label={note ? 'Edit note' : 'Edit transaction'}>
               <EditIcon />
             </Fab>
           </Tooltip>
           {/* Delete: center */}
           <Box sx={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
             <Tooltip title="Delete">
-              <Fab size="small" color="error" className="popup-action-btn" onClick={e => { e.stopPropagation(); onClose(); onDelete(transaction); }} aria-label="Delete transaction">
+              <Fab size="small" color="error" className="popup-action-btn" onClick={e => { e.stopPropagation(); onClose(); onDelete(transaction); }} aria-label={note ? 'Delete note' : 'Delete transaction'}>
                 <DeleteIcon />
               </Fab>
             </Tooltip>
           </Box>
           {/* Share: rightmost */}
           <Tooltip title="Share">
-            <Fab size="small" color="secondary" className="popup-action-btn" sx={{ mr: { xs: 0, sm: 2 } }} onClick={async e => { e.stopPropagation(); await handleShare(); }} aria-label="Share transaction">
+            <Fab size="small" color="secondary" className="popup-action-btn" sx={{ mr: { xs: 0, sm: 2 } }} onClick={async e => { e.stopPropagation(); await handleShare(); }} aria-label={note ? 'Share note' : 'Share transaction'}>
               <ShareIcon />
             </Fab>
           </Tooltip>

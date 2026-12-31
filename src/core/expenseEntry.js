@@ -85,6 +85,9 @@ export const findMistakes = ({ category, subCategory, otherTextValue, amount, cu
   return mistakes;
 };
 
+/** The same for a note, which has only its text. */
+export const findNoteMistakes = (text) => (text.trim() ? {} : { note: 'Write something first' });
+
 /** The subcategory that is saved. For "Other" of Others it is the text that was typed. */
 export const subcategoryToSave = ({ category, subCategory, otherTextValue }) => {
   if (category !== 'Others') return subCategory || undefined;

@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { amountOf, entryName, isIncome, rupees } from './monthReport';
+import { amountOf, entryName, isIncome, isNote, rupees } from './monthReport';
 import { bold as boldFont, regular as regularFont } from './reportFont';
 
 // The paper that the PDFs of a month and of a day are drawn on: the font, Telugu, page breaks and the footer.
@@ -13,6 +13,8 @@ export const MUTED = [182, 194, 212];
 export const NIGHT_LINE = [51, 62, 84];
 export const RED = [185, 28, 28];
 export const GREEN = [27, 140, 80];
+export const AMBER = [217, 119, 6];
+export const PALE_AMBER = [254, 243, 224];
 export const WHITE = [255, 255, 255];
 
 const MM = 25.4 / 72; // one point in millimetres
@@ -148,9 +150,21 @@ export const newPaper = (name) => {
     return x + 13 + widthOf(text, 9);
   };
 
-  /** Entries under each other: the name, a note below it, and the amount. */
+  /** Entries under each other: the name, a note below it, and the amount. The words of a note can go on over several pages. */
   const entryRows = (entries, { noteOf = (t) => t.description, onNewPage = () => {} } = {}) => {
     entries.forEach((t) => {
+      if (isNote(t)) {
+        const lines = String(noteOf(t) ?? '').split('\n').flatMap((text) => wrap(text, CW, 9.5));
+        if (room(4.6)) onNewPage();
+        put(entryName(t), M, paper.y, { size: 9, bold: true, color: GREY });
+        lines.forEach((text) => {
+          paper.y += 4.6;
+          if (room(0)) onNewPage();
+          put(text, M, paper.y, { size: 9.5 });
+        });
+        paper.y += 5.8;
+        return;
+      }
       const title = wrap(entryName(t), CW - 42, 10);
       const note = wrap(noteOf(t), CW - 42, 9);
       if (room((title.length - 1) * 4.6 + note.length * 4.3)) onNewPage();

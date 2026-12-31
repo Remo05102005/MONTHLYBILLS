@@ -1,5 +1,5 @@
 import { eachDayOfInterval, endOfMonth, format, startOfMonth } from 'date-fns';
-import { amountOf, isIncome } from '../utils/monthReport';
+import { amountOf, isIncome, isNote } from '../utils/monthReport';
 
 // Everything Home shows of one month, worked out in one pass. Nothing here reads or writes the database.
 
@@ -34,12 +34,12 @@ const rowOf = (record, cumulativeSum) => {
  * entries     the month's records, in the order they came. One without a usable date is in no month.
  * statistics  the sums of the month
  * groups      the days with records for the list, newest first. Each record knows the balance of the month up to it.
- * chart       the same days for the chart, oldest first
+ * chart       the days with an income or an expense for the chart, oldest first
  */
 export const monthView = (transactions, month, today = new Date()) => {
   const start = startOfMonth(month).getTime();
   const end = endOfMonth(month).getTime();
-  const days = eachDayOfInterval({ start, end }).map((date) => ({ date, income: 0, expense: 0, transactions: [] }));
+  const days = eachDayOfInterval({ start, end }).map((date) => ({ date, income: 0, expense: 0, transactions: [], sums: 0 }));
 
   // Reading a date is the slow part, so each one is read once.
   const dated = [];
@@ -51,10 +51,13 @@ export const monthView = (transactions, month, today = new Date()) => {
 
   let balance = 0;
   [...dated].sort((a, b) => a.time - b.time).forEach(({ t, day }) => {
-    const amount = amountOf(t);
-    if (isIncome(t)) day.income += amount;
-    else day.expense += amount;
-    balance += isIncome(t) ? amount : -amount;
+    if (!isNote(t)) {
+      const amount = amountOf(t);
+      if (isIncome(t)) day.income += amount;
+      else day.expense += amount;
+      balance += isIncome(t) ? amount : -amount;
+      day.sums += 1; // the records with an amount
+    }
     day.transactions.push(rowOf(t, balance));
   });
 
@@ -63,8 +66,8 @@ export const monthView = (transactions, month, today = new Date()) => {
     entries: dated.map(({ t }) => t),
     statistics: summaryOf(days, today),
     groups: used.map((day) => ({ date: day.key, transactions: day.transactions, dayIncome: day.income, dayExpense: day.expense })).reverse(),
-    chart: used.map((day) => ({
-      date: day.key.slice(8), fullDate: day.key, expense: day.expense, income: day.income, transactions: day.transactions.length,
+    chart: used.filter((day) => day.sums > 0).map((day) => ({
+      date: day.key.slice(8), fullDate: day.key, expense: day.expense, income: day.income, transactions: day.sums,
     })),
   };
 };

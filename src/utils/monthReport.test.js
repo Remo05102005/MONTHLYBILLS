@@ -1,4 +1,4 @@
-import { comparisonText, entriesPerDay, goneText, itemText, monthReport, rupees, lastMonths, averageText, keyFigures, largestExpenses, shortAmount, spentPerDay, totalsSoFar, usedText } from './monthReport';
+import { comparisonText, countText, diaryOf, diaryText, entriesPerDay, goneText, itemText, monthReport, rupees, lastMonths, averageText, keyFigures, largestExpenses, shortAmount, spentPerDay, totalsSoFar, usedText } from './monthReport';
 
 const december = new Date(2026, 11, 1);
 const spent = (month, day, category, amount, more) => ({ id: `${month}-${day}-${category}`, type: 'expense', category, amount, date: new Date(2026, month - 1, day, 12).toISOString(), ...more });
@@ -17,6 +17,24 @@ test('a running month is compared with the same days of the month before', () =>
   expect(report.biggest).toMatchObject({ name: 'Rent', change: 300 });
   expect(comparisonText(report)).toBe('₹280 more than by 10 November');
   expect(itemText(report.items[1], 'November')).toBe('22%, ₹50 less');
+});
+
+test('notes are the diary, and change nothing else in the report', () => {
+  const note = (month, day, description) => spent(month, day, undefined, undefined, { id: description, type: 'note', description });
+  const notes = [note(12, 9, 'late'), note(12, 2, 'gold'), note(12, 2, 'locker'), note(11, 5, 'before')];
+  const today = new Date(2026, 11, 10);
+  const { entries, ...without } = monthReport(transactions, december, today);
+  const withNotes = monthReport([...transactions, ...notes], december, today);
+  expect(withNotes).toMatchObject(without);
+  expect(keyFigures(withNotes)).toEqual(keyFigures({ ...without, entries }));
+  expect(largestExpenses(withNotes)).toEqual(largestExpenses({ entries }));
+  const diary = diaryOf(withNotes);
+  expect(diary.map((day) => [day.date.getDate(), day.entries.map((t) => t.id)])).toEqual([[2, ['gold', 'locker']], [9, ['late']]]);
+  expect(diaryText(diary)).toBe('3 notes on 2 days');
+  expect(countText(withNotes.entries)).toBe('4 transactions, 3 notes');
+  // A month with notes only has nothing to compare with, and does not lower the average.
+  expect(monthReport([...transactions.slice(0, 4), ...notes], december, today).change).toBeNull();
+  expect(lastMonths(notes, december, 2).map((m) => m.recorded)).toEqual([false, false]);
 });
 
 test('a finished month is compared with the whole month before', () => {

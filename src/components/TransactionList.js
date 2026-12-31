@@ -16,6 +16,7 @@ import { alpha, darken, lighten } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
 import { format, parseISO } from 'date-fns';
+import { countText, isNote } from '../utils/monthReport';
 
 // A month can hold hundreds of expenses. So the rows are plain elements that share one set of styles,
 // instead of a dozen styled components each, and a row is only drawn again when its expense changes.
@@ -103,6 +104,7 @@ const cardStyles = (theme) => {
       borderBottomLeftRadius: 2,
       borderRight: '2px solid rgba(255,255,255,0.8)',
       '&.income': { backgroundColor: palette.success.main },
+      '&.diary': { backgroundColor: palette.warning.main },
     },
     '& .cells': { display: 'grid', gridTemplateColumns: '1fr auto', gridTemplateRows: 'auto auto', gap: '2px', padding: '6px' },
     '& .title': { gridArea: '1 / 1 / 2 / 2', padding: '1.2px', borderRadius: '4px', overflow: 'hidden' },
@@ -120,6 +122,12 @@ const cardStyles = (theme) => {
     '& .note span': {
       ...typography.body2, display: 'block', fontSize: 10.5, color: palette.text.secondary, whiteSpace: 'pre-wrap', overflowWrap: 'break-word', lineHeight: 1.15, paddingRight: '2.8px',
     },
+    // The words of a note, in place of a category and an amount. The rest is one tap away.
+    '& .words': {
+      ...typography.body2, gridArea: '1 / 1 / 2 / 2', alignSelf: 'center', margin: '4px 2.8px', fontSize: 12.5, color: palette.text.primary,
+      whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', overflow: 'hidden', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: '4',
+    },
+    '& .words + .buttons': { gridArea: '1 / 2 / 2 / 3' },
     '& .buttons': { gridArea: '2 / 2 / 3 / 3', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '2.8px', paddingRight: '2.8px' },
     '& .buttons button': {
       display: 'inline-flex',
@@ -141,16 +149,20 @@ const cardStyles = (theme) => {
 
 const MobileRow = memo(({ txn, onOpen, onEdit, onDelete }) => (
   <div className="row" onClick={() => onOpen(txn)}>
-    <div className={txn.type === 'income' ? 'stripe income' : 'stripe'} />
+    <div className={isNote(txn) ? 'stripe diary' : txn.type === 'income' ? 'stripe income' : 'stripe'} />
     <div className="cells">
-      <div className="title"><div><span>{categoryName(txn)}</span></div></div>
-      <div className="amount"><div><span>{rupees(Math.round(Number(txn.amount)))}</span></div></div>
-      {txn.description && <div className="note"><div><span>{txn.description}</span></div></div>}
+      {isNote(txn) ? <div className="words">{txn.description}</div> : (
+        <>
+          <div className="title"><div><span>{categoryName(txn)}</span></div></div>
+          <div className="amount"><div><span>{rupees(Math.round(Number(txn.amount)))}</span></div></div>
+        </>
+      )}
+      {!isNote(txn) && txn.description && <div className="note"><div><span>{txn.description}</span></div></div>}
       <div className="buttons">
-        <button type="button" className="edit" aria-label="Edit transaction" onClick={(e) => { e.stopPropagation(); onEdit(txn); }}>
+        <button type="button" className="edit" aria-label={isNote(txn) ? 'Edit note' : 'Edit transaction'} onClick={(e) => { e.stopPropagation(); onEdit(txn); }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" /></svg>
         </button>
-        <button type="button" className="delete" aria-label="Delete transaction" onClick={(e) => { e.stopPropagation(); onDelete(txn); }}>
+        <button type="button" className="delete" aria-label={isNote(txn) ? 'Delete note' : 'Delete transaction'} onClick={(e) => { e.stopPropagation(); onDelete(txn); }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" /></svg>
         </button>
       </div>
@@ -166,12 +178,14 @@ const MobileDay = memo(({ day, onDay, onOpen, onEdit, onDelete }) => {
       <div className="dayHead" onClick={() => onDay(day)}>
         <div>
           <div className="dayDate">{dayName(date)}</div>
-          <div className="dayCount">{transactions.length} transaction{transactions.length !== 1 ? 's' : ''}</div>
+          <div className="dayCount">{countText(transactions)}</div>
         </div>
-        <div className="daySums">
-          <div className="in">+{rupees(dayIncome)}</div>
-          <div className="out">-{rupees(dayExpense)}</div>
-        </div>
+        {!transactions.every(isNote) && (
+          <div className="daySums">
+            <div className="in">+{rupees(dayIncome)}</div>
+            <div className="out">-{rupees(dayExpense)}</div>
+          </div>
+        )}
       </div>
       <div className="rows">
         {transactions.map((txn) => <MobileRow key={txn.id} txn={txn} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />)}
@@ -213,7 +227,8 @@ const tableStyles = (theme) => {
 };
 
 const DesktopDay = memo(({ day, onEdit, onDelete }) => day.transactions.map((txn, idx) => {
-  const color = txn.type === 'income' ? 'in' : 'out';
+  const note = isNote(txn);
+  const color = note ? '' : txn.type === 'income' ? 'in' : 'out';
   return (
     <tr key={txn.id}>
       {idx === 0 && (
@@ -228,9 +243,9 @@ const DesktopDay = memo(({ day, onEdit, onDelete }) => day.transactions.map((txn
       <td className={txn.cumulativeSum >= 0 ? 'balance in' : 'balance out'}>{rupees(txn.cumulativeSum)}</td>
       <td>{format(new Date(txn.date), 'HH:mm')}</td>
       <td><div className={`big ${color}`}>{txn.type}</div></td>
-      <td>{categoryName(txn)}</td>
-      <td><div className={`big ${color}`}>{rupees(txn.amount)}</div></td>
-      <td>{txn.description}</td>
+      <td>{note ? '' : categoryName(txn)}</td>
+      <td>{!note && <div className={`big ${color}`}>{rupees(txn.amount)}</div>}</td>
+      <td style={note ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>{txn.description}</td>
       <td>
         <button type="button" className="edit" onClick={() => onEdit(txn)}><span role="img" aria-label="edit">✏️</span></button>
         <button type="button" className="delete" onClick={() => onDelete(txn)}><span role="img" aria-label="delete">🗑️</span></button>

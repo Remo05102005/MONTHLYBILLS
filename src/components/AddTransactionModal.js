@@ -9,6 +9,7 @@ import DeleteSubcategoryDialog from './addExpense/DeleteSubcategoryDialog';
 import DiscardQuestion from './addExpense/DiscardQuestion';
 import FormHeader from './addExpense/FormHeader';
 import NoteRow from './addExpense/NoteRow';
+import NoteText from './addExpense/NoteText';
 import SaveBar from './addExpense/SaveBar';
 import { closeKeyboardOnTap } from './addExpense/touch';
 import useExpenseForm from './addExpense/useExpenseForm';
@@ -25,9 +26,9 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
   const { currentUser } = useAuth();
   const { height: visibleHeight, top: viewportTop } = useVisibleHeight(open);
   const form = useExpenseForm({ open, onClose, onSave, initialData, selectedMonth, onCustomSubcategoryAdded, currentUser });
-  const { isIncome, setTouched } = form;
+  const { isIncome, isNote, setTouched } = form;
 
-  const accent = isIncome ? theme.palette.success.main : theme.palette.primary.main;
+  const accent = isIncome ? theme.palette.success.main : isNote ? theme.palette.warning.main : theme.palette.primary.main;
   const onAccent = theme.palette.getContrastText(accent);
   const fieldBg = alpha(theme.palette.text.primary, theme.palette.mode === 'dark' ? 0.08 : 0.05);
 
@@ -62,6 +63,7 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
     >
       <FormHeader
         transactionType={form.transactionType}
+        types={form.types}
         fieldBg={fieldBg}
         onTypeChange={form.handleTypeChange}
         onClose={form.requestClose}
@@ -86,7 +88,10 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
           '&::-webkit-scrollbar': { display: 'none' },
         }}
       >
-        <AmountField
+        {isNote && (
+          <NoteText value={form.description} error={form.errors.note} accent={accent} fieldBg={fieldBg} onChange={form.handleDescriptionChange} />
+        )}
+        {!isNote && <AmountField
           amount={form.amount}
           focused={form.amountFocused}
           isIncome={isIncome}
@@ -95,8 +100,8 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
           fieldBg={fieldBg}
           onChange={form.handleAmountChange}
           onFocusChange={form.setAmountFocused}
-        />
-        <CategoryCard form={form} accent={accent} onAccent={onAccent} />
+        />}
+        {!isNote && <CategoryCard form={form} accent={accent} onAccent={onAccent} />}
         <DateRow
           date={form.date}
           open={form.dateOpen}
@@ -104,15 +109,11 @@ const AddTransactionModal = ({ open, onClose, onSave, initialData, selectedMonth
           onOpenChange={form.setDateOpen}
           onChange={(date) => { form.setDate(date); setTouched(true); }}
         />
-        <NoteRow
-          value={form.description}
-          accent={accent}
-          onChange={(text) => { form.setDescription(text); setTouched(true); }}
-        />
+        {!isNote && <NoteRow value={form.description} accent={accent} onChange={form.handleDescriptionChange} />}
       </Box>
 
       <SaveBar
-        amount={form.amount}
+        amount={isNote ? '' : form.amount}
         saving={form.saving}
         isEdit={!!initialData?.id}
         accent={accent}

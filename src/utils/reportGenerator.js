@@ -1,13 +1,13 @@
 import { format, getDay, startOfMonth } from 'date-fns';
 import {
-  amountOf, averageText, comparisonText, entriesPerDay, entryName, goneText, itemText, keyFigures, largestExpenses, lastMonths, monthReport,
+  amountOf, averageText, comparisonText, diaryOf, diaryText, entriesPerDay, entryName, goneText, isNote, itemText, keyFigures, largestExpenses, lastMonths, monthReport,
   moreOrLess, rupees, shortAmount, spentPerDay, totalsSoFar, usedText,
 } from './monthReport';
-import { BLUE, GREEN, GREY, INK, MUTED, NIGHT_LINE, RED, SOFT, WHITE, mix, newPaper } from './reportPaper';
+import { AMBER, BLUE, GREEN, GREY, INK, MUTED, NIGHT_LINE, PALE_AMBER, RED, SOFT, WHITE, mix, newPaper } from './reportPaper';
 
 /**
  * The month as a PDF: one page that says it all, then where the money went, the changes, the days, the largest
- * expenses, the last 12 months and every entry.
+ * expenses, the last 12 months, the diary and every income and expense.
  * The page is A5, so that it can be read on a phone without zooming. Each part starts where the one before ends.
  *
  * @param {Array} transactions the entries of `month` and of the 11 months before it
@@ -220,8 +220,45 @@ export const generateMonthlyReport = (transactions, month, today = new Date()) =
     });
   }
 
-  // ---------- Every entry ----------
-  const perDay = entriesPerDay(report);
+  // ---------- The diary ----------
+  const diary = diaryOf(report);
+  if (diary.length) {
+    heading('Diary', 18);
+    put(diaryText(diary), R, paper.y - 8, { size: 9, color: GREY, align: 'right' });
+    const left = M + 18;
+    diary.forEach(({ date, entries }) => {
+      // The day in a box, and again at the top of the next page if its notes go on there.
+      const badge = () => {
+        block(M, paper.y - 4, 13, 13, PALE_AMBER, 2);
+        put(date.getDate(), M + 6.5, paper.y + 2, { size: 14, bold: true, align: 'center' });
+        put(format(date, 'EEE'), M + 6.5, paper.y + 6.3, { size: 8, color: GREY, align: 'center' });
+      };
+      room(14);
+      badge();
+      let top = paper.y; // the last line has to clear the box
+      const next = (step) => {
+        paper.y += step;
+        if (room(0)) { badge(); top = paper.y; }
+      };
+      const print = (text, options) => {
+        put(text, left, paper.y, options);
+        block(left - 3, paper.y - 3.4, 0.6, 4.8, AMBER);
+      };
+      entries.forEach((t, i) => {
+        if (i) next(3);
+        print(format(new Date(t.date), 'h:mm a'), { size: 8, color: GREY });
+        String(t.description ?? '').split('\n').flatMap((text) => (text.trim() ? wrap(text, R - left, 10) : [''])).forEach((text) => {
+          next(4.8);
+          print(text, { size: 10, width: R - left });
+        });
+        paper.y += 4.8;
+      });
+      paper.y = Math.max(paper.y + 3, top + 15);
+    });
+  }
+
+  // ---------- Every income and expense ----------
+  const perDay = entriesPerDay({ entries: report.entries.filter((t) => !isNote(t)) });
   if (perDay.length) heading('All entries', 14);
   perDay.forEach(({ date, spent, entries }) => {
     const day = (more = '') => put(`${format(date, 'EEE, d MMMM')}${more}`, M, paper.y, { size: 9.5, bold: true, color: GREY });

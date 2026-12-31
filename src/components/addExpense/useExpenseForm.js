@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { removeUndefined } from '../../utils/cleanObject';
 import { expenseCategories } from '../../constants/categories';
 import {
-  findMistakes, getDefaultDateForMonth, getSubcategoryDisplayName, readTypedAmount, subcategoryToSave,
+  findMistakes, findNoteMistakes, getDefaultDateForMonth, getSubcategoryDisplayName, readTypedAmount, subcategoryToSave,
 } from '../../core/expenseEntry';
 import { saveCustomSubcategory, getCustomSubcategories, lastSeenSubcategories, checkSubcategoryExists, deleteCustomSubcategory } from '../../firebase/customSubcategories';
 import { syncWidgets } from '../../firebase/widget';
@@ -162,10 +162,17 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
     }
   }, [pickerStep, category, subCategory, customSubcategories]);
 
+  const isIncome = transactionType === 'income';
+  const isNote = transactionType === 'note';
+  // A saved expense or income cannot become a note: its amount and category would be lost.
+  const types = initialData?.id && initialData.type !== 'note' ? ['expense', 'income'] : ['expense', 'income', 'note'];
+
   // ---- Validation / save --------------------------------------------------
 
   const validateForm = () => {
-    const newErrors = findMistakes({ category, subCategory, otherTextValue, amount, customSubcategories });
+    const newErrors = isNote
+      ? findNoteMistakes(description)
+      : findMistakes({ category, subCategory, otherTextValue, amount, customSubcategories });
 
     setErrors(newErrors);
     if (newErrors.category) setPickerStep('categories');
@@ -178,8 +185,10 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
       return;
     }
 
-    const transaction = removeUndefined({
-      id: initialData && initialData.id ? initialData.id : undefined,
+    const id = initialData && initialData.id ? initialData.id : undefined;
+    // A note is only its words and its day. An amount typed before the switch to Note is not saved with it.
+    const transaction = removeUndefined(isNote ? { id, type: 'note', description: description.trim(), date: date.toISOString() } : {
+      id,
       type: transactionType,
       category: category,
       subCategory: subcategoryToSave({ category, subCategory, otherTextValue }),
@@ -229,6 +238,12 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
     setShowOtherTextBox(false);
     setOtherTextValue('');
     setShowCustomSubcategoryInput(false);
+  };
+
+  const handleDescriptionChange = (text) => {
+    setDescription(text);
+    setTouched(true);
+    setErrors(prev => (prev.note ? { ...prev, note: '' } : prev));
   };
 
   const handleAmountChange = (event) => {
@@ -395,7 +410,6 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
 
   // ---- Derived values -----------------------------------------------------
 
-  const isIncome = transactionType === 'income';
   const categories = isIncome ? incomeCategories : Object.keys(expenseCategories);
   const predefinedSubcategories = expenseCategories[category] || [];
   const customNames = customSubcategories.map(getSubcategoryDisplayName);
@@ -405,10 +419,10 @@ const useExpenseForm = ({ open, onClose, onSave, initialData, selectedMonth, onC
     transactionType, category, subCategory, amount, amountFocused, description, date, errors, saving, confirmDiscard, dateOpen,
     customSubcategoryInput, showCustomSubcategoryInput, isSavingCustomSubcategory, customSubcategoryError,
     showOtherTextBox, otherTapped, otherTextValue, deleteConfirmOpen, subcategoryToDelete, pickerStep, longPressFired,
-    isIncome, categories, customNames, allSubcategories,
-    setAmountFocused, setDescription, setDate, setErrors, setTouched, setConfirmDiscard, setDateOpen,
+    isIncome, isNote, types, categories, customNames, allSubcategories,
+    setAmountFocused, setDate, setErrors, setTouched, setConfirmDiscard, setDateOpen,
     setCustomSubcategoryInput, setShowCustomSubcategoryInput, setCustomSubcategoryError, setOtherTextValue, setPickerStep,
-    handleSave, requestClose, handleTypeChange, handleAmountChange, handleCategorySelect, handleSubcategorySelect, handleOtherSelect,
+    handleSave, requestClose, handleTypeChange, handleDescriptionChange, handleAmountChange, handleCategorySelect, handleSubcategorySelect, handleOtherSelect,
     handleSaveCustomSubcategory, cancelNewSubcategory, openDeleteConfirm, startLongPress, cancelLongPress, handleConfirmDelete, handleCancelDelete,
   };
 };

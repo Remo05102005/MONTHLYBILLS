@@ -22,8 +22,21 @@ export const shortAmount = (amount) => {
 export const amountOf = (t) => Number(t.amount) || 0;
 const sum = (list) => list.reduce((total, t) => total + amountOf(t), 0);
 
-// As on Home: everything that is not income was spent.
 export const isIncome = (t) => t.type === 'income';
+/** Only words, kept on a day: { type: 'note', description, date }. It has no amount and counts in no sum. */
+export const isNote = (t) => t.type === 'note';
+// As on Home: every other record that is not income was spent.
+export const isExpense = (t) => !isIncome(t) && !isNote(t);
+
+/** "3 transactions, 1 note". Without notes only the first part. */
+export const countText = (entries) => {
+  const notes = entries.filter(isNote).length;
+  const others = entries.length - notes;
+  return [
+    (others > 0 || !notes) && `${others} transaction${others === 1 ? '' : 's'}`,
+    notes > 0 && `${notes} note${notes === 1 ? '' : 's'}`,
+  ].filter(Boolean).join(', ');
+};
 
 export const ofMonth = (transactions, month) => transactions.filter((t) => isSameMonth(new Date(t.date), month));
 
@@ -80,7 +93,7 @@ const runningTotals = (expenses, month) => {
  */
 export const monthReport = (transactions, month, today = new Date()) => {
   const entries = ofMonth(transactions, month);
-  const expenses = entries.filter((t) => !isIncome(t));
+  const expenses = entries.filter(isExpense);
   const spent = sum(expenses);
   const earned = sum(entries.filter(isIncome));
 
@@ -88,7 +101,7 @@ export const monthReport = (transactions, month, today = new Date()) => {
   const started = startOfMonth(month) <= today;
   const comparable = (t) => !running || new Date(t.date).getDate() <= today.getDate();
 
-  const expensesBefore = ofMonth(transactions, subMonths(month, 1)).filter((t) => !isIncome(t));
+  const expensesBefore = ofMonth(transactions, subMonths(month, 1)).filter(isExpense);
   const compared = started && expensesBefore.length > 0;
   const now = expenses.filter(comparable);
   const before = compared ? expensesBefore.filter(comparable) : [];
@@ -178,11 +191,11 @@ export const entriesPerDay = (report) => {
     if (!days.has(date.getDate())) days.set(date.getDate(), { date, entries: [] });
     days.get(date.getDate()).entries.push(t);
   });
-  return [...days.values()].map((day) => ({ ...day, spent: sum(day.entries.filter((t) => !isIncome(t))) }));
+  return [...days.values()].map((day) => ({ ...day, spent: sum(day.entries.filter(isExpense)) }));
 };
 
 /** Money spent on each day of the month. */
-export const spentPerDay = (report) => perDay(report.entries.filter((t) => !isIncome(t)), report.month);
+export const spentPerDay = (report) => perDay(report.entries.filter(isExpense), report.month);
 
 /** The totals to draw for this month: until today, or until the last entry if that is later. */
 export const totalsSoFar = (report) => {
@@ -216,14 +229,23 @@ export const usedText = ({ earned, spent, saved }) => {
 
 /** The largest single expenses. */
 export const largestExpenses = (report, count = 5) =>
-  report.entries.filter((t) => !isIncome(t) && amountOf(t) > 0).sort((a, b) => amountOf(b) - amountOf(a)).slice(0, count);
+  report.entries.filter((t) => isExpense(t) && amountOf(t) > 0).sort((a, b) => amountOf(b) - amountOf(a)).slice(0, count);
+
+/** The diary: the days of the month with notes, first day first: [{ date, entries }]. */
+export const diaryOf = (report) => entriesPerDay({ entries: report.entries.filter(isNote) });
+
+/** "5 notes on 3 days". */
+export const diaryText = (diary) => {
+  const notes = diary.reduce((count, day) => count + day.entries.length, 0);
+  return `${notes} ${notes === 1 ? 'note' : 'notes'} on ${diary.length} ${diary.length === 1 ? 'day' : 'days'}`;
+};
 
 /** Earned and spent in each of the last `count` months, `month` being the last. */
 export const lastMonths = (transactions, month, count = 12) =>
   Array.from({ length: count }, (_, i) => {
     const start = startOfMonth(subMonths(month, count - 1 - i));
     const list = ofMonth(transactions, start);
-    return { start, spent: sum(list.filter((t) => !isIncome(t))), earned: sum(list.filter(isIncome)), recorded: list.length > 0 };
+    return { start, spent: sum(list.filter(isExpense)), earned: sum(list.filter(isIncome)), recorded: list.some((t) => !isNote(t)) };
   });
 
 /** The finished months before the last one, as a yardstick: "₹58,200 a month on average from July to November". */
@@ -235,4 +257,4 @@ export const averageText = (months) => {
 };
 
 /** "Rent, note", with the category in front unless it is known already. */
-export const entryName = (t, category) => [category ? '' : categoryOf(t), subcategoryOf(t)].filter(Boolean).join(', ');
+export const entryName = (t, category) => isNote(t) ? 'Note' : [category ? '' : categoryOf(t), subcategoryOf(t)].filter(Boolean).join(', ');
