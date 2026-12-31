@@ -4,27 +4,22 @@
     <meta charset="utf-8" />
     <link rel="icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#1976d2" />
+    <meta name="theme-color" content="#9e1b1e" />
     <meta
       name="description"
       content="COMMON MAN - Personal Finance Tracker"
     />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <!-- "print" first, so that the page does not wait for the font. src/start.js then turns it on. -->
-    <link
-      rel="stylesheet"
-      media="print"
-      href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap"
-    />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://aadhyayavyaya-default-rtdb.asia-southeast1.firebasedatabase.app" />
     <style>
+      html { background: #f6ece8; }
       .app-start { position: fixed; inset: 0; display: grid; place-items: center; }
-      .app-start::after { content: ""; width: 40px; height: 40px; border-radius: 50%; border: 4px solid #1976d233; border-top-color: #1976d2; animation: app-start 0.8s linear infinite; }
-      @keyframes app-start { to { transform: rotate(360deg); } }
-      .app-failed { min-height: 90vh; display: grid; place-items: center; text-align: center; padding: 24px; font-family: Roboto, sans-serif; }
-      .app-failed button { padding: 10px 24px; border: 0; border-radius: 8px; background: #1976d2; color: #fff; font: inherit; font-weight: 600; }
+      .app-start svg { width: 72px; height: 72px; }
+      .app-start g { transform-origin: 15px 36px; animation: app-start 2.2s ease-in-out infinite; }
+      @keyframes app-start { 0%, 12%, 92%, 100% { transform: scaleX(1); } 32%, 72% { transform: scaleX(0); } }
+      .app-failed { min-height: 90vh; display: grid; place-items: center; text-align: center; padding: 24px; font-family: sans-serif; color: #2b1714; }
+      .app-failed button { padding: 10px 24px; border: 0; border-radius: 8px; background: #9e1b1e; color: #fff; font: inherit; font-weight: 600; }
     </style>
     <!-- After a change in this script its new sha256 has to go into netlify.toml, or the browser blocks it.
          "npm run build" in e2e/ stops then, and names the right one. -->
@@ -48,6 +43,6 @@
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
-    <div id="root"><div id="starting" class="app-start" role="status" aria-label="Loading"></div></div>
+    <div id="root"><div id="starting" class="app-start" role="status" aria-label="Loading"><svg viewBox="0 0 72 72" aria-hidden="true"><rect width="72" height="72" rx="14" fill="#9e1b1e" /><path d="M8.5 9q1.75-3 3.5 0m3.5 0q1.75 3 3.5 0m3.5 0q1.75-3 3.5 0m3.5 0q1.75 3 3.5 0m3.5 0q1.75-3 3.5 0m3.5 0q1.75 3 3.5 0m3.5 0q1.75-3 3.5 0m3.5 0q1.75 3 3.5 0m3.5 0M8.5 63q1.75-3 3.5 0m3.5 0q1.75 3 3.5 0m3.5 0q1.75-3 3.5 0m3.5 0q1.75 3 3.5 0m3.5 0q1.75-3 3.5 0m3.5 0q1.75 3 3.5 0m3.5 0q1.75-3 3.5 0m3.5 0q1.75 3 3.5 0m3.5 0" fill="none" stroke="#fff3e8" stroke-width="1.9" stroke-linecap="round" /><rect x="15" y="17" width="44" height="38" rx="3" fill="#fffdfa" /><path d="M22 17v38M24.2 17v38" stroke="#9e1b1e" stroke-width=".9" /><path d="M29 27.5h20M29 33.5h25M29 39.5h16" stroke="#9e1b1e" stroke-width="2.6" stroke-linecap="round" /><g><rect x="15" y="17" width="44" height="38" rx="3" fill="#fffdfa" /><path d="M22 17v38M24.2 17v38" stroke="#9e1b1e" stroke-width=".9" /><path d="M50 23L50 23.9L41.6 23.9Q45.7 24.8 46.4 28.7L50 28.7L50 29.6L46.6 29.6L46.6 30.1Q46.6 33.1 44 34.8Q41.4 36.5 37.1 36.7L37.1 36.9Q39.4 37.2 40.9 38.5Q42.4 39.7 42.9 41.2Q43.5 42.7 43.9 44.2Q44.3 45.7 45.1 46.7Q45.8 47.7 46.9 47.7Q48 47.7 48.7 47.2L49 47.9Q47.5 49 44.6 49Q41.8 49 39.9 47.9Q38 46.7 37.2 45.1Q36.4 43.4 35.9 41.7Q34.6 37.4 32.4 36.8L32.4 35.9L33.8 35.9Q40.2 35.9 40.2 30.1L40.2 29.6L32 29.6L32 28.7L40.1 28.7Q39.5 23.9 34.5 23.9L32 23.9L32 23Z" fill="#9e1b1e" /></g></svg></div></div>
   </body>
 </html> 

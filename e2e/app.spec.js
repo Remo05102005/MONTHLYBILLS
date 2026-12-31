@@ -45,15 +45,13 @@ test('every page opens from the menu', async ({ page }) => {
   const account = await newAccount();
   await fill(account.uid);
   await signIn(page, account);
-  const menu = page.getByRole('presentation').getByRole('list');
-  await page.getByRole('button', { name: 'open drawer' }).click();
-  const names = await menu.getByRole('button').allInnerTexts();
-  expect(names.length).toBeGreaterThan(4);
+  const menu = page.getByRole('navigation', { name: 'Pages' });
+  const names = await menu.getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') || [...b.childNodes].find((node) => node.nodeType === 3).data).filter((name) => !/entry/.test(name)));
+  expect(names.length).toBeGreaterThan(3);
   for (const name of names) {
     await test.step(name, async () => {
-      if (!(await menu.isVisible())) await page.getByRole('button', { name: 'open drawer' }).click();
-      await menu.getByRole('button', { name, exact: true }).click();
-      await expect(menu).toBeHidden();
+      if (!(await menu.isVisible())) await page.goto('/'); // the assistant covers the whole screen
+      await menu.getByRole('button').filter({ hasText: name }).click(); // to-do has its count in its name too
       await shown(page);
     });
   }
@@ -101,8 +99,8 @@ test('an expense counts in the month, and its day opens as a PDF', async ({ page
   await form.getByRole('button', { name: 'Vegetables' }).click();
   await form.getByRole('button', { name: /^Save/ }).click();
   await expect(form).toBeHidden();
-  await expect(page.getByText('₹-1,234', { exact: true })).toBeVisible(); // what is left of the month
-  await expect(page.getByText('1 active days')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'This month' }).getByText('-₹1,234', { exact: true })).toBeVisible(); // what is left of the month
+  await expect(page.getByText(/^1 active day,/)).toBeVisible();
 
   await page.locator('.dayHead').click();
   await page.getByRole('dialog').getByRole('button', { name: /share/i }).last().click();
@@ -176,4 +174,35 @@ test('without internet at the start, the app says so and can try again', async (
   await page.unroute(/\.chunk\.js/);
   await again.click();
   await expect(page.locator('#email')).toBeVisible();
+});
+
+test('book mode shows one day on each page, and an entry can be written on it', async ({ page }) => {
+  const account = await newAccount();
+  await fill(account.uid);
+  await signIn(page, account);
+  await page.goto('/profile');
+  await page.getByRole('checkbox', { name: 'Book mode' }).click();
+  await expect(page).toHaveURL('/');
+  const book = page.getByRole('region', { name: 'Katha book' });
+  const leaf = (day) => book.getByRole('paragraph').filter({ hasText: `Page ${day} of ` }); // not on the one that is turning
+  const today = new Date().getDate();
+  await expect(leaf(today)).toBeVisible();
+  // The day before, which is in the month before on the first
+  const before = new Date(new Date().setDate(today - 1)).getDate();
+  await book.getByRole('button', { name: 'Day before' }).click();
+  await expect(leaf(before)).toBeVisible();
+  await expect(leaf(today)).toHaveCount(0);
+
+  await book.getByRole('button', { name: 'Write on this day' }).click();
+  const form = page.getByRole('dialog');
+  await form.getByRole('textbox', { name: 'Amount' }).fill('4321');
+  await form.getByRole('button', { name: 'Milk' }).click();
+  await form.getByRole('button', { name: /^Save/ }).click();
+  await expect(form).toHaveCount(0);
+  await expect(book.getByRole('list', { name: 'Entries of this day' }).getByText('₹4,321')).toBeVisible();
+
+  await page.reload(); // the phone remembers the choice
+  await book.getByRole('button', { name: 'Close book' }).click();
+  await expect(page.getByRole('region', { name: 'This month' })).toBeVisible();
+  await expect(book).toHaveCount(0);
 });

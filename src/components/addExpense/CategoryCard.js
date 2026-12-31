@@ -22,7 +22,7 @@ const CategoryCard = ({ form, accent, onAccent }) => {
     <Box
       sx={{
         p: 1.5,
-        borderRadius: '22px',
+        borderRadius: '10px',
         border: '1.5px solid',
         borderColor: errors.category || errors.subCategory ? 'error.main' : 'divider',
         bgcolor: 'background.paper',

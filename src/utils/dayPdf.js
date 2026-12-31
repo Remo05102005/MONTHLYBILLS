@@ -1,6 +1,6 @@
 import { format, isValid, parseISO } from 'date-fns';
 import { isExpense, isIncome, isNote, rupees } from './monthReport';
-import { GREY, INK, MUTED, NIGHT_LINE, WHITE, newPaper } from './reportPaper';
+import { GREY, FOIL_TEXT, ON_CLOTH, newPaper } from './reportPaper';
 
 // Load this file with import(), because the PDF library is large.
 
@@ -19,19 +19,18 @@ export default function dayPdf(day) {
   const earned = Number(day.dayIncome) || 0;
   const spent = Number(day.dayExpense) || 0;
   const paper = newPaper(name);
-  const { W, M, R, block, put, line, heading, entryRows } = paper;
+  const { M, R, cloth, put, heading, entryRows } = paper;
 
-  block(0, 0, W, 54, INK);
-  put(name, M, 14, { size: 15, bold: true, color: WHITE, width: 90 });
-  put(date ? format(date, 'EEEE') : '', R, 14, { size: 9.5, color: MUTED, align: 'right', width: 34 });
-  line(19, NIGHT_LINE);
-  put('Spent', M, 27.5, { size: 10, color: MUTED });
-  put(rupees(spent), M, 38.5, { size: 28, bold: true, color: WHITE });
-  if (earned) put(`Earned ${rupees(earned)}`, M, 46.5, { size: 11, bold: true, color: MUTED });
-  else put('Nothing earned on this day', M, 46.5, { size: 9.5, color: MUTED });
+  cloth(61);
+  put(name, M, 14, { size: 16, bold: 'display', color: FOIL_TEXT, width: 90 });
+  put(date ? format(date, 'EEEE') : '', R, 14, { size: 9.5, color: ON_CLOTH, align: 'right', width: 34 });
+  put('Spent', M, 27.5, { size: 10, color: ON_CLOTH });
+  put(rupees(spent), M, 38.5, { size: 32, bold: 'display', color: FOIL_TEXT });
+  if (earned) put(`Earned ${rupees(earned)}`, M, 46.5, { size: 11, bold: true, color: ON_CLOTH });
+  else put('Nothing earned on this day', M, 46.5, { size: 9.5, color: ON_CLOTH });
 
   const groups = [['Spent', day.transactions.filter(isExpense)], ['Earned', day.transactions.filter(isIncome)], ['Diary', day.transactions.filter(isNote)]];
-  paper.y = 57;
+  paper.y = 64;
   groups.filter(([, entries]) => entries.length).forEach(([title, entries]) => {
     heading(title, 10);
     put(`${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`, R, paper.y - 8, { size: 9, color: GREY, align: 'right' });

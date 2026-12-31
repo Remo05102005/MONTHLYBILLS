@@ -5,7 +5,7 @@ export const subOptionSx = (accent, selected) => ({
   height: 46,
   px: 1.5,
   justifyContent: 'flex-start',
-  borderRadius: '14px',
+  borderRadius: '8px',
   border: '1.5px solid',
   borderColor: selected ? accent : 'divider',
   bgcolor: selected ? alpha(accent, 0.12) : 'background.paper',

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What the app shows while it waits: a small khata whose page turns. The drawing is that of logo_moving.xml.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="64dp"
+            android:height="64dp"
+            android:viewportWidth="64"
+            android:viewportHeight="64">
+            <group
+                android:translateX="-22"
+                android:translateY="-22">
+                <clip-path android:pathData="M34 22H74a12 12 0 0 1 12 12V74a12 12 0 0 1 -12 12H34a12 12 0 0 1 -12 -12V34a12 12 0 0 1 12 -12Z" />
+                <path
+                    android:fillColor="#9E1B1E"
+                    android:pathData="M34 22H74a12 12 0 0 1 12 12V74a12 12 0 0 1 -12 12H34a12 12 0 0 1 -12 -12V34a12 12 0 0 1 12 -12Z" />
+                <path
+                    android:strokeColor="#EDBE58"
+                    android:strokeWidth="0.9"
+                    android:pathData="M-10 22.4H130M-10 31.6H130M-10 76.4H130M-10 85.6H130" />
+                <group
+                    android:name="thread_top">
+                    <path
+                        android:strokeColor="#FFF3E8"
+                        android:strokeWidth="2.2"
+                        android:strokeLineCap="round"
+                        android:pathData="M12.8 27q2.6 -4.2 5.2 0M20.4 27q2.6 4.2 5.2 0M28 27q2.6 -4.2 5.2 0M35.6 27q2.6 4.2 5.2 0M43.2 27q2.6 -4.2 5.2 0M50.8 27q2.6 4.2 5.2 0M58.4 27q2.6 -4.2 5.2 0M66 27q2.6 4.2 5.2 0M73.6 27q2.6 -4.2 5.2 0M81.2 27q2.6 4.2 5.2 0M88.8 27q2.6 -4.2 5.2 0M96.4 27q2.6 4.2 5.2 0M104 27q2.6 -4.2 5.2 0M111.6 27q2.6 4.2 5.2 0M119.2 27q2.6 -4.2 5.2 0M126.8 27q2.6 4.2 5.2 0M134.4 27q2.6 -4.2 5.2 0M142 27q2.6 4.2 5.2 0M149.6 27q2.6 -4.2 5.2 0" />
+                </group>
+                <group
+                    android:name="thread_low">
+                    <path
+                        android:strokeColor="#FFF3E8"
+                        android:strokeWidth="2.2"
+                        android:strokeLineCap="round"
+                        android:pathData="M12.8 81q2.6 -4.2 5.2 0M20.4 81q2.6 4.2 5.2 0M28 81q2.6 -4.2 5.2 0M35.6 81q2.6 4.2 5.2 0M43.2 81q2.6 -4.2 5.2 0M50.8 81q2.6 4.2 5.2 0M58.4 81q2.6 -4.2 5.2 0M66 81q2.6 4.2 5.2 0M73.6 81q2.6 -4.2 5.2 0M81.2 81q2.6 4.2 5.2 0M88.8 81q2.6 -4.2 5.2 0M96.4 81q2.6 4.2 5.2 0M104 81q2.6 -4.2 5.2 0M111.6 81q2.6 4.2 5.2 0M119.2 81q2.6 -4.2 5.2 0M126.8 81q2.6 4.2 5.2 0M134.4 81q2.6 -4.2 5.2 0M142 81q2.6 4.2 5.2 0M149.6 81q2.6 -4.2 5.2 0" />
+                </group>
+                <path
+                    android:fillColor="#E6CBBF"
+                    android:pathData="M37.3 36.8H72.8a3 3 0 0 1 3 3V71.3a3 3 0 0 1 -3 3H37.3a3 3 0 0 1 -3 -3V39.8a3 3 0 0 1 3 -3Z" />
+                <path
+                    android:fillColor="#FFFDFA"
+                    android:pathData="M35.5 35H71a3 3 0 0 1 3 3V69.5a3 3 0 0 1 -3 3H35.5a3 3 0 0 1 -3 -3V38a3 3 0 0 1 3 -3Z" />
+                <path
+                    android:strokeColor="#9E1B1E"
+                    android:strokeWidth="0.9"
+                    android:pathData="M39.5 35V72.5M41.7 35V72.5" />
+                <path
+                    android:name="line_1"
+                    android:strokeColor="#74101A"
+                    android:strokeWidth="2.6"
+                    android:strokeLineCap="round"
+                    android:trimPathEnd="0"
+                    android:pathData="M46.5 42.5h17" />
+                <path
+                    android:name="line_2"
+                    android:strokeColor="#9E1B1E"
+                    android:strokeWidth="2.6"
+                    android:strokeLineCap="round"
+                    android:trimPathEnd="0"
+                    android:pathData="M46.5 49.9h21" />
+                <path
+                    android:name="line_3"
+                    android:strokeColor="#0E8A6A"
+                    android:strokeWidth="2.6"
+                    android:strokeLineCap="round"
+                    android:trimPathEnd="0"
+                    android:pathData="M46.5 57.3h14" />
+                <path
+                    android:name="line_4"
+                    android:strokeColor="#9E1B1E"
+                    android:strokeWidth="2.6"
+                    android:strokeLineCap="round"
+                    android:trimPathEnd="0"
+                    android:pathData="M46.5 64.7h19" />
+                <group
+                    android:name="page"
+                    android:pivotX="32.5"
+                    android:pivotY="54">
+                    <path
+                        android:fillColor="#FFFDFA"
+                        android:pathData="M35.5 35H71a3 3 0 0 1 3 3V69.5a3 3 0 0 1 -3 3H35.5a3 3 0 0 1 -3 -3V38a3 3 0 0 1 3 -3Z" />
+                    <path
+                        android:strokeColor="#9E1B1E"
+                        android:strokeWidth="0.9"
+                        android:pathData="M39.5 35V72.5M41.7 35V72.5" />
+                    <path
+                        android:fillColor="#9E1B1E"
+                        android:strokeColor="#9E1B1E"
+                        android:strokeWidth="0.55"
+                        android:pathData="M66.86 39.95L66.86 40.91L58.15 40.91Q62.41 41.82 63.12 45.84L66.86 45.84L66.86 46.79L63.27 46.79L63.27 47.28Q63.27 50.48 60.59 52.21Q57.91 53.93 53.41 54.22L53.41 54.41Q55.85 54.74 57.38 56.03Q58.91 57.33 59.51 58.88Q60.11 60.44 60.54 61.97Q60.97 63.5 61.71 64.53Q62.45 65.56 63.63 65.56Q64.8 65.56 65.52 65.13L65.81 65.8Q64.27 66.95 61.28 66.95Q58.29 66.95 56.35 65.78Q54.41 64.6 53.57 62.88Q52.74 61.16 52.16 59.39Q50.82 54.94 48.57 54.31L48.57 53.36L50.06 53.36Q56.66 53.36 56.66 47.28L56.66 46.79L48.14 46.79L48.14 45.84L56.57 45.84Q55.99 40.91 50.77 40.91L48.14 40.91L48.14 39.95Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target
+        android:name="thread_top"
+        android:animation="@animator/loader_thread_top" />
+    <target
+        android:name="thread_low"
+        android:animation="@animator/loader_thread_low" />
+    <target
+        android:name="page"
+        android:animation="@animator/loader_page" />
+    <target
+        android:name="line_1"
+        android:animation="@animator/loader_line_1" />
+    <target
+        android:name="line_2"
+        android:animation="@animator/loader_line_2" />
+    <target
+        android:name="line_3"
+        android:animation="@animator/loader_line_3" />
+    <target
+        android:name="line_4"
+        android:animation="@animator/loader_line_4" />
+</animated-vector>

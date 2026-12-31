@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Box, Card, CardContent, Chip, CircularProgress, IconButton, Menu, MenuItem, Typography, useTheme,
+  Box, Card, CardContent, Chip, IconButton, Menu, MenuItem, Typography, useTheme,
 } from '@mui/material';
 import { Share as ShareIcon } from '@mui/icons-material';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { addDays, differenceInCalendarDays, format } from 'date-fns';
+import Loader from './Loader';
+import { EARNED, SPENT, cardHead } from '../khata';
 import lazyPage, { loadOrReload } from '../utils/lazyPage';
 import { buildTrendMap, byDate } from '../utils/weightAnalytics';
 import { buildCsv } from '../utils/weightCoach';
@@ -12,8 +14,8 @@ import { buildCsv } from '../utils/weightCoach';
 const PdfPreviewDialog = lazyPage(() => import('./PdfPreviewDialog'));
 
 const RANGES = [{ days: 30, label: '30 days' }, { days: 90, label: '3 months' }, { days: 365, label: '1 year' }, { days: 0, label: 'All' }];
-const WEIGHT_COLOR = '#667eea';
-const TREND_COLOR = '#ff7043';
+const WEIGHT_COLOR = '#2F5FA8';
+const TREND_COLOR = SPENT;
 
 const download = (blob, name) => {
   const url = URL.createObjectURL(blob);
@@ -109,10 +111,10 @@ const WeightTrend = ({ weights, journey, measurements, daily, height, gender, id
   return (
     <Card sx={{ mb: 2 }}>
       <CardContent>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', ...cardHead }}>
           <Typography variant="h6">Weight over time</Typography>
           <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} disabled={isBusy} aria-label="Share">
-            {isBusy ? <CircularProgress size={24} /> : <ShareIcon />}
+            {isBusy ? <Loader size={24} /> : <ShareIcon />}
           </IconButton>
         </Box>
         <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
@@ -138,8 +140,8 @@ const WeightTrend = ({ weights, journey, measurements, daily, height, gender, id
               />
               {target != null && (
                 <ReferenceLine
-                  y={target} stroke="#008300" strokeDasharray="5 5"
-                  label={{ value: `Goal ${target.toFixed(1)}`, fill: '#008300', fontSize: 11, position: 'insideBottomRight' }}
+                  y={target} stroke={EARNED} strokeDasharray="5 5"
+                  label={{ value: `Goal ${target.toFixed(1)}`, fill: '#0B6E54', fontSize: 11, position: 'insideBottomRight' }}
                 />
               )}
               <Line

@@ -14,7 +14,7 @@ const DiscardQuestion = ({ onKeep, onDiscard }) => {
         mt: 1.25,
         px: 1.5,
         py: 1.25,
-        borderRadius: '14px',
+        borderRadius: '8px',
         bgcolor: alpha(theme.palette.error.main, 0.12),
         display: 'flex',
         alignItems: 'center',
@@ -24,7 +24,7 @@ const DiscardQuestion = ({ onKeep, onDiscard }) => {
       <Typography variant="body2" sx={{ flex: 1, fontWeight: 500 }}>
         Discard this entry?
       </Typography>
-      <Button size="small" onClick={onKeep} sx={{ borderRadius: '10px', color: 'text.primary' }}>
+      <Button size="small" onClick={onKeep} sx={{ borderRadius: '8px', color: 'text.primary' }}>
         Keep editing
       </Button>
       <Button
@@ -33,7 +33,7 @@ const DiscardQuestion = ({ onKeep, onDiscard }) => {
         color="error"
         disableElevation
         onClick={onDiscard}
-        sx={{ borderRadius: '10px' }}
+        sx={{ borderRadius: '8px' }}
       >
         Discard
       </Button>

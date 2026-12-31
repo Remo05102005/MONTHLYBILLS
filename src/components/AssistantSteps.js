@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
+import { page as paper } from '../khata';
 import { Check as DoneIcon, RadioButtonUnchecked as OpenIcon, Remove as FailedIcon } from '@mui/icons-material';
 
 // What the assistant is doing right now, and what it did for an answer. The steps come from src/ai/agent.js.
@@ -25,7 +26,7 @@ const PART = { done: [DoneIcon, 'success.main', 'done'], skipped: [FailedIcon, '
 
 /** The plan of a larger task, as a checklist. */
 const Plan = ({ parts }) => (
-  <Box component="ul" aria-label="Plan" sx={{ listStyle: 'none', m: 0, mb: 1, p: 1.5, borderRadius: 3, border: 1, borderColor: 'divider' }}>
+  <Box component="ul" aria-label="Plan" sx={{ listStyle: 'none', m: 0, mb: 1, p: 1.5, ...paper }}>
     {parts.map((part, i) => {
       const [Icon, color, says] = PART[part.state] || PART.open;
       return (

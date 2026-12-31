@@ -18,10 +18,14 @@ try {
     .map((id) => Object.values(files).find((file) => file.startsWith(`/static/js/${id}.`) && file.endsWith('.js')));
   if (!parts.length || parts.length > 6 || parts.includes(undefined)) throw new Error(`parts of the start not found: ${parts}`);
 
-  const links = parts.map((file) => `<link rel="preload" as="script" href="${file}"/>`).join('');
+  // The typefaces (src/theme.js) too, or the first words would show in another one. public/sw.js saves what is named here.
+  const fonts = Object.values(files).filter((file) => file.endsWith('.woff2'));
+
+  const links = parts.map((file) => `<link rel="preload" as="script" href="${file}"/>`)
+    .concat(fonts.map((file) => `<link rel="preload" as="font" type="font/woff2" crossorigin href="${file}"/>`)).join('');
   if (!small.includes('<script defer')) throw new Error('no place for them in index.html');
   fs.writeFileSync(page, small.replace('<script defer', `${links}<script defer`));
-  console.log(`The start loads together: ${parts.join(' ')}`);
+  console.log(`The start loads together: ${[...parts, ...fonts].join(' ')}`);
 } catch (error) {
   console.warn('index.html stays as it is:', error.message);
 }

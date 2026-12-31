@@ -26,7 +26,7 @@ const OtherText = ({ form }) => {
       error={!!errors.subCategory}
       placeholder="e.g., Restaurant dinner"
       size="small"
-      sx={{ '& .MuiOutlinedInput-root': { borderRadius: '14px' }, mt: 1.5 }}
+      sx={{ '& .MuiOutlinedInput-root': { borderRadius: '8px' }, mt: 1.5 }}
     />
   );
 };

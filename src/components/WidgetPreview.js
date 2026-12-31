@@ -1,4 +1,5 @@
 import React from 'react';
+import { FOIL, RED } from '../khata';
 import { keyframes, styled, useTheme } from '@mui/material/styles';
 import { expenseCategories } from '../constants/categories';
 import { categoryHue, categoryIcons } from './categoryVisuals';
@@ -13,8 +14,8 @@ export const widgetSizes = {
 
 // The widget's own colors, which follow the phone's light or dark mode.
 const palettes = {
-  light: { wallpaper: '#b9c7de', app: 'rgba(255,255,255,0.38)', ground: '#FFFFFF', box: '#E4EAF5', ink: '#152033', soft: '#4C5A72', accent: '#1C5FD4', good: '#13703A' },
-  dark: { wallpaper: '#2b3850', app: 'rgba(255,255,255,0.10)', ground: '#10151F', box: '#28303F', ink: '#F2F5FA', soft: '#B4BED0', accent: '#2F6FE4', good: '#6FDD9A' },
+  light: { wallpaper: '#D8BFB2', app: 'rgba(255,255,255,0.38)', ground: '#FFFDFA', box: '#F6ECE8', ink: '#2B1714', soft: '#6B544E', accent: '#9E1B1E', good: '#0B6E54' },
+  dark: { wallpaper: '#3B2723', app: 'rgba(255,255,255,0.10)', ground: '#1C1210', box: '#38251F', ink: '#FBF1EC', soft: '#D3BBB2', accent: '#B8272A', good: '#6FDDB4' },
 };
 
 // All measures are in the phone's own units; the drawing scales to the space it gets.
@@ -140,7 +141,10 @@ const Widget = ({ size, colors, dark }) => {
 
   return (
     <>
-      <rect width={W} height={H} rx={28} fill={colors.ground} />
+      {/* The edge of the red cover, its stitches, and the paper with a line of gold foil */}
+      <rect width={W} height={H} rx={26} fill={dark ? '#7A1418' : RED} />
+      <rect x={2.5} y={2.5} width={W - 5} height={H - 5} rx={23.5} fill="none" stroke="#FFF3E8" strokeDasharray="5 4" />
+      <rect x={5.5} y={5.5} width={W - 11} height={H - 11} rx={21} fill={colors.ground} stroke={dark ? '#C99A3C' : FOIL} />
       {size === 'small' && (
         <>
           <Plate x={PAD} y={PAD} w={inner} h={40} fill={colors.box} />

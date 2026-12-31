@@ -21,7 +21,7 @@ The app is then in `app/build/outputs/apk/debug/app-debug.apk`.
 
 1. Copy the APK to the phone and open it. Allow the installation when Android asks.
 2. Open the app and log in.
-3. In the menu, open **Widgets** and tap **Add widget to Home screen**. Tap **Connect** on the widget. Hold the widget to resize it: 2x2, 4x2, 2x4 and 4x4 each have a layout.
+3. Open your profile (the picture at the top right), then **Phone Widget**, and tap **Add widget to Home screen**. Tap **Connect** on the widget. Hold the widget to resize it: 2x2, 4x2, 2x4 and 4x4 each have a layout.
 
 ## Release
 

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A line is written on the page below. See logo_moving.xml. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android">
+    <objectAnimator
+        android:duration="12000"
+        android:interpolator="@android:anim/linear_interpolator"
+        android:repeatCount="infinite"
+        android:repeatMode="restart">
+        <propertyValuesHolder
+            android:propertyName="trimPathEnd"
+            android:valueType="floatType">
+            <keyframe
+                android:fraction="0"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="0"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.2125"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="0"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.2583"
+                android:interpolator="@android:anim/accelerate_decelerate_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.5167"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="1"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="0.5175"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="0"
+                android:valueType="floatType" />
+            <keyframe
+                android:fraction="1"
+                android:interpolator="@android:anim/linear_interpolator"
+                android:value="0"
+                android:valueType="floatType" />
+        </propertyValuesHolder>
+    </objectAnimator>
+</set>

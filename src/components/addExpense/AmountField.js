@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { Box, InputBase, Typography } from '@mui/material';
+import { DISPLAY } from '../../khata';
 import { formatAmountDisplay } from '../../core/expenseEntry';
 
 /** A plain field: the number pad opens only when it is tapped. */
@@ -22,11 +23,12 @@ const AmountField = ({ amount, focused, isIncome, error, accent, fieldBg, onChan
           gap: 0.5,
           px: 2,
           py: 1.75,
-          borderRadius: '22px',
+          borderRadius: '10px',
           bgcolor: focused ? 'background.paper' : fieldBg,
           border: '2px solid',
           borderColor: error ? 'error.main' : (focused ? accent : 'transparent'),
           cursor: 'text',
+          boxShadow: 'inset 0 0 0 1px rgba(168, 102, 11, 0.35), inset 0 0 0 4px #FFFDFA, inset 0 0 0 5px rgba(168, 102, 11, 0.35)', // a double gold line, like the box for the sum
           transition: 'border-color 0.15s ease, background-color 0.15s ease',
         }}
       >
@@ -63,8 +65,8 @@ const AmountField = ({ amount, focused, isIncome, error, accent, fieldBg, onChan
               fontVariantNumeric: 'tabular-nums',
               lineHeight: amountHasText ? 1.2 : 1.9,
               fontSize: amountHasText ? '3rem' : '1.4rem',
-              fontWeight: amountHasText ? 800 : 500,
-              letterSpacing: amountHasText ? '-0.03em' : 0,
+              fontWeight: amountHasText ? 400 : 500,
+              fontFamily: amountHasText ? DISPLAY : 'inherit',
               width: amountHasText ? `${Math.max(shownAmount.length, 1) + 0.6}ch` : '100%',
               minWidth: amountHasText ? '1.5ch' : 0,
               color: isIncome && amount ? 'success.main' : 'text.primary',

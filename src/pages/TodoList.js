@@ -8,6 +8,9 @@ import { Search as SearchIcon } from '@mui/icons-material';
 import { addTodoAsync, cleanupSubscription, deleteTodoAsync, fetchTodos, updateTodoAsync } from '../store/todoSlice';
 import { auth } from '../firebase/config';
 import useSaving from '../hooks/useSaving';
+import { DISPLAY, FOIL, ON_CLOTH, foil, margin } from '../khata';
+import Empty from '../components/Empty';
+import Cover from '../components/Cover';
 import TodoDialog from '../components/TodoDialog';
 import WaitingNote from '../components/WaitingNote';
 import { categoryLabel, dueOf, dueText, splitTodos } from '../utils/todoList';
@@ -25,7 +28,7 @@ const TodoRow = memo(({ todo, onToggle, onOpen }) => {
         checked={!!todo.completed} onChange={() => onToggle(todo)} sx={{ p: 1.5 }}
         inputProps={{ 'aria-label': `${title}: done` }}
       />
-      <ListItemButton onClick={() => onOpen(todo)} sx={{ pl: 0.5, minWidth: 0 }}>
+      <ListItemButton onClick={() => onOpen(todo)} sx={{ pl: 2.25, minWidth: 0 }}>
         <ListItemText
           primary={title}
           primaryTypographyProps={{
@@ -84,6 +87,7 @@ const TodoList = () => {
   );
   const lateCount = todos.filter((t) => !t.completed && dueOf(t) && dueOf(t) < new Date()).length;
   const openCount = todos.filter((t) => !t.completed).length;
+  const doneCount = loaded ? todos.length - openCount : 0;
   const isFiltered = !!(search.trim() || activeCategory);
   const openTodo = todos.find((t) => t.id === openId);
 
@@ -134,7 +138,7 @@ const TodoList = () => {
 
   const rows = (list, count, showMore) => (
     <Card>
-      <List disablePadding>
+      <List disablePadding sx={{ backgroundImage: margin(48) }}>
         {list.slice(0, count).map((t) => <TodoRow key={t.id} todo={t} onToggle={handleToggle} onOpen={handleOpen} />)}
       </List>
       {list.length > count && <Button fullWidth onClick={showMore}>Show more ({list.length - count})</Button>}
@@ -142,27 +146,41 @@ const TodoList = () => {
   );
 
   return (
-    <Box sx={{ maxWidth: 640, mx: 'auto', pb: 8 }}>
-      <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', mb: 2 }}>
-        <Typography variant="h5" component="h1">To-do</Typography>
-        {loaded && openCount > 0 && (
-          <Typography variant="body2" color="text.secondary">
-            {openCount} to do
-            {lateCount > 0 && <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}> · {lateCount} late</Box>}
-          </Typography>
+    <Box sx={{ maxWidth: 640, mx: 'auto' }}>
+      <Cover
+        lotus={['88% 40%', 190]}
+        cover={(
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr auto', alignItems: 'center', columnGap: 2, rowGap: 1, px: 3, pt: 2.25, pb: 1.75, minHeight: 92 }}>
+            <Box>
+              <Typography variant="h5" component="h1">To-do</Typography>
+              {loaded && openCount > 0 && (
+                <Typography variant="body2" sx={{ color: ON_CLOTH }}>
+                  {openCount} to do
+                  {lateCount > 0 && <Box component="span" sx={{ color: '#FFD48A', fontWeight: 600 }}> · {lateCount} late</Box>}
+                </Typography>
+              )}
+            </Box>
+            {loaded && openCount > 0 && <Box aria-hidden sx={{ fontFamily: DISPLAY, ...foil, fontSize: '3.5rem', lineHeight: 1 }}>{openCount}</Box>}
+            {doneCount > 0 && (
+              <Box sx={{ gridColumn: '1 / -1' }}>
+                <Box aria-hidden sx={{ height: 8, borderRadius: '4px', bgcolor: 'rgba(255, 233, 190, 0.25)', overflow: 'hidden' }}>
+                  <Box sx={{ height: 8, borderRadius: '4px', bgcolor: FOIL, transition: 'width 320ms ease', width: `${(doneCount / todos.length) * 100}%` }} />
+                </Box>
+                <Typography variant="body2" sx={{ mt: 0.5, color: ON_CLOTH }}>{doneCount} of {todos.length} done</Typography>
+              </Box>
+            )}
+          </Box>
         )}
-      </Box>
-
+      >
+        <Box component="form" onSubmit={handleAdd} sx={{ display: 'flex', gap: 1, p: 1.5 }}>
+          <TextField
+            fullWidth placeholder="Add a task" value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
+            inputProps={{ 'aria-label': 'Add a task', enterKeyHint: 'done' }} autoComplete="off"
+          />
+          <Button type="submit" variant="contained" disabled={!newTitle.trim()}>Add</Button>
+        </Box>
+      </Cover>
       <WaitingNote show={waiting} />
-
-      <Box component="form" onSubmit={handleAdd} sx={{ display: 'flex', gap: 1, mb: 2 }}>
-        <TextField
-          fullWidth placeholder="Add a task" value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
-          inputProps={{ 'aria-label': 'Add a task', enterKeyHint: 'done' }} autoComplete="off"
-          sx={{ '& .MuiInputBase-root': { bgcolor: 'background.paper' } }}
-        />
-        <Button type="submit" variant="contained" disabled={!newTitle.trim()}>Add</Button>
-      </Box>
 
       {todos.length >= SEARCH_FROM && (
         <TextField
@@ -187,9 +205,7 @@ const TodoList = () => {
           {[1, 2, 3].map((i) => <Skeleton key={i} height={44} />)}
         </Card>
       ) : open.length > 0 ? rows(open, limit, () => setLimit((n) => n + PAGE)) : (
-        <Typography color="text.secondary" align="center" sx={{ py: 4 }}>
-          {isFiltered ? 'No open task found.' : todos.length ? 'All done.' : 'No tasks yet. Write the first one above.'}
-        </Typography>
+        <Empty title={isFiltered ? 'No open task found.' : todos.length ? 'All done.' : 'No tasks yet. Write the first one above.'} />
       )}
 
       {done.length > 0 && (

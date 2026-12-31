@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { format, isValid } from 'date-fns';
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText,
   DialogTitle, Paper, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import Heading from '../components/Heading';
+import { headRule, titleMark } from '../khata';
+import Loader from '../components/Loader';
 import { useAuth } from '../contexts/AuthContext';
 import { ANDROID_APP_URL, ANDROID_VERSION_URL } from '../constants/widget';
 import { androidAppVersion } from '../utils/androidApp';
@@ -23,13 +26,13 @@ const getDevice = () => {
 const steps = [
   'Download the app and open the file to install it. If your phone asks, allow installs from your browser.',
   'Open the app and sign in. Everything from this website is in it.',
-  'In the app, open Widgets and tap "Add widget to Home screen". Then tap Connect on the widget.',
+  'In the app, open your profile, tap Phone Widget and then "Add widget to Home screen". Then tap Connect on the widget.',
 ];
 
 const Section = ({ id, title, children }) => (
-  <Paper component="section" aria-labelledby={id} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4 }}>
-    <Typography id={id} variant="h6" component="h2" sx={{ mb: 1, lineHeight: 1.3 }}>{title}</Typography>
-    {children}
+  <Paper component="section" aria-labelledby={id} sx={{ overflow: 'hidden' }}>
+    <Typography id={id} variant="h6" component="h2" sx={{ px: 2, py: 1.25, lineHeight: 1.3, ...headRule, '&::before': titleMark }}>{title}</Typography>
+    <Box sx={{ p: 2 }}>{children}</Box>
   </Paper>
 );
 
@@ -276,7 +279,7 @@ function ConnectedWidgets() {
       )}
       {!widgets && !loadFailed && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1 }}>
-          <CircularProgress size={22} aria-label="Loading your widgets" />
+          <Loader size={22} aria-label="Loading your widgets" />
           <Typography color="text.secondary">Loading...</Typography>
         </Box>
       )}
@@ -355,7 +358,7 @@ function ConnectedWidgets() {
 export default function Widgets() {
   return (
     <Box sx={{ maxWidth: { xs: 480, md: 920 }, mx: 'auto' }}>
-      <Typography variant="h5" component="h1">Widgets</Typography>
+      <Heading component="h1" sx={{ mb: 0 }}>Widgets</Heading>
       <Typography color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>
         Add an expense from your Home screen, even with no internet. Pick a category, type the amount, tap Save.
       </Typography>

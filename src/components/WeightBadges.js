@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Box, Card, CardContent, Typography, Tooltip } from '@mui/material';
+import { cardHead } from '../khata';
 import { buildBadges } from '../utils/weightAnalytics';
 
 const WeightBadges = ({ journey, measurements }) => {
@@ -10,8 +11,8 @@ const WeightBadges = ({ journey, measurements }) => {
   return (
     <Card sx={{ mb: 2 }}>
       <CardContent>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 1.5 }}>
-          <Typography variant="h6" sx={{ fontWeight: 'bold' }}>Badges</Typography>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', ...cardHead }}>
+          <Typography variant="h6">Badges</Typography>
           <Typography variant="body2" color="text.secondary">{earned}/{badges.length} earned</Typography>
         </Box>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 1 }}>
@@ -21,7 +22,7 @@ const WeightBadges = ({ journey, measurements }) => {
                 sx={{
                   textAlign: 'center', p: 1.25, borderRadius: 2, border: '1px solid',
                   borderColor: b.earned ? 'success.light' : 'divider',
-                  bgcolor: b.earned ? 'rgba(76, 175, 80, 0.08)' : 'action.hover',
+                  bgcolor: b.earned ? 'rgba(11, 110, 84, 0.08)' : 'action.hover',
                   opacity: b.earned ? 1 : 0.55,
                   filter: b.earned ? 'none' : 'grayscale(1)',
                 }}

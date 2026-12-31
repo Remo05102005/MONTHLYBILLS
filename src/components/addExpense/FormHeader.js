@@ -1,10 +1,12 @@
 import React, { useRef } from 'react';
-import { Box, ButtonBase, IconButton, useTheme } from '@mui/material';
+import { Box, ButtonBase, IconButton } from '@mui/material';
 import { Close as CloseIcon } from '@mui/icons-material';
+import { PAPER, cloth, stitchedEdge } from '../../khata';
+
+const CLOTH_TINT = 'rgba(255, 249, 243, 0.14)';
 
 /** Expense, Income or Note, and close. A swipe up here closes too. */
-const FormHeader = ({ transactionType, types, fieldBg, onTypeChange, onClose }) => {
-  const theme = useTheme();
+const FormHeader = ({ transactionType, types, onTypeChange, onClose }) => {
   const swipeStartY = useRef(null);
 
   // Swipe up on the header to dismiss, like pushing the island back up.
@@ -22,15 +24,15 @@ const FormHeader = ({ transactionType, types, fieldBg, onTypeChange, onClose }) 
     <Box
       onTouchStart={handleSwipeStart}
       onTouchEnd={handleSwipeEnd}
-      sx={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 1.25, px: 2, pt: 2, pb: 0.5 }}
+      sx={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 1.25, px: 2, pt: 1.25, pb: '34px', position: 'relative', ...cloth, '&::after': stitchedEdge() }}
     >
       <Box
         role="tablist"
-        sx={{ flex: 1, display: 'flex', p: '3px', borderRadius: '16px', bgcolor: fieldBg }}
+        sx={{ flex: 1, display: 'flex', p: '3px', borderRadius: '10px', bgcolor: CLOTH_TINT }}
       >
         {types.map((type) => {
           const selected = transactionType === type;
-          const typeColor = { income: theme.palette.success.main, note: theme.palette.warning.main }[type] || theme.palette.primary.main;
+          const typeColor = { income: 'success.main', note: 'warning.main' }[type] || 'primary.main';
           return (
             <ButtonBase
               key={type}
@@ -40,12 +42,12 @@ const FormHeader = ({ transactionType, types, fieldBg, onTypeChange, onClose }) 
               sx={{
                 flex: 1,
                 py: 1.1,
-                borderRadius: '13px',
+                borderRadius: '7px',
                 fontWeight: 700,
                 fontSize: '0.9375rem',
                 textTransform: 'capitalize',
-                color: selected ? theme.palette.getContrastText(typeColor) : 'text.secondary',
-                bgcolor: selected ? typeColor : 'transparent',
+                color: selected ? typeColor : 'inherit',
+                bgcolor: selected ? PAPER : 'transparent',
                 transition: 'background-color 0.2s ease, color 0.2s ease',
               }}
             >
@@ -57,7 +59,7 @@ const FormHeader = ({ transactionType, types, fieldBg, onTypeChange, onClose }) 
       <IconButton
         onClick={onClose}
         aria-label="Close"
-        sx={{ width: 44, height: 44, bgcolor: fieldBg, color: 'text.secondary' }}
+        sx={{ width: 44, height: 44, bgcolor: CLOTH_TINT, color: 'inherit', '&:hover': { bgcolor: 'rgba(255, 249, 243, 0.24)' } }}
       >
         <CloseIcon />
       </IconButton>

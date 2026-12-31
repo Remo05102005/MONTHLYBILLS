@@ -22,7 +22,7 @@ const DateRow = ({ date, open, accent, onOpenChange, onChange }) => {
           gap: 1.5,
           px: 1.75,
           py: 1.5,
-          borderRadius: '16px',
+          borderRadius: '10px',
           border: '1.5px solid',
           borderColor: 'divider',
           textAlign: 'left',
