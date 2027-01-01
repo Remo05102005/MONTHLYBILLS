@@ -1,13 +1,5 @@
 import { auth } from '../firebase/config';
-
-const SITE = 'https://aadhayavyaya.netlify.app';
-
-// The website asks its own server. Anywhere else, such as inside the Android app, there is none nearby.
-const address = () => {
-  const { protocol, hostname } = window.location;
-  const own = protocol.startsWith('http') && (hostname === 'localhost' || hostname.endsWith('.netlify.app'));
-  return `${own ? '' : SITE}/api/ai`;
-};
+import { serverAddress } from '../utils/serverAddress';
 
 const MESSAGES = {
   sign_in: 'Please sign in again, then ask once more.',
@@ -35,7 +27,7 @@ export default async function callModel(request, signal) {
   let response;
   try {
     const token = await auth.currentUser.getIdToken();
-    response = await fetch(address(), {
+    response = await fetch(`${serverAddress()}/api/ai`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(request),

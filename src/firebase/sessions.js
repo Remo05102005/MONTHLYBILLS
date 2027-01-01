@@ -1,5 +1,6 @@
 import { ref, push, set, get, remove, update, query as pick, orderByKey, endBefore, limitToLast } from 'firebase/database';
 import { realtimeDb } from './config';
+import { noteChanged } from './standby';
 
 // Session management for Subbarao chats
 export const createChatSession = async (userId) => {
@@ -93,6 +94,7 @@ export const saveConversation = async (userId, sessionId, query, response, timel
     }
     
     await update(sessionRef, updateData);
+    noteChanged(userId, [`sessions/${sessionId}`]);
 
     return nextConversationNumber;
   } catch (error) {
@@ -148,6 +150,7 @@ export const deleteChatSession = async (userId, sessionId) => {
   try {
     const sessionRef = ref(realtimeDb, `users/${userId}/sessions/${sessionId}`);
     await remove(sessionRef);
+    noteChanged(userId, [`sessions/${sessionId}`]);
   } catch (error) {
     console.error('Error deleting chat session:', error);
     throw error;

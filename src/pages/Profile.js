@@ -27,6 +27,7 @@ import { isBookMode, setBookMode } from '../utils/bookMode';
 import Heading from '../components/Heading';
 import ManageSubcategories from '../components/ManageSubcategories';
 import RecentlyDeleted from '../components/RecentlyDeleted';
+import BackupStatus from '../components/BackupStatus';
 import AppErrors from '../components/AppErrors';
 
 // Only these belong to this page. The account also holds the expenses, which must never be written back from here.
@@ -146,6 +147,7 @@ export default function Profile() {
   return (
     <Box sx={{ maxWidth: 480, mx: 'auto' }}>
       <Heading component="h1">Profile Settings</Heading>
+      <BackupStatus uid={currentUser.uid} />
       <Paper sx={{ overflow: 'hidden' }}>
         <Box sx={{ ...cloth, position: 'relative', display: 'flex', alignItems: 'center', gap: 2, px: 2, pt: 2.25, pb: '44px', '&::before': emboss('88% 40%', 190), '&::after': stitchedEdge(), '& > *': { position: 'relative' } }}>
           <Avatar src={userData.avatar} sx={{ width: 64, height: 64, bgcolor: 'rgba(255, 249, 243, 0.18)', color: 'inherit', border: '2px solid #EDBE58' }} />

@@ -1,6 +1,7 @@
 import { ref, get, update } from 'firebase/database';
 import { auth, realtimeDb } from './config';
 import { forgetSaved, remember, seen } from './savedCopy';
+import { inCopy, isOnBackup, isSuspicious, noteChanged, orBackup, sign } from './standby';
 import { sameRecord } from '../utils/sameRecord';
 
 // Without internet Firebase keeps a change only until the page is closed. So a copy waits on the phone until the
@@ -13,6 +14,7 @@ import { sameRecord } from '../utils/sameRecord';
 //   to     what it becomes. null deletes it.
 //   also   other paths that change in the same step, such as the old month of an expense that moved
 // Sent twice, a change is still there once.
+// While the app is on the backup, changes wait here too, and backup.js gives the backup server a copy of this list.
 
 const listName = (uid) => `waiting:${uid}`;
 const oldListName = (uid) => `waitingExpenses:${uid}`; // until 2026-12-30, for new expenses only
@@ -57,6 +59,9 @@ export const watchWaiting = (watcher) => {
 
 export const isAnyWaiting = (uid) => Object.keys(read(uid)).length > 0;
 
+/** The whole list, for the backup server. */
+export const allWaiting = (uid) => read(uid);
+
 /** What a waiting change puts at this other path, such as the copy in the trash. Undefined if none does. */
 export const waitingAt = (uid, path) => Object.values(read(uid)).map(({ also }) => also?.[path]).find(Boolean);
 
@@ -99,6 +104,8 @@ export const withWaiting = (uid, list, value) => {
 
 /** The database has answered: `value` is what it has at `list`. Returns it with the waiting changes in it. */
 export const learn = (uid, list, value) => {
+  const before = seen(uid, list)?.value;
+  if (isSuspicious(uid, before, value)) return withWaiting(uid, list, before);
   if (auth.currentUser?.uid === uid) remember(uid, list, value); // not after a logout
   return withWaiting(uid, list, value);
 };
@@ -119,7 +126,9 @@ const recordBefore = (uid, path) => {
   if (whole) return whole.value;
   const list = listOf(path);
   const record = list && lastSeen(uid, list)?.value?.[idOf(path)];
-  return record ?? (list && seen(uid, list) ? null : undefined);
+  if (record != null) return record;
+  if (isOnBackup(uid) && inCopy(uid, path)) return inCopy(uid, path).value;
+  return list && seen(uid, list) ? null : undefined;
 };
 
 /** The saved copy learns what the database has confirmed. */
@@ -132,12 +141,19 @@ const confirm = (uid, changes) => Object.entries(changes).forEach(([path, to]) =
   remember(uid, list, to === null ? others : { ...others, [idOf(path)]: to });
 });
 
+/** The database has confirmed these changes, { path: value }. This phone's copy and the backup follow. */
+export const confirmed = (uid, changes) => {
+  if (auth.currentUser?.uid !== uid) return; // not after a logout
+  confirm(uid, changes);
+  noteChanged(uid, Object.keys(changes));
+};
+
 // ---- Saving ----
 
 const sending = new Map(); // how many saves of this visit are on their way, for each path
 const begin = (name) => sending.set(name, (sending.get(name) || 0) + 1);
 const end = (name) => (sending.get(name) > 1 ? sending.set(name, sending.get(name) - 1) : sending.delete(name));
-let marks = 0;
+let marks = Math.floor(Math.random() * 1e6); // two visits or two phones never make the same mark
 
 const keep = (uid, path, { from, to, also }) => {
   const list = read(uid);
@@ -169,10 +185,17 @@ export const saveSafely = async (uid, path, { to, changes, also, isNew, onKept }
   const isEarlierWaiting = path in read(uid);
   const name = `${uid}/${path}`;
   const mark = keep(uid, path, { from, to: next, also });
+  const isKept = read(uid)[path]?.mark === mark; // not if the phone's storage is full or switched off
+  if (isKept) onKept?.();
+  if (isKept && isOnBackup(uid)) {
+    sign('waiting', uid);
+    return undefined;
+  }
   begin(name);
-  if (read(uid)[path]?.mark === mark) onKept?.(); // not if the phone's storage is full or switched off
   try {
-    await (isEarlierWaiting ? update(ref(realtimeDb, `users/${uid}`), { [path]: next, ...also }) : save());
+    const work = isEarlierWaiting ? update(ref(realtimeDb, `users/${uid}`), { [path]: next, ...also }) : save();
+    // The main database went away meanwhile: the change goes on waiting here, and the backup gets it.
+    if (await (isKept ? orBackup(uid, Promise.resolve(work)) : Promise.resolve(work).then(() => false))) return undefined;
   } catch (error) {
     // Refused: the person is told and still has the form. After a logout nobody is told, so the copy stays.
     if (auth.currentUser?.uid === uid) {
@@ -183,7 +206,7 @@ export const saveSafely = async (uid, path, { to, changes, also, isNew, onKept }
   } finally {
     end(name);
   }
-  if (auth.currentUser?.uid === uid) confirm(uid, { [path]: next, ...also });
+  confirmed(uid, { [path]: next, ...also });
   drop(uid, path, mark);
   tell();
   return undefined;
@@ -191,30 +214,36 @@ export const saveSafely = async (uid, path, { to, changes, also, isNew, onKept }
 
 const valueAt = async (uid, path) => (await get(ref(realtimeDb, `users/${uid}/${path}`))).val();
 
-const sendOne = async (uid, path, waiting) => {
+/** What the database needs so that this change is in it. Empty: it has arrived before. `waiting`: the list it is from. */
+const stepFor = async (uid, path, waiting) => {
   const { from, to, also, mark } = waiting[path];
+  const current = await valueAt(uid, path);
+  const step = { [path]: to };
+  let isMissing = !sameRecord(current, to);
+  for (const [other, its] of Object.entries(also || {})) {
+    // What is there already has arrived before, and may have been changed since.
+    if (isOvertaken(waiting, other, mark)) continue;
+    if (its === null) step[other] = null;
+    else if ((await valueAt(uid, other)) === null) {
+      step[other] = its;
+      isMissing = true;
+    }
+  }
+  return { current, step, isMissing, isExpected: fits(from, current) };
+};
+
+const sendOne = async (uid, path, waiting) => {
+  const { mark } = waiting[path];
   const name = `${uid}/${path}`;
   if (sending.has(name)) return null;
   begin(name);
   try {
-    const current = await valueAt(uid, path);
-    const step = { [path]: to };
-    let isMissing = !sameRecord(current, to);
-    for (const [other, its] of Object.entries(also || {})) {
-      // What is there already has arrived before, and may have been changed since.
-      if (isOvertaken(waiting, other, mark)) continue;
-      if (its === null) step[other] = null;
-      else if ((await valueAt(uid, other)) === null) {
-        step[other] = its;
-        isMissing = true;
-      }
-    }
+    const { step, isMissing, isExpected } = await stepFor(uid, path, waiting);
     // The answers can take until the internet is back. Changed or sent meanwhile, this version is no longer wanted.
     if (auth.currentUser?.uid !== uid || read(uid)[path]?.mark !== mark) return null;
-    const isExpected = fits(from, current);
     if (isMissing && isExpected) {
       await update(ref(realtimeDb, `users/${uid}`), step);
-      confirm(uid, step);
+      confirmed(uid, step);
     }
     drop(uid, path, mark);
     if (!isMissing) return null;
@@ -229,10 +258,13 @@ const sendOne = async (uid, path, waiting) => {
 
 const busy = new Set();
 
-/** Sends what an earlier visit could not, in the same order. Waits for the internet and never throws. */
-export const sendWaiting = async (uid) => {
+/**
+ * Sends what an earlier visit could not, in the same order. Waits for the internet and never throws.
+ * Not while the app is on the backup. `isBack`: backup.js knows that the main database answers again.
+ */
+export const sendWaiting = async (uid, isBack = false) => {
   const news = { sent: 0, refused: 0 };
-  if (busy.has(uid)) return news;
+  if (busy.has(uid) || (isOnBackup(uid) && !isBack)) return news;
   busy.add(uid);
   try {
     const waiting = read(uid);
@@ -245,4 +277,25 @@ export const sendWaiting = async (uid) => {
   }
   if (news.sent || news.refused) tell(news);
   return news;
+};
+
+/**
+ * Sends one change that the backup server kept, perhaps of another phone. `waiting` is the list it belongs to.
+ * True when it is done: sent, there already, or no longer wanted because the record was changed since.
+ */
+export const sendKept = async (uid, path, waiting) => {
+  const { to, also, mark } = waiting[path];
+  if (read(uid)[path]?.mark === mark) {
+    await sendOne(uid, path, read(uid));
+    return read(uid)[path]?.mark !== mark;
+  }
+  const { current, step, isMissing, isExpected } = await stepFor(uid, path, waiting);
+  if (!isMissing || !isExpected) return true;
+  // It arrived before and was deleted since. An undo says itself that it takes the record out of the trash.
+  const trash = `trash/${idOf(path)}`;
+  if (to !== null && current === null && !(also && trash in also) && (await valueAt(uid, trash)) !== null) return true;
+  if (auth.currentUser?.uid !== uid) return false;
+  await update(ref(realtimeDb, `users/${uid}`), step);
+  confirmed(uid, step);
+  return true;
 };

@@ -43,7 +43,9 @@ git diff --quiet "$live" HEAD -- . \
   ':(exclude)docs' \
   ':(exclude,top,glob)*.pdf' \
   ':(exclude,top,glob)database*.json' \
-  ':(exclude)netlify/ai.test.mjs'
+  ':(exclude)netlify/ai.test.mjs' \
+  ':(exclude)netlify/backup.test.mjs' \
+  ':(exclude)netlify/memoryStore.mjs'
 case $? in
   0) skip "nothing on the site changed since $live" ;;
   1) build "the site changed since $live" ;;

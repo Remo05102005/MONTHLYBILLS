@@ -32,6 +32,7 @@ The app calls itself by its first name, Common Man. The pictures show made-up da
 - **Expenses and income** by category and subcategory, with your own subcategories.
 - **Notes** on a day, like a small diary. The monthly report collects them in a Diary section.
 - **Works offline.** What you add without internet waits on the phone and is sent later, once and only once.
+- **Backup by itself.** A second server holds a copy of everything, and the app goes on with it if the main database fails.
 - **Monthly report** as a page and as a PDF that you can share.
 - **Assistant.** Ask "Where did my money go this month?", or send a photo of a bill. It answers with numbers and charts,
   and saves nothing until you tap Save.
