@@ -63,5 +63,5 @@ describe('the first date of a new entry', () => {
   afterAll(() => jest.useRealTimers());
 
   test('is now, in this month', () => expect(getDefaultDateForMonth(new Date(2026, 2, 1))).toEqual(new Date(2026, 2, 31, 9)));
-  test('stays inside another month that is shorter', () => expect(getDefaultDateForMonth(new Date(2026, 1, 1))).toEqual(new Date(2026, 1, 28)));
+  test('stays inside another month that is shorter', () => expect(getDefaultDateForMonth(new Date(2026, 1, 1))).toEqual(new Date(2026, 1, 28, 9)));
 });

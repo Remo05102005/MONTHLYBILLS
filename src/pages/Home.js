@@ -30,10 +30,11 @@ import {
 } from '@mui/material';
 import { addTransactionAsync, setTransactions, deleteTransactionAsync, undoDeleteAsync, updateTransactionAsync, fetchTransactionsByMonth, refreshTransactionsByMonth } from '../store/transactionSlice';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
-import { addMonths, format, isSameDay, startOfMonth, endOfMonth, subMonths } from 'date-fns';
+import { addMonths, format, isSameDay, isSameMonth, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import TransactionList from '../components/TransactionList';
 import AddTransactionModal from '../components/AddTransactionModal';
 import { monthView } from '../core/monthView';
+import { afterNewDay } from '../core/newDay';
 import { isNote } from '../utils/monthReport';
 import EmptyMonth from '../components/EmptyMonth';
 import MonthSummary from '../components/home/MonthSummary';
@@ -141,8 +142,26 @@ const Home = () => {
     // eslint-disable-next-line
   }), []);
 
+  // The app can stay open for days. What showed today then moves on to the new day, and a new entry is written on it.
+  // Gives what shows from now on. Not while the form is open, because the form would start again.
+  const seenDay = useRef(new Date());
+  const followToday = () => {
+    const now = new Date();
+    const next = !isAddModalOpen && afterNewDay({ seen: seenDay.current, now, month: selectedMonth, bookDay });
+    if (!next) return { month: selectedMonth, bookDay };
+    seenDay.current = now;
+    setBookDay(next.bookDay);
+    setSelectedMonth(next.month); // another one is loaded by this
+    return next;
+  };
+  useEffect(() => {
+    if (!isAddModalOpen) followToday();
+    // eslint-disable-next-line
+  }, [isAddModalOpen]);
+
   // The phone widget adds expenses while this page is in the background.
   useOnReturn(() => {
+    if (followToday().month !== selectedMonth) return;
     dispatch(refreshTransactionsByMonth({ startDate: startOfMonth(selectedMonth), endDate: endOfMonth(selectedMonth) }));
   });
 
@@ -179,17 +198,21 @@ const Home = () => {
     setAddDay(isSameDay(date, now) ? null : new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12));
     setIsAddModalOpen(true);
   };
-  const writeOnDay = useRef(null);
-  writeOnDay.current = () => writeOn(new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), Math.min(bookDay, endOfMonth(selectedMonth).getDate())));
+  const openForm = useRef(null);
+  openForm.current = () => {
+    const { month, bookDay: page } = followToday();
+    if (book) writeOn(new Date(month.getFullYear(), month.getMonth(), Math.min(page, endOfMonth(month).getDate())));
+    else setIsAddModalOpen(true);
+  };
   const closeBook = () => { setBookMode(false); setBook(false); };
 
   // The round button of the menu (Layout.js) opens the form here, from every page. Asked once: loading the page again,
   // or coming back to it, must not open it another time.
   useEffect(() => {
-    const open = () => (book ? writeOnDay.current() : setIsAddModalOpen(true));
+    const open = () => openForm.current();
     window.addEventListener('add-entry', open);
     return () => window.removeEventListener('add-entry', open);
-  }, [book]);
+  }, []);
   const location = useLocation();
   useEffect(() => {
     if (!location.state?.add) return;
@@ -260,6 +283,9 @@ const Home = () => {
   /** False if it was not saved: then the form stays open with everything that was typed. */
   const handleSaveTransaction = async (transaction) => {
     const note = isNote(transaction);
+    // On a day that is not in the month on the screen, the entry cannot be seen. So the message says where it is.
+    const day = new Date(transaction.date);
+    const where = isSameMonth(day, selectedMonth) ? '' : `${note ? 'Note' : 'Transaction'} saved on ${format(day, 'd MMM yyyy')}.`;
     try {
       if (editTransaction && editTransaction.id) {
         const { id, date } = editTransaction;
@@ -268,11 +294,11 @@ const Home = () => {
         const previousMonthYearPath = safeGetMonthYearPath(date);
         await run(
           (onKept) => dispatch(updateTransactionAsync({ id, transaction, previousMonthYearPath, onKept })).unwrap(),
-          { done: note ? 'Note updated.' : 'Transaction updated successfully!', failed: 'The change was not saved. Please make it again.' }
+          { done: where || (note ? 'Note updated.' : 'Transaction updated successfully!'), failed: 'The change was not saved. Please make it again.' }
         );
       } else {
         await run((onKept) => dispatch(addTransactionAsync({ transaction, onKept })).unwrap(), {
-          done: note ? 'Note saved.' : 'Transaction added successfully!',
+          done: where || (note ? 'Note saved.' : 'Transaction added successfully!'),
           failed: `The ${note ? 'note' : 'transaction'} was not saved. Please add it again.`,
           // The form is closed by then. It comes back with everything that was typed.
           onRefused: () => {
@@ -355,7 +381,7 @@ const Home = () => {
       />
       <QuickActions onChart={openChart} onReport={openReport} />
       <OverallNotes uid={currentUser?.uid} />
-      {monthEmpty && <EmptyMonth month={selectedMonth} onAdd={() => setIsAddModalOpen(true)} />}
+      {monthEmpty && <EmptyMonth month={selectedMonth} onAdd={() => openForm.current()} />}
 
       {!monthEmpty && (isKnown || listLoading) && <Box sx={{ mt: 3 }}>
         <Heading>Day book</Heading>
