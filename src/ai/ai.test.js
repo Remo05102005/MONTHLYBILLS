@@ -76,7 +76,7 @@ describe('tools', () => {
   test('none of them deletes, and every one that writes asks first', () => {
     const names = tools().map((t) => t.declaration.name);
     expect(names.some((n) => /delete|remove|todo|weight/.test(n))).toBe(false);
-    expect(tools().filter((t) => t.prepare).map((t) => t.declaration.name)).toEqual(['add_transaction', 'add_transactions', 'change_transaction', 'change_transactions', 'add_note', 'change_note', 'add_subcategory', 'rename_subcategory']);
+    expect(tools().filter((t) => t.prepare).map((t) => t.declaration.name)).toEqual(['add_transaction', 'add_transactions', 'change_transaction', 'change_transactions', 'add_note', 'change_note', 'add_overall_note', 'change_overall_note', 'add_subcategory', 'rename_subcategory']);
     expect(tools().every((t) => Boolean(t.run) !== Boolean(t.prepare))).toBe(true);
   });
 
@@ -112,6 +112,18 @@ describe('tools', () => {
 
     await (await tool('add_note').prepare({ text: 'Met Ravi', date: '2026-06-03' })).save();
     expect(Object.values(records()['06_2026']).filter((t) => t.type === 'note')).toEqual([{ type: 'note', description: 'Met Ravi', date: new Date(2026, 5, 3, 10, 30).toISOString() }]);
+  });
+
+  test('an overall note can be found, added and changed, and day notes stay apart from it', async () => {
+    mockTree.users.u1.notes = { o: { text: 'Locker 12\nState Bank', createdAt: at(2026, 1, 1), updatedAt: at(2026, 1, 2) } };
+    expect(await tool('find_overall_notes').run({ text: 'silver, bank locker' }, context)).toMatchObject({ found: 1, notes: [{ id: 'o', last_changed: '2026-01-02', text: 'Locker 12\nState Bank' }] });
+    expect(await tool('find_overall_notes').run({ text: 'gold' }, context)).toMatchObject({ found: 0, all_overall_notes: 1 });
+    await expect(tool('change_overall_note').prepare({ id: 'x', text: 'y' })).rejects.toThrow('no such overall note');
+    await (await tool('change_overall_note').prepare({ id: 'o', text: 'Locker 14' })).save();
+    expect(mockTree.users.u1.notes.o).toMatchObject({ text: 'Locker 14', createdAt: at(2026, 1, 1) });
+    await (await tool('add_overall_note').prepare({ text: 'Buy land in 2030' })).save();
+    expect(Object.values(mockTree.users.u1.notes).map((note) => note.text)).toEqual(['Locker 14', 'Buy land in 2030']);
+    expect(await tool('find_notes').run(june, context)).toMatchObject({ found: 0 });
   });
 
   test('several names, other words, amounts and things to leave out', async () => {
@@ -379,7 +391,7 @@ describe('agent', () => {
     mockModel.mockImplementation(async (request) => {
       if (request.job === 'think') {
         const names = request.tools[0].functionDeclarations.map((d) => d.name);
-        expect(names).toEqual(['summarize_transactions', 'compare_periods', 'spending_trend', 'repeated_expenses', 'unusual_expenses', 'find_transactions', 'find_notes', 'calculate', 'list_categories']);
+        expect(names).toEqual(['summarize_transactions', 'compare_periods', 'spending_trend', 'repeated_expenses', 'unusual_expenses', 'find_transactions', 'find_notes', 'calculate', 'list_categories', 'find_overall_notes']);
         if (request.contents.length === 1) {
           expect(request.contents[0].parts[0].text).toBe('Study June');
           return calls(['summarize_transactions', { ...june, group_by: 'category' }], milk);
@@ -620,10 +632,13 @@ describe('agent', () => {
       change_transactions: { records: [{ id: 'a', current_date: '2026-06-01' }, { id: 'b', current_date: '2026-06-02' }], for_all: { amount: 1 } },
       add_note: { text: 'Met Ravi' },
       change_note: { id: 'n', current_date: '2026-06-03', text: 'Met Ravi again' },
+      add_overall_note: { text: 'Locker 12' },
+      change_overall_note: { id: 'o', text: 'Locker 13' },
       add_subcategory: { category: 'Fruits', name: 'Mango' },
       rename_subcategory: { category: 'Groceries', name: 'DMart', new_name: 'D Mart' },
     };
     records()['06_2026'].n = { type: 'note', description: 'Met Ravi', date: at(2026, 6, 3) };
+    mockTree.users.u1.notes = { o: { text: 'Locker 12' } };
     for (const t of tools().filter((one) => one.prepare)) {
       const change = await t.prepare(args[t.declaration.name]);
       expect([t.declaration.name, change.fields?.length > 0]).toEqual([t.declaration.name, true]);

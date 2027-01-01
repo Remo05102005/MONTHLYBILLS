@@ -5,6 +5,7 @@ import { addTransactionToDB, fetchTransactionsByDateRange, fetchTransactionsForM
 import { syncWidgets } from '../firebase/widget';
 import { getMonthYearPath } from '../utils/transactionPathUtils';
 import { calculate } from './calculate';
+import overallNoteTools from './overallNotes';
 import {
   amountOf, daysOf, isExpense, isIncome, isNote, period, read, round, rupees, same, saveAll, toAmount, toDay, toText, total, write,
 } from './toolParts';
@@ -18,7 +19,7 @@ import {
 // There is no tool that deletes, on purpose.
 // The model sees totals and a few records, never all of them. What was found stays in the app under a result_id,
 // and the tools in outputs.js show it from there.
-// Only for expenses, income and the notes of a day: the person wants no tools for to-dos or weight.
+// Only for expenses, income and notes (those of a day here, the overall ones in overallNotes.js): the person wants no tools for to-dos or weight.
 // A note is a record with only words. The tools for money never see one: load() keeps them apart.
 
 const INCOME_CATEGORIES = ['Salary', 'Others'];
@@ -808,6 +809,7 @@ export default function makeTools({ uid, onChange = () => {}, now = () => new Da
         };
       },
     },
+    ...overallNoteTools({ uid, noteText, maxNote: MAX_NOTE }),
     {
       label: 'Preparing the subcategory',
       declaration: {

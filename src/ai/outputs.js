@@ -90,12 +90,12 @@ const outputTools = [
     label: 'Preparing the list',
     declaration: {
       name: 'show_records',
-      description: 'Shows the records of a find_transactions or find_notes result as a list. The person sees up to 50, also those you did not read.',
+      description: 'Shows the records of a find_transactions, find_notes or find_overall_notes result as a list. The person sees up to 50, also those you did not read.',
       parameters: { type: 'object', properties: { title: { type: 'string' }, result_id: resultId }, required: ['title', 'result_id'] },
     },
     show: (args, context) => {
       const { records } = context.result(args.result_id);
-      if (!records) throw new Error(`${args.result_id} is not a result of find_transactions or find_notes`);
+      if (!records) throw new Error(`${args.result_id} is not a result of find_transactions, find_notes or find_overall_notes`);
       if (!records.length) throw new Error('This result is empty');
       return {
         kind: 'records',

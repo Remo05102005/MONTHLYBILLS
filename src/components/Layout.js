@@ -7,6 +7,7 @@ import {
   Home as HomeIcon,
   Person as PersonIcon,
   CheckCircle as TodoIcon,
+  StickyNote2 as NotesIcon,
   MonitorWeight as WeightIcon,
   Widgets as WidgetsIcon,
 } from '@mui/icons-material';
@@ -28,6 +29,7 @@ const places = [
   { text: 'To-do', Icon: TodoIcon, path: '/todo' },
   { text: 'Weight', Icon: WeightIcon, path: '/weight' },
   { text: 'Assistant', Icon: Munim, path: '/subbarao/timeline' },
+  { text: 'Overall notes', Icon: NotesIcon, path: '/notes', onlyWide: true }, // on a phone it is on Home and in the profile
   { text: 'Widgets', Icon: WidgetsIcon, path: '/widgets', onlyWide: true }, // on a phone it is in the profile
   { text: 'Profile', Icon: PersonIcon, path: '/profile', onlyWide: true }, // and that is the picture at the top
 ];

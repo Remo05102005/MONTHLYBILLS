@@ -28,6 +28,7 @@ const Profile = lazyPage(() => import('./pages/Profile'));
 const SharedConversation = lazyPage(() => import('./pages/SharedConversation'));
 const SubbaraoTimeline = lazyPage(() => import('./pages/SubbaraoTimeline'));
 const TodoList = lazyPage(() => import('./pages/TodoList'));
+const Notes = lazyPage(() => import('./pages/Notes'));
 const Report = lazyPage(() => import('./pages/Report'));
 const Weight = lazyPage(() => import('./pages/Weight'));
 const Widgets = lazyPage(() => import('./pages/Widgets'));
@@ -41,7 +42,7 @@ function PageErrors({ children }) {
 function AppContent() {
   // Once the first screen is there, get the other pages ready, so that they open at once.
   React.useEffect(() => {
-    const small = setTimeout(() => [TodoList, Report, Profile].forEach((page) => page.preload()), 2000);
+    const small = setTimeout(() => [TodoList, Notes, Report, Profile].forEach((page) => page.preload()), 2000);
     const others = setTimeout(() => [Weight, Widgets].forEach((page) => page.preload()), 7000);
     return () => { clearTimeout(small); clearTimeout(others); };
   }, []);
@@ -83,6 +84,16 @@ function AppContent() {
                 <PrivateRoute>
                   <Layout>
                     <TodoList />
+                  </Layout>
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/notes"
+              element={
+                <PrivateRoute>
+                  <Layout>
+                    <Notes />
                   </Layout>
                 </PrivateRoute>
               }

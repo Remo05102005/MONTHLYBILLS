@@ -1,5 +1,5 @@
-import React from 'react';
-import { Box, Typography, Button, TextField, Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
+import React, { useState } from 'react';
+import { Box, Typography, Button, Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
 import { format, startOfMonth, addMonths } from 'date-fns';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -7,9 +7,17 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 
 const isMonth = (date) => !!date && !isNaN(date);
 
-/** Picks the month that Home shows. */
-const MonthDialog = ({ open, month, onChange, onClose }) => (
-  <Dialog 
+/** Picks the month that Home shows. Home follows at once, and Cancel goes back to the month from before. */
+const MonthDialog = ({ open, month, onChange, onClose }) => {
+  const [before, setBefore] = useState(month);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setBefore(month);
+  }
+  const cancel = () => { onChange(before); onClose(); };
+
+  return <Dialog
     open={open} 
     onClose={onClose} 
     maxWidth="xs" 
@@ -30,13 +38,7 @@ const MonthDialog = ({ open, month, onChange, onClose }) => (
             // Empty or half typed: keep the month that is shown
             if (isMonth(newDate)) onChange(newDate);
           }}
-          renderInput={(params) => (
-            <TextField
-              {...params}
-              fullWidth
-              sx={{ mt: 1.5 }}
-            />
-          )}
+          slotProps={{ textField: { fullWidth: true, sx: { mt: 1.5 } } }}
         />
       </LocalizationProvider>
 
@@ -76,7 +78,7 @@ const MonthDialog = ({ open, month, onChange, onClose }) => (
     </DialogContent>
     <DialogActions sx={{ p: 2, justifyContent: 'space-between' }}>
       <Button 
-        onClick={onClose} 
+        onClick={cancel}
         color="inherit"
         sx={{ px: 2 }}
       >
@@ -90,7 +92,7 @@ const MonthDialog = ({ open, month, onChange, onClose }) => (
         Apply
       </Button>
     </DialogActions>
-  </Dialog>
-);
+  </Dialog>;
+};
 
 export default MonthDialog;

@@ -60,3 +60,13 @@ export const Lock = (props) => (
     <path d="M8 26h32M8 38h32" stroke="#A8660B" strokeOpacity=".5" /><circle cx="24" cy="30" r="3.5" fill="#74101A" /><path d="M24 31v7" stroke="#74101A" strokeWidth="3" strokeLinecap="round" />
   </Picture>
 );
+
+/** Two sheets with writing, held by a gold pin. */
+export const NoteSheet = (props) => (
+  <Picture {...props}>
+    <path d="M13 9l27 4-4 31-27-4z" fill="#EDBE58" stroke="#A8660B" />
+    <path d="M8 7h29v27l-8 8H8z" fill="#FFFDFA" stroke="#B97A1E" /><path d="M37 34h-8v8z" fill="#F6DB9B" stroke="#B97A1E" strokeLinejoin="round" />
+    <path d="M13 8v33M14.8 8v33" stroke="#C4544F" strokeWidth=".8" /><path d="M19 18h13M19 24h13M19 30h8" stroke="#9E1B1E" strokeWidth="1.9" strokeLinecap="round" />
+    <circle cx="23" cy="7.500" r="4" fill="#C93A34" stroke="#74101A" /><circle cx="21.800" cy="6.300" r="1.100" fill="#FFE9BE" />
+  </Picture>
+);

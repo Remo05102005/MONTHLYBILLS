@@ -44,6 +44,12 @@ const WeightMeasurements = ({ uid, measurements }) => {
     });
   };
 
+  const show = () => {
+    // The page can be open since yesterday. After a refused save, what was typed is still here with its day.
+    if (MEASURE_FIELDS.every(({ key }) => !form[key])) setForm(emptyForm());
+    setOpen(true);
+  };
+
   const remove = () => {
     setToDelete(null);
     keep(deleteMeasurementFromDB(uid, toDelete.id), () => setError('Not deleted. Please try again.'));
@@ -56,7 +62,7 @@ const WeightMeasurements = ({ uid, measurements }) => {
       <CardContent>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', ...cardHead }}>
           <Typography variant="h6">Body measurements</Typography>
-          <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={() => setOpen(true)}>Add</Button>
+          <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={show}>Add</Button>
         </Box>
 
         <WaitingNote show={waiting} />
