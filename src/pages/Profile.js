@@ -22,7 +22,7 @@ import {
 } from '@mui/material';
 import { Backup as BackupIcon, Share as ShareIcon, Download as DownloadIcon, ChevronRight as NextIcon, PowerSettingsNew as LogoutIcon } from '@mui/icons-material';
 import { ON_CLOTH, cloth, emboss, stitchedEdge } from '../khata';
-import { Basket, Book, Boxes, Lock, Phone } from '../components/Pictures';
+import { Basket, Book, Boxes, Lock, NoteSheet, Phone } from '../components/Pictures';
 import { isBookMode, setBookMode } from '../utils/bookMode';
 import Heading from '../components/Heading';
 import ManageSubcategories from '../components/ManageSubcategories';
@@ -218,6 +218,7 @@ export default function Profile() {
           </Box>
         </Box>
         {[
+          ['Overall Notes', NoteSheet, () => navigate('/notes')],
           ['Manage Subcategories', Boxes, () => setManageSubcategoriesOpen(true)],
           ['Recently Deleted', Basket, () => setRecentlyDeletedOpen(true)],
           ['Phone Widget', Phone, () => navigate('/widgets')],

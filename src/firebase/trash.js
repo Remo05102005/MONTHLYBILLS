@@ -2,7 +2,7 @@ import { ref, get, update, remove, runTransaction } from 'firebase/database';
 import { realtimeDb } from './config';
 import { lastSeen, saveSafely, waitingAt } from './outbox';
 
-// Deleted expenses, to-dos, weights and measurements wait in users/{uid}/trash, so that they can be put back.
+// Deleted expenses, overall notes, to-dos, weights and measurements wait in users/{uid}/trash, so that they can be put back.
 //   trash/{id} = { from: 'transactions/12_2026/{id}', data, deletedAt }
 // The delete and the copy are one update: there is never a moment in which the record is in neither place.
 

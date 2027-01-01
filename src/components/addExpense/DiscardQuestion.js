@@ -3,7 +3,7 @@ import { Box, Button, Typography, useTheme } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 
 /** Asked before an entry that is not saved is thrown away. */
-const DiscardQuestion = ({ onKeep, onDiscard }) => {
+const DiscardQuestion = ({ what = 'entry', onKeep, onDiscard }) => {
   const theme = useTheme();
 
   return (
@@ -22,7 +22,7 @@ const DiscardQuestion = ({ onKeep, onDiscard }) => {
       }}
     >
       <Typography variant="body2" sx={{ flex: 1, fontWeight: 500 }}>
-        Discard this entry?
+        Discard {what === 'changes' ? 'these' : 'this'} {what}?
       </Typography>
       <Button size="small" onClick={onKeep} sx={{ borderRadius: '8px', color: 'text.primary' }}>
         Keep editing

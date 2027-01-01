@@ -18,6 +18,7 @@ const titleOf = ({ from, data }) => {
     return `₹${Number(data.amount || 0).toLocaleString('en-IN')} · ${data.subCategory || data.category || 'Transaction'}`;
   }
   if (from.startsWith('todos/')) return data.title || 'To-do';
+  if (from.startsWith('notes/')) return `Overall note · ${data.text || ''}`;
   if (from.startsWith('weights/')) return `Weight ${data.weight} kg`;
   return 'Body measurements';
 };
