@@ -1,6 +1,7 @@
 import { removeUndefined } from '../utils/cleanObject';
-import { ref, get, getDatabase, push, set, update } from 'firebase/database';
+import { ref, getDatabase, push, set, update } from 'firebase/database';
 import { lastSeen, learn, saveSafely, withWaiting } from './outbox';
+import { readValue } from './standby';
 import { moveToTrash } from './trash';
 import { getMonthYearPath, getMonthPathsInRange } from '../utils/transactionPathUtils';
 
@@ -83,13 +84,11 @@ export const deleteTransactionFromDB = async (uid, id, monthYearPath, onKept) =>
       return;
     }
     // Fallback: search through the last 12 months to find the transaction
-    const db = getDatabase();
     const now = new Date();
     const startDate = new Date(now.getFullYear(), now.getMonth() - 11, 1);
     const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
     for (const path of getMonthPathsInRange(startDate, endDate)) {
-      const snapshot = await get(ref(db, `users/${uid}/transactions/${path}/${id}`));
-      if (snapshot.exists()) {
+      if (await readValue(`users/${uid}/transactions/${path}/${id}`)) {
         await moveToTrash(uid, `transactions/${path}/${id}`, onKept);
         break;
       }
@@ -100,10 +99,7 @@ export const deleteTransactionFromDB = async (uid, id, monthYearPath, onKept) =>
   }
 };
 
-const fetchMonth = async (uid, monthYearPath) => {
-  const snapshot = await get(ref(getDatabase(), `users/${uid}/transactions/${monthYearPath}`));
-  return snapshot.val();
-};
+const fetchMonth = (uid, monthYearPath) => readValue(`users/${uid}/transactions/${monthYearPath}`);
 
 // A longer question, such as one of the assistant about several years, must not push out the months in use.
 const MOST_MONTHS_TO_KEEP = 12;

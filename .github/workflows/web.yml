@@ -34,6 +34,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: node --test netlify/ai.test.mjs # the server part of the assistant
+      - run: node --test netlify/backup.test.mjs # the backup server
 
   build:
     name: Web build

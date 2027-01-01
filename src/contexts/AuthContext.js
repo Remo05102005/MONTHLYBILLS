@@ -10,6 +10,8 @@ import {
 } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { forgetSaved } from '../firebase/savedCopy';
+import { forgetBackup } from '../firebase/standby';
+import useBackup from '../hooks/useBackup';
 import useSendWaiting from '../hooks/useSendWaiting';
 import { resetTransactions, showLastSeenMonth } from '../store/transactionSlice';
 import { resetTodos, cleanupSubscription } from '../store/todoSlice';
@@ -25,6 +27,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const dispatch = useDispatch();
   useSendWaiting(currentUser?.uid);
+  useBackup(currentUser?.uid);
 
   function signup(email, password) {
     return createUserWithEmailAndPassword(auth, email, password);
@@ -67,6 +70,7 @@ export function AuthProvider({ children }) {
         // screen (or be briefly shown) if another account logs in next
         // within the same session, before that account's own data loads.
         forgetSaved();
+        forgetBackup();
         dispatch(resetTransactions());
         dispatch(cleanupSubscription());
         dispatch(resetTodos());

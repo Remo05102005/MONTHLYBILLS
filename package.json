@@ -15,7 +15,7 @@
     "@mui/icons-material": "^5.15.10",
     "@mui/material": "^5.15.10",
     "@mui/x-date-pickers": "^6.19.4",
-    "@netlify/blobs": "^8.2.0",
+    "@netlify/blobs": "^10.7.13",
     "@reduxjs/toolkit": "^2.2.1",
     "@rsbuild/core": "2.3.10",
     "@rsbuild/plugin-react": "2.1.1",

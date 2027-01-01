@@ -41,6 +41,8 @@ database silently drops `Date` objects.
 - **Opening:** `public/sw.js` keeps the app's own files. Its first comment says how to switch it off. Never just delete it.
 - **Deleting:** `trash.js` moves a record instead of removing it.
 
+If Firebase itself is away, the app goes on with a [second copy on another server](backup.md).
+
 A read from Firebase without internet neither answers nor fails, it waits. `utils/withTimeLimit.js` puts an end to that.
 
 ## The look

@@ -1,6 +1,5 @@
-import { initializeApp, getApps } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { getStore } from '@netlify/blobs';
+import { verifyUser } from '../lib/firebase.mjs';
 
 // The assistant's only way to Gemini. The key stays on this server and never reaches the browser.
 // It answers signed-in users of the app only. It reads and writes no user data: the tools run in the app.
@@ -9,7 +8,6 @@ import { getStore } from '@netlify/blobs';
 // Key: GEMINI_API_KEY in Netlify (never with REACT_APP_ in front, which would put it in the public site).
 // On plans with Netlify's AI Gateway, Netlify sets both variables below by itself.
 
-const PROJECT_ID = 'aadhyayavyaya';
 const GOOGLE = 'https://generativelanguage.googleapis.com';
 // Which models do which job, the first choice first. When one is retired, busy or used up, the next one answers.
 // On Google's free plan the lite models allow many more questions a day, so the assistant runs on them.
@@ -40,13 +38,6 @@ const headers = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 const reply = (status, body) => new Response(body ? JSON.stringify(body) : null, { status, headers });
-
-const verifyUser = async (request) => {
-  const token = (request.headers.get('authorization') || '').replace(/^Bearer /i, '');
-  if (!token) throw new Error('no token');
-  const app = getApps()[0] || initializeApp({ projectId: PROJECT_ID });
-  return getAuth(app).verifyIdToken(token);
-};
 
 const inTime = (promise) => Promise.race([
   promise,

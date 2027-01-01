@@ -13,14 +13,16 @@ jest.mock('firebase/database', () => ({
   },
   update: async (base, changes) => Object.entries(changes).forEach(([p, v]) => { if (v === null) delete mockDb[`${base}/${p}`]; else mockDb[`${base}/${p}`] = v; }),
   remove: async (path) => { delete mockDb[path]; },
-  runTransaction: async (path, change) => { const next = change(mockDb[path] ?? null); if (next !== undefined) mockDb[path] = next; },
+  runTransaction: async (path, change) => { const next = change(mockDb[path] ?? null); if (next !== undefined) mockDb[path] = next; return { snapshot: { val: () => mockDb[path] ?? null } }; },
 }));
 const { lastSeen, learn } = require('./outbox');
+const { forgetSaved } = require('./savedCopy');
 const { moveToTrash, getTrash, restoreFromTrash } = require('./trash');
 
 const milk = { type: 'expense', category: 'Milk', amount: 45 };
 const place = 'users/u1/transactions/12_2026/a';
 beforeEach(() => {
+  forgetSaved();
   localStorage.clear();
   mockDb = { [place]: milk, 'users/u1/transactions/12_2026/b': milk }; mockOffline = false;
 });
@@ -34,6 +36,14 @@ test('a deleted record moves to the trash and can be put back unchanged', async 
   await restoreFromTrash('u1', 'a');
   expect(mockDb[place]).toEqual(milk);
   expect(await getTrash('u1')).toEqual([]);
+});
+
+test('what is put back from Recently Deleted is in the saved copy of the phone at once', async () => {
+  learn('u1', 'transactions/12_2026', { a: milk, b: milk });
+  await moveToTrash('u1', 'transactions/12_2026/a');
+  expect(Object.keys(lastSeen('u1', 'transactions/12_2026').value)).toEqual(['b']);
+  await restoreFromTrash('u1', 'a');
+  expect(lastSeen('u1', 'transactions/12_2026').value).toEqual({ a: milk, b: milk });
 });
 
 test('putting back never writes over something newer', async () => {

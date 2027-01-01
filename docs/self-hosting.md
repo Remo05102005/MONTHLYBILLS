@@ -20,10 +20,10 @@ Replace the original project and address with yours in these files:
 
 | File | What |
 | --- | --- |
-| `netlify/functions/ai.mjs` | `PROJECT_ID`: your Firebase project |
+| `netlify/lib/firebase.mjs` | `PROJECT_ID` and `DATABASE`: your Firebase project |
 | `public/_redirects` | the database address, for the widget |
 | `public/index.html` | the database address in `preconnect` |
-| `src/ai/callModel.js` | `SITE`: your website |
+| `src/utils/serverAddress.js` | `SITE`: your website |
 | `netlify.toml` | the website in `connect-src` |
 | `android-app/app/build.gradle.kts` | `APP_URL`, and an `applicationId` of your own |
 

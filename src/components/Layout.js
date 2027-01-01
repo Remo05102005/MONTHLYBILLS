@@ -15,6 +15,7 @@ import Loader from './Loader';
 import Munim from './Munim';
 import { useAuth } from '../contexts/AuthContext';
 import { getData } from '../firebase/database';
+import { useBackupInfo } from '../hooks/useBackup';
 import { BORDER, DEEP_RED, DISPLAY, EASE, FOIL, cloth, foil, ON_CLOTH, stitchedEdge, stitches, valance } from '../khata';
 import ErrorBoundary from './ErrorBoundary';
 
@@ -41,6 +42,8 @@ const Layout = ({ children }) => {
   const isPhone = useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true });
   const [profile, setProfile] = useState({ displayName: '', avatar: '' });
   const { currentUser } = useAuth();
+  const { on, isNew } = useBackupInfo(currentUser?.uid);
+  const hasNews = !!(on || isNew); // about the backup, in the profile
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const open = useSelector((state) => state.todos.todos.reduce((n, todo) => n + (todo.completed ? 0 : 1), 0));
@@ -71,7 +74,7 @@ const Layout = ({ children }) => {
   const here = (path) => (pathname === path ? 'page' : undefined);
   const iconOf = ({ Icon, path }) => (path === '/todo'
     ? <Badge badgeContent={open} max={99} sx={{ '& .MuiBadge-badge': { bgcolor: '#FFF3D2', color: DEEP_RED, height: 17, minWidth: 17, px: 0.5, fontSize: 10.5, fontWeight: 700 } }}><Icon /></Badge>
-    : <Icon />);
+    : <Badge variant="dot" color="warning" invisible={!hasNews || path !== '/profile'}><Icon /></Badge>);
 
   const addButton = (sx) => <Fab color="primary" onClick={add} aria-label="Add an entry" sx={{ zIndex: 'appBar', ...sx }}><AddIcon sx={{ fontSize: 30 }} /></Fab>;
 
@@ -83,8 +86,10 @@ const Layout = ({ children }) => {
             <Box sx={{ height: TOP, pb: `${BORDER}px`, pl: 1.75, pr: 0.75, display: 'flex', alignItems: 'center', gap: 1.25 }}>
               <Loader still size={36} />
               <Box sx={{ flex: 1, minWidth: 0 }}><Name size="1.375rem" /></Box>
-              <IconButton color="inherit" onClick={() => navigate('/profile')} aria-label="Profile" aria-current={here('/profile')}>
+              <IconButton color="inherit" onClick={() => navigate('/profile')} aria-label={hasNews ? 'Profile, with a notice' : 'Profile'} aria-current={here('/profile')}>
+                <Badge variant="dot" overlap="circular" invisible={!hasNews} sx={{ '& .MuiBadge-badge': { bgcolor: '#FFF3D2', width: 11, height: 11, borderRadius: '50%', border: `2px solid ${DEEP_RED}` } }}>
                 <Avatar src={profile.avatar} alt="" sx={{ width: 34, height: 34, bgcolor: 'rgba(255, 249, 243, 0.18)', color: 'inherit', border: `1.5px solid ${FOIL}` }} />
+                </Badge>
               </IconButton>
             </Box>
           </AppBar>
