@@ -3,8 +3,8 @@ import { realtimeDb } from './config';
 import { lastSeen, learn, saveSafely, watchWaiting } from './outbox';
 
 // Records that wait on the phone when there is no internet, and lists that are shown without it.
-const KEPT_RECORD = /^users\/([^/]+)\/((?:todos|weights|measurements|daily)\/[^/]+|settings)$/;
-const KEPT_LIST = /^users\/([^/]+)\/(todos|weights|measurements|daily|settings)$/;
+const KEPT_RECORD = /^users\/([^/]+)\/((?:todos|weights|measurements|daily|notes)\/[^/]+|settings)$/;
+const KEPT_LIST = /^users\/([^/]+)\/(todos|weights|measurements|daily|notes|settings)$/;
 
 const save = (path, change, send) => {
   const [, uid, record] = KEPT_RECORD.exec(path) || [];

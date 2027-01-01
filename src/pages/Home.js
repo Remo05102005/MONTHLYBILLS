@@ -40,6 +40,7 @@ import MonthSummary from '../components/home/MonthSummary';
 import Heading from '../components/Heading';
 import MonthInsights from '../components/home/MonthInsights';
 import QuickActions from '../components/home/QuickActions';
+import OverallNotes from '../components/home/OverallNotes';
 import MonthDialog from '../components/home/MonthDialog';
 import TransactionDetails from '../components/home/TransactionDetails';
 import MonthChartDialog, { preloadChart } from '../components/home/MonthChartDialog';
@@ -353,6 +354,7 @@ const Home = () => {
         onStep={stepMonth}
       />
       <QuickActions onChart={openChart} onReport={openReport} />
+      <OverallNotes uid={currentUser?.uid} />
       {monthEmpty && <EmptyMonth month={selectedMonth} onAdd={() => setIsAddModalOpen(true)} />}
 
       {!monthEmpty && (isKnown || listLoading) && <Box sx={{ mt: 3 }}>

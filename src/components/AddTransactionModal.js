@@ -12,7 +12,7 @@ import NoteText from './addExpense/NoteText';
 import SaveBar from './addExpense/SaveBar';
 import { closeKeyboardOnTap } from './addExpense/touch';
 import useExpenseForm from './addExpense/useExpenseForm';
-import useVisibleHeight from './addExpense/useVisibleHeight';
+import useVisibleHeight from '../hooks/useVisibleHeight';
 
 // The sheet drops in from the top edge.
 const SlideDown = React.forwardRef(function SlideDown(props, ref) {
