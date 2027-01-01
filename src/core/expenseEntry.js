@@ -16,7 +16,8 @@ export const getDefaultDateForMonth = (selectedMonth) => {
   }
   const lastDayOfSelectedMonth = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() + 1, 0).getDate();
   const day = Math.min(today.getDate(), lastDayOfSelectedMonth);
-  return new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), day);
+  // At the present time of day, and not at midnight, which would show as a time that nobody chose.
+  return new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), day, today.getHours(), today.getMinutes(), today.getSeconds());
 };
 
 // Custom subcategories can come back from Firebase in a couple of shapes
