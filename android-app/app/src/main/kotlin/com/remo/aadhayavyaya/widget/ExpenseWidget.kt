@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 class ExpenseWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         WidgetViews.updateAll(context)
-        QuietWork.ensure(context)
+        Notices.ensure(context)
         SendWorker.ensure(context)
     }
 
@@ -103,6 +103,7 @@ class TapReceiver : BroadcastReceiver() {
             }
             store.changeStatus { it.copy(queued = true) }
             SendWorker.sendNow(context)
+            Notices.added(context)
             return true
         }
     }

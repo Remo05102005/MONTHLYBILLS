@@ -69,3 +69,8 @@ that also removes expenses that still wait to be sent.
 - The widget moves once more after a save and when the small form closes, because the form may have covered it.
 - `download/version.json` of the website says which version is the newest. The app and the widget's background work read it, at
   most every 6 hours.
+- `Notices.kt` makes the notifications on the phone itself, without a push server: at 9 in the evening a reminder if nothing was
+  added on this phone that day, a problem with the server or the backup, and a new version (each told once). `WorkManager` wakes it:
+  `ReminderWork` each evening, `WatchWork` every 6 hours with internet. The web app tells the rest with `tellPhone`
+  (`src/utils/androidApp.js`): that something was added, and how the backup is. From Android 13 on, the app asks for the permission
+  once, when the person is signed in. Each kind has its switch in Android: **Widget settings > Notifications**.

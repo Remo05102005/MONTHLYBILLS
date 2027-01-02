@@ -104,7 +104,7 @@ class StatusJob : JobService() {
         }
 
         /** Android tests each network itself; without that, a Wi-Fi network that leads nowhere would look like a fault of the server. */
-        private fun hasInternet(context: Context): Boolean = try {
+        fun hasInternet(context: Context): Boolean = try {
             val manager = context.getSystemService(ConnectivityManager::class.java)
             manager.getNetworkCapabilities(manager.activeNetwork)
                 ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true

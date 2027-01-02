@@ -4,6 +4,7 @@ import { allWaiting, sendKept, sendWaiting } from './outbox';
 import { remember } from './savedCopy';
 import { backupInfo, inCopy, isOnBackup, listenToSigns, setBackupInfo, setCopy, trustMain } from './standby';
 import { syncWidgets } from './widget';
+import { tellPhone } from '../utils/androidApp';
 import { serverAddress } from '../utils/serverAddress';
 import { withTimeLimit } from '../utils/withTimeLimit';
 
@@ -90,6 +91,7 @@ export const startBackup = (uid) => {
   let lastLook = 0;
   let version;
   let running = null;
+  let isHeard = false; // whether the backup server answered the last look
   const timers = {};
   const later = (name, time, work) => {
     clearTimeout(timers[name]);
@@ -137,6 +139,7 @@ export const startBackup = (uid) => {
   /** On the backup: gives it what is new here, gets what is new there, and asks for the main database. */
   const lookFromBackup = async () => {
     const answer = await ask(uid, 'copy', { waiting: allWaiting(uid), have: version });
+    isHeard = !!answer;
     if (!answer || isOver) return;
     if (answer.main === 'ok' && isConnected) {
       await goBack(answer);
@@ -154,6 +157,7 @@ export const startBackup = (uid) => {
   const lookFromMain = async () => {
     const { paths = [], at } = backupInfo(uid);
     const answer = await ask(uid, 'check', { paths, full: !at || paths.length >= 200 || isEmpty });
+    isHeard = !!answer;
     if (!answer || isOver) return;
     lastLook = Date.now();
     const isAway = answer.main === 'down' && (isSilent || isRefused);
@@ -179,6 +183,11 @@ export const startBackup = (uid) => {
       .catch((error) => console.error('The backup could not be asked:', error?.message))
       .finally(() => {
         running = null;
+        if (isOver) return;
+        if (isHeard || isHere()) {
+          const { on, reason, lost } = backupInfo(uid);
+          tellPhone({ kind: 'backup', works: isHeard, on: !!on, reason: reason || '', lost: lost || 0 });
+        }
         if (isOnBackup(uid)) later('again', ON_BACKUP, lookIfHere);
       });
     return running;

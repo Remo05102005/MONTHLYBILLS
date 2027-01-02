@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.format.DateUtils
 import android.view.View
 import android.view.WindowInsets
@@ -36,6 +37,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.refused).setOnClickListener { showRefused() }
         findViewById<View>(R.id.others).setOnClickListener { showOthers() }
         for (id in listOf(R.id.update, R.id.check_update)) findViewById<View>(id).setOnClickListener { startActivity(Intent(this, UpdateActivity::class.java)) }
+        findViewById<View>(R.id.notices).setOnClickListener { openNoticeSettings() }
         findViewById<TextView>(R.id.version).text = getString(R.string.version, BuildConfig.VERSION_NAME)
     }
 
@@ -63,6 +65,13 @@ class MainActivity : Activity() {
     private fun open(action: String?) {
         startActivity(Intent(this, AppActivity::class.java).setAction(action))
         finish()
+    }
+
+    /** Android has a switch there for each kind, and one for all. */
+    private fun openNoticeSettings() {
+        runCatching { Notices.makeChannels(this) }
+        val app = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        runCatching { startActivity(app) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
     }
 
     private fun check() {

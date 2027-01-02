@@ -12,6 +12,7 @@ import com.remo.aadhayavyaya.widget.core.HttpApi
 import com.remo.aadhayavyaya.widget.core.Login
 import com.remo.aadhayavyaya.widget.core.isDue
 import com.remo.aadhayavyaya.widget.core.Look
+import com.remo.aadhayavyaya.widget.core.Problem
 import com.remo.aadhayavyaya.widget.core.Saving
 import com.remo.aadhayavyaya.widget.core.Sender
 import com.remo.aadhayavyaya.widget.core.Status
@@ -191,6 +192,37 @@ class Store private constructor(context: Context) : Login, Form {
             .apply()
         return true
     }
+
+    // ---- For the notifications (Notices.kt). Days are written like 2027-01-02 ----
+
+    val addedDay: String? get() = prefs.getString("n.added", null)
+    fun addedOn(day: String) = prefs.edit().putString("n.added", day).apply()
+
+    val remindedDay: String? get() = prefs.getString("n.reminded", null)
+    fun remindedOn(day: String) = prefs.edit().putString("n.reminded", day).apply()
+
+    /** The problem that the person was told of, until it is over. */
+    var problem: Problem?
+        get() = Problem.entries.firstOrNull { it.name == prefs.getString("n.problem", null) }
+        set(value) = prefs.edit().putString("n.problem", value?.name).apply()
+
+    /** When the backup server first gave no answer. 0 if it answered the last time. */
+    val backupFailedSince get() = prefs.getLong("n.backupFailed", 0)
+
+    fun backupAnswered(works: Boolean, now: Long) {
+        if (works) prefs.edit().remove("n.backupFailed").apply()
+        else if (backupFailedSince !in 1..now) prefs.edit().putLong("n.backupFailed", now).apply()
+    }
+
+    /** The version that the person was told of. */
+    var updateTold: Int
+        get() = prefs.getInt("n.update", 0)
+        set(value) = prefs.edit().putInt("n.update", value).apply()
+
+    /** The app asks for the permission only once. Later it can be given in the settings. */
+    var askedForNotices: Boolean
+        get() = prefs.getBoolean("n.asked", false)
+        set(value) = prefs.edit().putBoolean("n.asked", value).apply()
 
     companion object {
         const val OPEN = 10_000L

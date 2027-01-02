@@ -180,7 +180,8 @@ object Updater {
     /** The new version runs for the first time. */
     fun updated(context: Context) {
         folder(context).deleteRecursively()
-        QuietWork.ensure(context)
+        Notices.updated(context)
+        Notices.ensure(context)
         WidgetViews.updateAll(context)
         SendWorker.ensure(context)
         Toast.makeText(context.applicationContext, context.getString(R.string.updated, BuildConfig.VERSION_NAME), Toast.LENGTH_LONG).show()

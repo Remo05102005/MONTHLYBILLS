@@ -7,6 +7,8 @@
 
     <!-- The web app lets the phone tick when something is chosen. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The reminder, a server problem, a new version. From Android 13 on the person is asked once. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- To update itself. The person allows it once in the settings of the phone. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
