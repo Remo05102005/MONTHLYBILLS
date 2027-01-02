@@ -40,6 +40,9 @@ class PageBridge(context: Context, private val screen: Screen) {
 
         /** On the main thread. An exception tells the page that it did not work. */
         fun handle(request: PageRequest)
+
+        /** The person is signed in and sees the app: a good moment to ask whether it may send notifications. */
+        fun askForNotices()
     }
 
     private class Open(val action: String, val title: String, val text: String, val files: List<PageFile>)
@@ -70,6 +73,11 @@ class PageBridge(context: Context, private val screen: Screen) {
             val bottom = color(json.optJSONArray("bottom"))
             if (top != null && bottom != null) screen.look(top, bottom)
             return
+        }
+        if (json.optString("kind") == "added") return Notices.added(app)
+        if (json.optString("kind") == "backup") {
+            Notices.backup(app, json.optBoolean("works"), json.optBoolean("on"), json.optString("reason"), json.optInt("lost"))
+            return screen.askForNotices()
         }
         if (work.isShutdown) return
         val id = json.optInt("id")

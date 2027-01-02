@@ -11,8 +11,8 @@ android {
         applicationId = "com.remo.aadhayavyaya.widget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.8"
+        versionCode = 10
+        versionName = "1.9"
         // Only for the test of an update (src/androidTest/update.sh).
         providers.gradleProperty("testVersion").orNull?.let { versionCode = it.toInt() }
         testInstrumentationRunner = "com.remo.aadhayavyaya.widget.PhoneTestRunner"

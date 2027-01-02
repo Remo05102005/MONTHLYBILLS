@@ -120,6 +120,25 @@
     <string name="open_file">Open</string>
     <string name="close">Close</string>
 
+    <!-- Notifications. The first three are the names of their switches in the settings of Android -->
+    <string name="notices">Notifications</string>
+    <string name="notice_reminder">Evening reminder</string>
+    <string name="notice_problem">Server and backup problems</string>
+    <string name="notice_update">New versions</string>
+    <string name="reminder_title">Did you spend anything today?</string>
+    <string name="reminder_text">Nothing was added on this phone today. Tap to add it.</string>
+    <string name="problem_down">The server is not answering</string>
+    <string name="problem_down_text">You can go on as always. What you add is kept and sent when the server is back.</string>
+    <string name="problem_no_backup">No new backup for 2 days</string>
+    <string name="problem_no_backup_text">Your entries are safe in the main database. Open the app with good internet to back them up.</string>
+    <string name="problem_damaged">Some entries need to be put back</string>
+    <string name="problem_damaged_some">The main database has lost some entries. The backup has them. Open your profile to put them back.</string>
+    <plurals name="problem_damaged_text">
+        <item quantity="one">The main database has lost %1$d entry. The backup has it. Open your profile to put it back.</item>
+        <item quantity="other">The main database has lost %1$d entries. The backup has them. Open your profile to put them back.</item>
+    </plurals>
+    <string name="update_tap">Tap to update. Everything stays as it is.</string>
+
     <!-- Update -->
     <string name="check_update">Check for updates</string>
     <string name="update_now">Update</string>

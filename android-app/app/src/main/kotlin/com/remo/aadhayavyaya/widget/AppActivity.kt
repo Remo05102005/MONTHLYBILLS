@@ -1,11 +1,13 @@
 package com.remo.aadhayavyaya.widget
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.ConnectivityManager
@@ -80,6 +82,8 @@ class AppActivity : Activity(), PageBridge.Screen {
         findViewById<View>(R.id.problem_widget).setOnClickListener { startActivity(Intent(this, MainActivity::class.java)) }
         wanted = savedInstanceState?.getString(PAGE) ?: "$APP_URL/"
         watchNetwork()
+        val app = applicationContext
+        thread { runCatching { Notices.ensure(app) } } // beside the start, so that the page does not wait
         if (savedInstanceState == null) {
             connectIfAsked(intent)
             if (intent.data != null) check {} // back from a browser, where the widget was connected
@@ -424,6 +428,14 @@ class AppActivity : Activity(), PageBridge.Screen {
         }
     }
 
+    override fun askForNotices() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !visible) return
+        val store = Store.get(this)
+        if (store.askedForNotices || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        store.askedForNotices = true
+        runCatching { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_NOTICES) }
+    }
+
     private fun openFile(file: PageFile) {
         try {
             startActivity(PageBridge.viewIntent(this, file))
@@ -617,6 +629,7 @@ class AppActivity : Activity(), PageBridge.Screen {
         private const val CHOOSE_FILE = 1
         private const val SAVE_FILE = 2
         private const val TAKE_PHOTO = 3
+        private const val ASK_NOTICES = 4
 
         fun addWidget(activity: Activity) {
             val manager = activity.getSystemService(AppWidgetManager::class.java)

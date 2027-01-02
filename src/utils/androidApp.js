@@ -10,3 +10,10 @@ export const canTakePhoto = () => {
   const [major, minor = 0] = version.split('.').map(Number);
   return major > 1 || (major === 1 && minor >= 7);
 };
+
+/** Tells the Android app something for its phone notifications (core/Notices.kt there). In a browser it does nothing. */
+export const tellPhone = (message) => {
+  try {
+    window.aadhayavyayaPhone?.postMessage(JSON.stringify(message));
+  } catch { /* a notification is never worth a fault in the page */ }
+};

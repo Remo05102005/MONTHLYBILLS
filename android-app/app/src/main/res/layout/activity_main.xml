@@ -101,6 +101,11 @@
             style="@style/ScreenButton"
             android:text="@string/check_update" />
 
+        <Button
+            android:id="@+id/notices"
+            style="@style/ScreenButton"
+            android:text="@string/notices" />
+
         <TextView
             android:id="@+id/version"
             android:layout_width="match_parent"

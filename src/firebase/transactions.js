@@ -1,3 +1,4 @@
+import { tellPhone } from '../utils/androidApp';
 import { removeUndefined } from '../utils/cleanObject';
 import { ref, getDatabase, push, set, update } from 'firebase/database';
 import { lastSeen, learn, saveSafely, withWaiting } from './outbox';
@@ -22,8 +23,11 @@ export const addTransactionToDB = async (uid, transaction, onKept) => {
     const newRef = ref(db, `users/${uid}/transactions/${monthYearPath}`);
     const newTransactionRef = push(newRef);
     
+    // Then the phone does not remind of today's expenses in the evening.
+    const kept = () => { tellPhone({ kind: 'added' }); onKept?.(); };
+
     // Set the transaction with the generated ID
-    await saveSafely(uid, `transactions/${monthYearPath}/${newTransactionRef.key}`, { to: cleaned, isNew: true, onKept }, () => set(newTransactionRef, cleaned));
+    await saveSafely(uid, `transactions/${monthYearPath}/${newTransactionRef.key}`, { to: cleaned, isNew: true, onKept: kept }, () => set(newTransactionRef, cleaned));
 
     return newTransactionRef.key;
   } catch (error) {

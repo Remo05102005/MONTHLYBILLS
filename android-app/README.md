@@ -28,6 +28,7 @@ The app is then in `app/build/outputs/apk/debug/app-debug.apk`.
 Raise `versionCode` and `versionName` in `app/build.gradle.kts` and push a branch named `release/...`. The workflow builds the app and
 commits it to the branch as `public/download/aadhayavyaya-widget.apk`; merging to `main` brings it live.
 The build starts only if the push to that branch brings a new commit that changes `android-app/`.
+Phones with 1.9 or newer then tell of it in a notification, within about 6 hours.
 
 **The signing key.** Android installs an update only if it has the same signature as the version on the phone. The
 workflow takes the permanent key from two repository secrets (Settings > Secrets and variables > Actions):
@@ -69,3 +70,8 @@ that also removes expenses that still wait to be sent.
 - The widget moves once more after a save and when the small form closes, because the form may have covered it.
 - `download/version.json` of the website says which version is the newest. The app and the widget's background work read it, at
   most every 6 hours.
+- `Notices.kt` makes the notifications on the phone itself, without a push server: at 9 in the evening a reminder if nothing was
+  added on this phone that day, a problem with the server or the backup, and a new version (each told once). `WorkManager` wakes it:
+  `ReminderWork` each evening, `WatchWork` every 6 hours with internet. The web app tells the rest with `tellPhone`
+  (`src/utils/androidApp.js`): that something was added, and how the backup is. From Android 13 on, the app asks for the permission
+  once, when the person is signed in. Each kind has its switch in Android: **Widget settings > Notifications**.
