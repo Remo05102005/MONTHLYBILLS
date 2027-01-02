@@ -3,6 +3,7 @@ package com.remo.aadhayavyaya.widget
 import android.accessibilityservice.AccessibilityService
 import android.app.NotificationManager
 import android.os.Build
+import android.os.SystemClock
 import android.webkit.WebView
 import androidx.webkit.WebViewFeature
 import androidx.work.WorkInfo
@@ -33,9 +34,20 @@ class NoticeTest : PhoneTest() {
         waitFor("the notifications are $titles") { titles().toSet() == titles }
     }
 
+    /** Android shows and removes them a moment after it was told to. */
+    private fun clear() {
+        manager.cancelAll()
+        waitForNotices()
+    }
+
+    private fun staysEmpty() {
+        SystemClock.sleep(1000)
+        assertTrue("nothing new: ${titles()}", titles().isEmpty())
+    }
+
     @Before
     @After
-    fun none() = manager.cancelAll()
+    fun none() = clear()
 
     @Test
     fun remindsInTheEveningUnlessSomethingWasAdded() {
@@ -48,7 +60,7 @@ class NoticeTest : PhoneTest() {
         Notices.added(app)
         waitForNotices()
         Notices.remind(app, LocalDateTime.now().withHour(22))
-        assertTrue(titles().isEmpty())
+        staysEmpty()
     }
 
     @Test
@@ -56,9 +68,9 @@ class NoticeTest : PhoneTest() {
         allow()
         Notices.server(app, answers = false)
         waitForNotices(R.string.problem_down)
-        manager.cancelAll()
+        clear()
         Notices.server(app, answers = false)
-        assertTrue(titles().isEmpty())
+        staysEmpty()
         Notices.server(app, answers = true)
         Notices.backup(app, works = true, on = true, reason = "damaged", lost = 3)
         waitForNotices(R.string.problem_damaged)
@@ -70,7 +82,7 @@ class NoticeTest : PhoneTest() {
         Notices.backup(app, works = true, on = false, reason = "", lost = 0)
         waitForNotices()
         Notices.backup(app, works = false, on = false, reason = "", lost = 0, now = day)
-        assertTrue(titles().isEmpty())
+        staysEmpty()
         Notices.backup(app, works = false, on = false, reason = "", lost = 0, now = 4 * day)
         waitForNotices(R.string.problem_no_backup)
     }
@@ -82,9 +94,9 @@ class NoticeTest : PhoneTest() {
         assertTrue(store.askForUpdate())
         Notices.update(app)
         waitFor("it is there") { titles() == listOf(app.getString(R.string.new_version, "9.9")) }
-        manager.cancelAll()
+        clear()
         Notices.update(app)
-        assertTrue(titles().isEmpty())
+        staysEmpty()
     }
 
     @Test
