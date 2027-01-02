@@ -28,6 +28,7 @@ The app is then in `app/build/outputs/apk/debug/app-debug.apk`.
 Raise `versionCode` and `versionName` in `app/build.gradle.kts` and push a branch named `release/...`. The workflow builds the app and
 commits it to the branch as `public/download/aadhayavyaya-widget.apk`; merging to `main` brings it live.
 The build starts only if the push to that branch brings a new commit that changes `android-app/`.
+Phones with 1.9 or newer then tell of it in a notification, within about 6 hours.
 
 **The signing key.** Android installs an update only if it has the same signature as the version on the phone. The
 workflow takes the permanent key from two repository secrets (Settings > Secrets and variables > Actions):
